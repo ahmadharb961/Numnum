@@ -45,6 +45,13 @@ const shown = () => !document.querySelector('div[hidden][id^="S:"]') && !documen
     // Links further down load once scrolled to: scroll there and look for a moment, like a person.
     await target.scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
     await p.waitForTimeout(1000);
+    // If the "How was your order?" prompt just opened, close it first (as a person would): closing
+    // a popup isn't part of how fast the next screen opens.
+    const prompt = p.getByRole("dialog", { name: "How was your order?" });
+    if (await prompt.isVisible().catch(() => false)) {
+      await p.getByRole("button", { name: "Not now" }).click({ timeout: 3000 }).catch(() => {});
+      await prompt.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+    }
     const from = p.url();
     const t = Date.now();
     const during = [];
