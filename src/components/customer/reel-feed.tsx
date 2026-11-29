@@ -308,6 +308,31 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
     });
   }
 
+  // Home tapped while already on Home: back to the top with fresh reels, like TikTok/Instagram.
+  // The reels shown stay until the new ones arrive (no blank screen).
+  const homeTap = useRef<() => void>(() => {});
+  homeTap.current = () => {
+    if (fixed || backHref) return;
+    containerRef.current?.scrollTo({ top: 0 });
+    setActive(0);
+    setIncoming(null);
+    if (tab === "following" && !loggedIn) return;
+    void fetchTab(tab).then((fresh) => {
+      if (!fresh || !fresh.reels.length) return;
+      tabs.current[tab] = fresh;
+      setBuffered(new Set());
+      setReels(fresh.reels);
+      setCursor(fresh.cursor);
+      setActive(0);
+      containerRef.current?.scrollTo({ top: 0 });
+    });
+  };
+  useEffect(() => {
+    const on = () => homeTap.current();
+    window.addEventListener("nn:home-tap", on);
+    return () => window.removeEventListener("nn:home-tap", on);
+  }, []);
+
   async function switchTab(next: "foryou" | "following") {
     const root = containerRef.current;
     if (next === tab) {
