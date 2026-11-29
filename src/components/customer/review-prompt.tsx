@@ -30,6 +30,9 @@ function Stars({ value, onChange, size = 30, label }: { value: number; onChange:
  * After an order is delivered, asks the customer to rate each dish and the restaurant.
  * Checked on every page change; "Not now" stops asking for that order.
  */
+// When the app last asked the server for an order to rate (once a minute is plenty).
+let lastCheck = 0;
+
 export function ReviewPrompt() {
   const t = useT();
   const pathname = usePathname();
@@ -44,13 +47,26 @@ export function ReviewPrompt() {
 
   useEffect(() => {
     if (pathname.startsWith("/checkout")) return;
-    // Waits for the first reel to play (or a moment elsewhere), so it never slows the first video.
-    return whenFeedReady(() => {
-      fetch("/api/account/pending-review")
-        .then((r) => r.json())
-        .then((d) => setP((cur) => (cur?.reference === d.pending?.reference ? cur : d.pending)))
-        .catch(() => {});
-    }, 1500);
+    // Never in the way: 2 s after a screen opens (so it doesn't compete with what the person just
+    // tapped), after the first reel plays, and at most once a minute (an order page checks at once:
+    // that's where a just-delivered order is).
+    const orderPage = pathname.startsWith("/order/");
+    const due = orderPage || Date.now() - lastCheck > 60_000;
+    if (!due) return;
+    let cancel = () => {};
+    const t = setTimeout(() => {
+      cancel = whenFeedReady(() => {
+        lastCheck = Date.now();
+        fetch("/api/account/pending-review")
+          .then((r) => r.json())
+          .then((d) => setP((cur) => (cur?.reference === d.pending?.reference ? cur : d.pending)))
+          .catch(() => {});
+      }, 1500);
+    }, orderPage ? 0 : 2000);
+    return () => {
+      clearTimeout(t);
+      cancel();
+    };
   }, [pathname]);
 
   if (!p) return null;

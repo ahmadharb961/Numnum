@@ -182,7 +182,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
           <Field label="View de-dup window (minutes)">
             <input className="input" type="number" value={s.viewDedupeMinutes} onChange={(e) => setS({ ...s, viewDedupeMinutes: num(e.target.value) })} />
           </Field>
-          {(["recency", "engagement", "proximity", "category", "featured"] as const).map((k) => (
+          {(["recency", "engagement", "proximity", "category", "featured", "quality", "explore", "personal", "orderable"] as const).map((k) => (
             <Field key={k} label={`Weight: ${k}`}>
               <input className="input" type="number" step="0.1" value={s.feedWeights[k]} onChange={(e) => setS({ ...s, feedWeights: { ...s.feedWeights, [k]: num(e.target.value) } })} />
             </Field>

@@ -36,7 +36,10 @@ const shown = () => !document.querySelector('div[hidden][id^="S:"]') && !documen
   }
   // Open a screen and give the person a moment to look at it (as anyone does before tapping).
   async function on(p, path) {
-    await p.goto(path, { waitUntil: "networkidle", timeout: 60000 });
+    await p.goto(path, { waitUntil: "load", timeout: 60000 });
+    // Let what loads in advance finish (a playing reel keeps streaming its video on a slow
+    // connection, so the network never goes fully quiet on the feed: don't wait forever for it).
+    await p.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
     await p.waitForFunction(shown, null, { timeout: 20000 }).catch(() => {});
     await p.waitForTimeout(2500);
   }
@@ -45,6 +48,13 @@ const shown = () => !document.querySelector('div[hidden][id^="S:"]') && !documen
     // Links further down load once scrolled to: scroll there and look for a moment, like a person.
     await target.scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
     await p.waitForTimeout(1000);
+    // If the "How was your order?" prompt just opened, close it first (as a person would): closing
+    // a popup isn't part of how fast the next screen opens.
+    const prompt = p.getByRole("dialog", { name: "How was your order?" });
+    if (await prompt.isVisible().catch(() => false)) {
+      await p.getByRole("button", { name: "Not now" }).click({ timeout: 3000 }).catch(() => {});
+      await prompt.waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+    }
     const from = p.url();
     const t = Date.now();
     const during = [];

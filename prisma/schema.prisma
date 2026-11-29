@@ -564,6 +564,8 @@ model Reel {
   sponsored       Boolean           @default(false)
   autoPublish     Boolean           @default(false)
   viewCount       Int               @default(0)
+  /// Times it was swiped away within the first seconds (the feed's watch-time signal).
+  skipCount       Int               @default(0)
   uniqueViewers   Int               @default(0)
   likeCount       Int               @default(0)
   shareCount      Int               @default(0)
@@ -611,7 +613,22 @@ model ReelView {
   reel      Reel     @relation(fields: [reelId], references: [id], onDelete: Cascade)
 
   @@index([reelId, viewerKey, createdAt])
+  /// "Which reels has this person watched lately?" (the feed shows new ones first).
+  @@index([viewerKey, createdAt])
   @@map("reel_views")
+}
+
+/// A reel swiped away before it counted as a view (under the view minimum). Kept a few days: the
+/// feed learns what each person skips, and skipped reels aren't put first again.
+model ReelSkip {
+  id        BigInt   @id @default(autoincrement())
+  reelId    String
+  viewerKey String
+  createdAt DateTime @default(now())
+
+  @@index([viewerKey, createdAt])
+  @@index([createdAt])
+  @@map("reel_skips")
 }
 
 model ReelLike {
@@ -622,6 +639,8 @@ model ReelLike {
   reel      Reel     @relation(fields: [reelId], references: [id], onDelete: Cascade)
 
   @@unique([reelId, ownerKey])
+  /// "Which reels did this person like lately?" (the feed learns their taste).
+  @@index([ownerKey, createdAt])
   @@map("reel_likes")
 }
 

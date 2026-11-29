@@ -20,10 +20,12 @@ export async function POST(req: Request) {
     if (!user) return json({ error: "Log in to report content", code: "LOGIN_REQUIRED" }, 401);
     const key = `u:${user.id}`;
     const ctx = await getRestaurantContext();
+    // Reported already (a second tap, or again later): fine, nothing new to review.
+    if (await prisma.report.findFirst({ where: { targetType: data.targetType, targetId: data.targetId, reporterKey: key }, select: { id: true } })) return json({ ok: true, duplicate: true });
     try {
       await prisma.report.create({ data: { ...data, reporterKey: key, reporterRestaurantId: ctx?.restaurant.id } });
     } catch {
-      return json({ ok: true, duplicate: true });
+      return json({ ok: true, duplicate: true }); // two taps at the very same moment
     }
     await notifyAdmins({ type: "REPORT", title: `New report: ${data.reason}`, body: `${data.targetType} ${data.targetId}`, link: "/admin/moderation" });
     return json({ ok: true }, 201);

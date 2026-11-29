@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { ItemSheet, prefetchItem } from "./item-sheet";
 import { api, track } from "./track";
 import { HlsVideo } from "@/components/hls-video";
+import { reportWatch } from "@/lib/watch-report";
 import { goBack, previousPage } from "@/components/back-button";
 import { pooledVideo, primeKeptVideos, stashVideo, unlockPooledVideos, warmVideo } from "./video-pool";
 import { markFeedReady, registerFeed, whenFeedReady } from "@/lib/feed-ready";
@@ -311,6 +312,14 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
   // Home tapped while already on Home: back to the top with fresh reels, like TikTok/Instagram.
   // The reels shown stay until the new ones arrive (no blank screen).
   const homeTap = useRef<() => void>(() => {});
+  // After the fresh reels are on screen, make sure the feed is at the very top.
+  const toTop = useRef(false);
+  useLayoutEffect(() => {
+    if (!toTop.current) return;
+    toTop.current = false;
+    containerRef.current?.scrollTo({ top: 0 });
+    setActive(0);
+  }, [reels]);
   homeTap.current = () => {
     if (fixed || backHref) return;
     containerRef.current?.scrollTo({ top: 0 });
@@ -324,7 +333,7 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
       setReels(fresh.reels);
       setCursor(fresh.cursor);
       setActive(0);
-      containerRef.current?.scrollTo({ top: 0 });
+      toTop.current = true;
     });
   };
   useEffect(() => {
@@ -553,7 +562,8 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
           }}
         />
       )}
-      <div ref={containerRef} className="h-feed snap-feed no-scrollbar overflow-y-scroll">
+      {/* overflow-anchor none: when the list is replaced (Home tap), stay at the top rather than following the old reel. */}
+      <div ref={containerRef} className="h-feed snap-feed no-scrollbar overflow-y-scroll [overflow-anchor:none]">
         {reels.map((r, i) => (
           <ReelSlide
             key={r.id}
@@ -708,6 +718,23 @@ const ReelSlide = memo(function ReelSlide({
   const watched = useRef(0);
   const lastTick = useRef<number | null>(null);
   const viewSent = useRef(false);
+  // Watch time already reported: each time the reel leaves the screen, its new total is reported
+  // (the feed learns what's watched through and what's swiped past).
+  const reported = useRef(0);
+  const reelId = reel.id;
+  useEffect(() => {
+    if (active) return;
+    if (watched.current > reported.current) {
+      reported.current = watched.current;
+      reportWatch(reelId, watched.current);
+    }
+  }, [active, reelId]);
+  useEffect(
+    () => () => {
+      if (watched.current > reported.current) reportWatch(reelId, watched.current);
+    },
+    [reelId],
+  );
   const lastTap = useRef(0);
   // Press and hold the left or right edge of a reel: it plays at 2x until released (like Instagram).
   const [fast, setFast] = useState(false);
