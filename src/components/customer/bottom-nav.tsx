@@ -49,7 +49,18 @@ export function BottomNav() {
           const active = match(pathname);
           return (
             <li key={href}>
-              <Link href={href} prefetch={false} className={cn("relative flex h-full flex-col items-center justify-center gap-1 text-[11px] font-semibold transition", active ? (dark ? "text-white" : "text-brand-600") : dark ? "text-white/55" : "text-ink-muted")} aria-current={active ? "page" : undefined}>
+              <Link
+                href={href}
+                prefetch={false}
+                onClick={(e) => {
+                  // Already on Home: tapping Home refreshes the reels instead of reopening the page.
+                  if (href === "/" && pathname === "/") {
+                    e.preventDefault();
+                    window.dispatchEvent(new Event("nn:home-tap"));
+                  }
+                }}
+                data-testid={href === "/" ? "tab-home" : undefined}
+                className={cn("relative flex h-full flex-col items-center justify-center gap-1 text-[11px] font-semibold transition", active ? (dark ? "text-white" : "text-brand-600") : dark ? "text-white/55" : "text-ink-muted")} aria-current={active ? "page" : undefined}>
                 <span className="relative">
                   <Icon className={cn("h-6 w-6", active && "stroke-[2.4]")} />
                   {href === "/cart" && count > 0 && (
