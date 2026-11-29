@@ -13,18 +13,25 @@ const check = (c, m, x) => { console.log(`${c ? "✓" : "✗"} ${m}${c ? "" : " 
   const errors = [];
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
   await p.goto("/", { waitUntil: "load" });
-  await p.locator("section[data-index='0']").waitFor();
+  // Wait for the page to finish streaming in (until then, a hidden copy of the feed is on the page).
+  await p.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'), null, { timeout: 15000 }).catch(() => {});
+  await p.locator("section[data-index='0']:visible").first().waitFor();
   await p.waitForTimeout(1200);
-  const activeIndex = () => p.evaluate(() => document.querySelector("section[data-active=true]")?.getAttribute("data-index"));
+  const activeIndex = () => p.evaluate(() => [...document.querySelectorAll("section[data-active=true]")].find((x) => !x.closest("[hidden]"))?.getAttribute("data-index"));
   // Swipe down to the 3rd reel.
-  await p.locator("section[data-index='2']").scrollIntoViewIfNeeded();
-  await p.waitForFunction(() => document.querySelector("section[data-active=true]")?.getAttribute("data-index") === "2", null, { timeout: 8000 }).catch(() => {});
+  await p.locator("section[data-index='2']:visible").first().scrollIntoViewIfNeeded();
+  await p.waitForFunction(() => [...document.querySelectorAll("section[data-active=true]")].find((x) => !x.closest("[hidden]"))?.getAttribute("data-index") === "2", null, { timeout: 8000 }).catch(() => {});
   check((await activeIndex()) === "2", "watching the 3rd reel", await activeIndex());
+  // Swiping on reports how long each reel was watched (small batches): the feed learns from it.
+  const watchRes = await p.waitForResponse((r) => new URL(r.url()).pathname === "/api/reels/watch", { timeout: 12000 }).catch(() => null);
+  check(watchRes?.status() === 200, "watch time of the reels swiped past is reported", watchRes?.status());
+  const sent = watchRes ? JSON.parse(watchRes.request().postData() || "{}").items || [] : [];
+  check(sent.length >= 1 && sent.every((i) => i.reelId && i.watchMs > 0), "with each reel and its watch time", sent);
   let feedCalls = 0;
   p.on("request", (r) => { if (new URL(r.url()).pathname === "/api/feed") feedCalls++; });
   const url = p.url();
   await p.getByTestId("tab-home").click();
-  await p.waitForFunction(() => document.querySelector("section[data-active=true]")?.getAttribute("data-index") === "0", null, { timeout: 8000 }).catch(() => {});
+  await p.waitForFunction(() => [...document.querySelectorAll("section[data-active=true]")].find((x) => !x.closest("[hidden]"))?.getAttribute("data-index") === "0", null, { timeout: 8000 }).catch(() => {});
   await p.waitForTimeout(1500);
   check((await activeIndex()) === "0", "tap Home: back to the first reel instantly", await activeIndex());
   check(feedCalls >= 1, "and fresh reels are loaded", feedCalls);

@@ -60,7 +60,7 @@ export type RankContext = {
   seed?: number;
   /** Reels this person watched lately: they come after the ones they haven't seen. */
   seen?: Set<string>;
-  /** How much this person likes each restaurant / creator (0–1), from their follows, orders and likes. */
+  /** How much this person likes each restaurant / creator (-1–1): follows, orders and likes; negative for ones they keep skipping. */
   affinity?: Map<string, number>;
 };
 
@@ -99,7 +99,10 @@ export function scoreReel(c: RankCandidate, w: RankWeights, ctx: RankContext): n
   const quality = c.watchQuality == null ? 0 : (c.watchQuality - 0.4) / 0.6;
   // New reels get a boost that fades as they collect their first ~200 views, so good new ones get seen.
   const explore = Math.max(0, 1 - c.viewCount / 200);
-  const personal = Math.min(1, Math.max(ctx.affinity?.get(c.restaurantId) ?? 0, c.creatorId ? (ctx.affinity?.get(c.creatorId) ?? 0) : 0));
+  // Liking: the stronger of the restaurant and the creator (0–1); a restaurant they keep skipping is negative.
+  const ra = ctx.affinity?.get(c.restaurantId) ?? 0;
+  const ca = c.creatorId ? (ctx.affinity?.get(c.creatorId) ?? 0) : 0;
+  const personal = Math.max(-1, Math.min(1, ra < 0 && ca <= 0 ? ra : Math.max(ra, ca)));
   const orderable = c.orderableNow === false ? -1 : 0;
   return (
     w.recency * recency +

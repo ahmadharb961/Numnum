@@ -44,12 +44,13 @@ describe("the feed learns what each person likes", () => {
     viewer.key = `u:${me.id}`;
     await prisma.restaurantFollow.create({ data: { userId: me.id, restaurantId: shops[3].restaurant.id } });
     let fav = 0;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
       const top = (await getFeed({ cursor: 0, limit: 3, viewerId: me.id })).reels;
       fav += top.filter((r) => r.restaurant.id === shops[3].restaurant.id).length;
     }
-    // Without taste each shop would hold ~1/5 of the top 3 (18 of 90); followed: clearly more.
-    expect(fav).toBeGreaterThan(30);
+    // Without taste each shop would hold ~1/5 of the top 3 (36 of 180); followed: clearly more
+    // (at most 2 of the top 3, as the same restaurant never comes twice in a row).
+    expect(fav).toBeGreaterThan(52); // ~76 in practice, about twice its normal share
   });
 
   it("reels people watch to the end rank above ones they skip through", async () => {
@@ -58,8 +59,8 @@ describe("the feed learns what each person likes", () => {
     for (const id of a.ids) for (let k = 0; k < 30; k++) await prisma.reelView.create({ data: { reelId: id, viewerKey: `d:x${k}`, watchMs: 19_000 } });
     for (const id of b.ids) for (let k = 0; k < 30; k++) await prisma.reelView.create({ data: { reelId: id, viewerKey: `d:x${k}`, watchMs: 2_500 } });
     let goodFirst = 0;
-    for (let i = 0; i < 60; i++) if (a.ids.includes((await getFeed({ cursor: 0, limit: 1 })).reels[0].id)) goodFirst++;
-    expect(goodFirst).toBeGreaterThanOrEqual(36); // ~73% expected; 50% if watch time didn't count
+    for (let i = 0; i < 200; i++) if (a.ids.includes((await getFeed({ cursor: 0, limit: 1 })).reels[0].id)) goodFirst++;
+    expect(goodFirst).toBeGreaterThanOrEqual(120); // ~73% expected; 50% if watch time didn't count
   });
 
   it("watching while scrolling doesn't move reels around: none skipped, none twice", async () => {
