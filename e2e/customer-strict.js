@@ -275,6 +275,7 @@ let crashPage = null; // for a screenshot if a step crashes
   check((await textOf(c.getByTestId("order-status"))) === "Enjoy your meal!", "'Enjoy your meal!'", await textOf(c.getByTestId("order-status")));
   await shot(c, "delivered");
   const stars = c.getByRole("radio", { name: "5 stars" });
+  await stars.first().waitFor({ timeout: 8000 }).catch(() => {}); // the rating question opens a moment after
   if (await stars.count()) {
     await stars.first().click();
     const ta = c.locator("textarea").first();

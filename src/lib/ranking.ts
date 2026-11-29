@@ -45,10 +45,11 @@ export type RankContext = {
   seen?: Set<string>;
 };
 
-// How much each open mixes the feed (scores are roughly 0–4.5): enough that the first reels change
-// every time, not so much that a great, nearby reel sinks below a poor one.
-const SHUFFLE = 1.6;
-const SEEN_PENALTY = 2.5;
+// How each open mixes the feed: a weighted random draw down the list ranked by score. The reel in
+// place i has weight e^(-i/SPREAD): the best reels are the most likely to come first, but no reel
+// owns the top spot (the first reel differs from open to open), and weak reels stay near the bottom.
+// With SPREAD 6, the best reel opens the feed about 1 time in 6, and the top 10 about 4 times in 5.
+const SPREAD = 6;
 
 /** A stable pseudo-random number in [0, 1) for this reel and this open. */
 export function mix(seed: number, id: string): number {
@@ -82,22 +83,38 @@ export function scoreReel(c: RankCandidate, w: RankWeights, ctx: RankContext): n
 export function diversify<T extends { restaurantId: string }>(ranked: T[], maxConsecutive: number): T[] {
   const pool = [...ranked];
   const out: T[] = [];
+  const left = new Map<string, number>();
+  for (const r of pool) left.set(r.restaurantId, (left.get(r.restaurantId) ?? 0) + 1);
   while (pool.length) {
     const recent = out.slice(-maxConsecutive);
     const blocked = recent.length === maxConsecutive && recent.every((r) => r.restaurantId === recent[0].restaurantId) ? recent[0]?.restaurantId : null;
-    const idx = blocked ? pool.findIndex((p) => p.restaurantId !== blocked) : 0;
-    out.push(pool.splice(idx === -1 ? 0 : idx, 1)[0]);
+    // Look ahead: a restaurant with so many reels left that they can only be spread out if one goes
+    // now, goes now (otherwise they'd pile up at the end, back to back).
+    let must: string | null = null;
+    for (const [id, c] of left) if (id !== blocked && c > maxConsecutive * (pool.length - c)) must = id;
+    const idx = must ? pool.findIndex((p) => p.restaurantId === must) : blocked ? pool.findIndex((p) => p.restaurantId !== blocked) : 0;
+    const next = pool.splice(idx === -1 ? 0 : idx, 1)[0];
+    const c = left.get(next.restaurantId)! - 1;
+    if (c) left.set(next.restaurantId, c);
+    else left.delete(next.restaurantId);
+    out.push(next);
   }
   return out;
 }
 
 export function rankReels<T extends RankCandidate>(cands: T[], w: RankWeights, ctx: RankContext): T[] {
-  const scored = cands.map((c) => {
-    let s = scoreReel(c, w, ctx);
-    if (ctx.seed) s += (mix(ctx.seed, c.id) - 0.5) * SHUFFLE;
-    if (ctx.seen?.has(c.id)) s -= SEEN_PENALTY;
-    return { c, s };
-  });
+  const scored = cands.map((c) => ({ c, s: scoreReel(c, w, ctx) }));
   scored.sort((a, b) => b.s - a.s || b.c.publishedAt.getTime() - a.c.publishedAt.getTime());
-  return diversify(scored.map((x) => x.c), Math.max(1, w.maxConsecutiveSameRestaurant));
+  const placed = scored.map((x, i) => {
+    // Exponential race: smaller key comes first; a bigger weight tends to a smaller key.
+    const k = ctx.seed ? -Math.log(Math.max(1e-9, mix(ctx.seed, x.c.id))) / Math.exp(-i / SPREAD) : i;
+    // Reels watched lately come after all the ones not seen yet.
+    return { c: x.c, k: ctx.seen?.has(x.c.id) ? 1e12 + k : k };
+  });
+  placed.sort((a, b) => a.k - b.k);
+  // New reels and lately watched ones are spread out on their own, so every new reel stays first.
+  const max = Math.max(1, w.maxConsecutiveSameRestaurant);
+  const fresh = placed.filter((x) => x.k < 1e12).map((x) => x.c);
+  const watched = placed.filter((x) => x.k >= 1e12).map((x) => x.c);
+  return [...diversify(fresh, max), ...diversify(watched, max)];
 }

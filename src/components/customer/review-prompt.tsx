@@ -50,7 +50,8 @@ export function ReviewPrompt() {
     // Never in the way: 2 s after a screen opens (so it doesn't compete with what the person just
     // tapped), after the first reel plays, and at most once a minute (an order page checks at once:
     // that's where a just-delivered order is).
-    const due = pathname.startsWith("/order/") || Date.now() - lastCheck > 60_000;
+    const orderPage = pathname.startsWith("/order/");
+    const due = orderPage || Date.now() - lastCheck > 60_000;
     if (!due) return;
     let cancel = () => {};
     const t = setTimeout(() => {
@@ -61,7 +62,7 @@ export function ReviewPrompt() {
           .then((d) => setP((cur) => (cur?.reference === d.pending?.reference ? cur : d.pending)))
           .catch(() => {});
       }, 1500);
-    }, 2000);
+    }, orderPage ? 0 : 2000);
     return () => {
       clearTimeout(t);
       cancel();
