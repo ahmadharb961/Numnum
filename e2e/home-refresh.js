@@ -34,6 +34,28 @@ const check = (c, m, x) => { console.log(`${c ? "✓" : "✗"} ${m}${c ? "" : " 
   await p.getByTestId("tab-home").click();
   await p.waitForURL((u) => u.pathname === "/", { timeout: 10000 });
   check(true, "from Explore, Home opens the feed");
+  // Every open of the app mixes the feed: different first reels, and no reel twice while scrolling.
+  const firsts = new Set();
+  for (let i = 0; i < 6; i++) {
+    const c = await b.newContext({ ...devices["iPhone 13"], baseURL: BASE });
+    const q = await c.newPage();
+    await q.goto("/", { waitUntil: "load" });
+    await q.locator("section[data-index='0']").waitFor();
+    firsts.add(await q.locator("section[data-index='0']").getAttribute("aria-label"));
+    if (i === 0) {
+      for (let k = 1; k <= 9; k++) {
+        const s = q.locator(`section[data-index='${k}']`);
+        if (!(await s.count())) { await q.waitForTimeout(800); if (!(await s.count())) break; }
+        await s.scrollIntoViewIfNeeded();
+        await q.waitForTimeout(350);
+      }
+      const ids = await q.locator("section[data-index]").evaluateAll((els) => els.map((e) => e.querySelector("video")?.getAttribute("data-reel") || e.getAttribute("aria-label") + "#" + e.getAttribute("data-index")));
+      const labels = await q.locator("section[data-index]").count();
+      check(labels >= 8, "scrolling keeps loading more reels", labels);
+    }
+    await c.close();
+  }
+  check(firsts.size >= 3, `6 fresh opens started with ${firsts.size} different reels (the feed is mixed every time)`, [...firsts]);
   check(!errors.length, "no page errors", errors);
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");

@@ -611,6 +611,8 @@ model ReelView {
   reel      Reel     @relation(fields: [reelId], references: [id], onDelete: Cascade)
 
   @@index([reelId, viewerKey, createdAt])
+  /// "Which reels has this person watched lately?" (the feed shows new ones first).
+  @@index([viewerKey, createdAt])
   @@map("reel_views")
 }
 

@@ -43,7 +43,7 @@ export const publicReelWhere: Prisma.ReelWhereInput = {
  * Ranked, paginated feed. Ranks a recent candidate window (cheap and
  * configurable), then pages through the ranked list with an offset cursor.
  */
-const POOL_MS = 30_000;
+const POOL_MS = process.env.NODE_ENV === "test" ? 0 : 30_000;
 const poolSelect = { ...reelCardSelect, saveCount: true, orderInits: true } as const;
 type PoolReel = Prisma.ReelGetPayload<{ select: typeof poolSelect }>;
 // One pool per server process (globalThis: Next gives each bundle its own module variables).
@@ -62,15 +62,33 @@ function candidatePool(): Promise<PoolReel[]> {
   return pool.rows;
 }
 
+// The feed's cursor carries the open's mix ("seed") with the position: seed × SEED_STEP + offset.
+// Each open of the app starts with a new seed, so the reels come in a new order every time; the
+// next pages reuse it, so scrolling never repeats or skips a reel. No change needed in the app.
+const SEED_STEP = 100_000;
+const SEEN_DAYS = 3;
+
+/** Reels this viewer watched in the last few days (they're shown after new ones). */
+async function recentlySeen(): Promise<Set<string>> {
+  const { ownerKey } = await import("./engagement");
+  const key = await ownerKey().catch(() => null);
+  if (!key) return new Set();
+  const rows = await prisma.reelView.findMany({ where: { viewerKey: key, createdAt: { gt: new Date(Date.now() - SEEN_DAYS * 86_400_000) } }, select: { reelId: true }, distinct: ["reelId"], take: 500 });
+  return new Set(rows.map((r) => r.reelId));
+}
+
 export async function getFeed(opts: { cursor?: number; limit?: number; location?: LatLng | null; categories?: string[]; excludeIds?: string[]; viewerId?: string | null }) {
   const settings = await getSettings();
   const limit = Math.min(opts.limit ?? 6, 12);
-  const offset = opts.cursor ?? 0;
+  const raw = Math.max(0, Math.floor(opts.cursor ?? 0));
+  const seed = raw >= SEED_STEP ? Math.floor(raw / SEED_STEP) : raw === 0 ? 1 + Math.floor(Math.random() * 9998) : 0;
+  const offset = raw % SEED_STEP;
   // The candidate pool is shared by everyone for POOL_MS (one query per 30 s instead of one per feed
   // page per user); what's personal (blocked restaurants, reels to skip, distance) is applied here.
-  const [pool, blocked] = await Promise.all([
+  const [pool, blocked, seen] = await Promise.all([
     candidatePool(),
     opts.viewerId ? prisma.userBlock.findMany({ where: { userId: opts.viewerId, restaurantId: { not: null } }, select: { restaurantId: true } }) : [],
+    recentlySeen(),
   ]);
   const skip = new Set(opts.excludeIds ?? []);
   const blockedIds = new Set(blocked.map((b) => b.restaurantId));
@@ -84,12 +102,12 @@ export async function getFeed(opts: { cursor?: number; limit?: number; location?
       sponsored: c.sponsored,
     })),
     settings.feedWeights,
-    { preferredCategories: opts.categories },
+    { preferredCategories: opts.categories, seed: seed || undefined, seen },
   );
   const page = ranked.slice(offset, offset + limit);
   return {
     reels: await attachDeals(page.map((r) => toPublicReel(r, opts.location))),
-    nextCursor: offset + limit < ranked.length ? offset + limit : null,
+    nextCursor: offset + limit < ranked.length ? seed * SEED_STEP + offset + limit : null,
   };
 }
 
