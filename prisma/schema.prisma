@@ -624,6 +624,8 @@ model ReelLike {
   reel      Reel     @relation(fields: [reelId], references: [id], onDelete: Cascade)
 
   @@unique([reelId, ownerKey])
+  /// "Which reels did this person like lately?" (the feed learns their taste).
+  @@index([ownerKey, createdAt])
   @@map("reel_likes")
 }
 

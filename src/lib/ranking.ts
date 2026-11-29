@@ -6,6 +6,14 @@ export type RankWeights = {
   proximity: number;
   category: number;
   featured: number;
+  /** How long people actually watch it (the strongest sign a reel is good). */
+  quality: number;
+  /** A fair first chance for new reels with few views yet. */
+  explore: number;
+  /** This person's own taste: restaurants/creators they follow, places they ordered from, reels they liked. */
+  personal: number;
+  /** Dishes they can order right now (restaurant taking orders, dish available, open now) come first. */
+  orderable: number;
   halfLifeHours: number;
   maxConsecutiveSameRestaurant: number;
 };
@@ -16,6 +24,10 @@ export const DEFAULT_RANK_WEIGHTS: RankWeights = {
   proximity: 0.6,
   category: 0.5,
   featured: 1.5,
+  quality: 1.2,
+  explore: 0.6,
+  personal: 1,
+  orderable: 0.8,
   halfLifeHours: 72,
   maxConsecutiveSameRestaurant: 1,
 };
@@ -34,6 +46,11 @@ export type RankCandidate = {
   /** true when the restaurant delivers to the viewer's chosen location, null when unknown */
   deliversToViewer?: boolean | null;
   foodCategoryId?: string | null;
+  creatorId?: string | null;
+  /** Average share of the reel people watch (0–1, smoothed), null when not known yet. */
+  watchQuality?: number | null;
+  /** false when it can't be ordered now (restaurant paused, dish sold out, or closed). */
+  orderableNow?: boolean | null;
 };
 
 export type RankContext = {
@@ -43,6 +60,8 @@ export type RankContext = {
   seed?: number;
   /** Reels this person watched lately: they come after the ones they haven't seen. */
   seen?: Set<string>;
+  /** How much this person likes each restaurant / creator (0–1), from their follows, orders and likes. */
+  affinity?: Map<string, number>;
 };
 
 // How each open mixes the feed: a weighted random draw down the list ranked by score. The reel in
@@ -76,7 +95,23 @@ export function scoreReel(c: RankCandidate, w: RankWeights, ctx: RankContext): n
   const proximity = c.deliversToViewer === true ? 1 : c.deliversToViewer === false ? -1 : 0;
   const category = c.foodCategoryId && ctx.preferredCategories?.includes(c.foodCategoryId) ? 1 : 0;
   const featured = c.featured || c.sponsored ? 1 : 0;
-  return w.recency * recency + w.engagement * engagementScore + w.proximity * proximity + w.category * category + w.featured * featured;
+  // Watch time: 40% watched on average is neutral, more pushes it up, less pushes it down.
+  const quality = c.watchQuality == null ? 0 : (c.watchQuality - 0.4) / 0.6;
+  // New reels get a boost that fades as they collect their first ~200 views, so good new ones get seen.
+  const explore = Math.max(0, 1 - c.viewCount / 200);
+  const personal = Math.min(1, Math.max(ctx.affinity?.get(c.restaurantId) ?? 0, c.creatorId ? (ctx.affinity?.get(c.creatorId) ?? 0) : 0));
+  const orderable = c.orderableNow === false ? -1 : 0;
+  return (
+    w.recency * recency +
+    w.engagement * engagementScore +
+    w.proximity * proximity +
+    w.category * category +
+    w.featured * featured +
+    (w.quality ?? 0) * quality +
+    (w.explore ?? 0) * explore +
+    (w.personal ?? 0) * personal +
+    (w.orderable ?? 0) * orderable
+  );
 }
 
 /** Re-orders a ranked list so that the same restaurant doesn't appear more than N times in a row. */
@@ -107,7 +142,9 @@ export function rankReels<T extends RankCandidate>(cands: T[], w: RankWeights, c
   scored.sort((a, b) => b.s - a.s || b.c.publishedAt.getTime() - a.c.publishedAt.getTime());
   const placed = scored.map((x, i) => {
     // Exponential race: smaller key comes first; a bigger weight tends to a smaller key.
-    const k = ctx.seed ? -Math.log(Math.max(1e-9, mix(ctx.seed, x.c.id))) / Math.exp(-i / SPREAD) : i;
+    // A dish that can't be ordered right now has a quarter of the chance to come up early.
+    const weight = Math.exp(-i / SPREAD) * (x.c.orderableNow === false ? 0.25 : 1);
+    const k = ctx.seed ? -Math.log(Math.max(1e-9, mix(ctx.seed, x.c.id))) / weight : i;
     // Reels watched lately come after all the ones not seen yet.
     return { c: x.c, k: ctx.seen?.has(x.c.id) ? 1e12 + k : k };
   });

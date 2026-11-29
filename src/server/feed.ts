@@ -7,6 +7,7 @@ import { prisma } from "./db";
 import { getSettings } from "./settings";
 import { rankReels } from "@/lib/ranking";
 import { quoteDelivery, type LatLng } from "@/lib/geo";
+import { isOpenAt, type OpeningHours } from "@/lib/hours";
 
 export const reelCardSelect = {
   id: true,
@@ -44,7 +45,7 @@ export const publicReelWhere: Prisma.ReelWhereInput = {
  * configurable), then pages through the ranked list with an offset cursor.
  */
 const POOL_MS = process.env.NODE_ENV === "test" ? 0 : 30_000;
-const poolSelect = { ...reelCardSelect, saveCount: true, orderInits: true } as const;
+const poolSelect = { ...reelCardSelect, saveCount: true, orderInits: true, creatorId: true, durationSec: true, restaurant: { select: { ...reelCardSelect.restaurant.select, openingHours: true } } } as const;
 type PoolReel = Prisma.ReelGetPayload<{ select: typeof poolSelect }>;
 // One pool per server process (globalThis: Next gives each bundle its own module variables).
 const poolStore = globalThis as typeof globalThis & { __nnFeedPool?: { at: number; rows: Promise<PoolReel[]> } | null };
@@ -63,36 +64,150 @@ function candidatePool(): Promise<PoolReel[]> {
 }
 
 // The feed's cursor carries the open's mix ("seed") with the position: seed × SEED_STEP + offset.
-// Each open of the app starts with a new seed, so the reels come in a new order every time; the
-// next pages reuse it, so scrolling never repeats or skips a reel. No change needed in the app.
+// The seed is the moment the app was opened (in seconds) plus a random number (0–99): a new order every
+// open, and the next pages reuse it. Everything personal is read as it was at that moment, so
+// watching, liking or following while scrolling doesn't move reels around (no reel skipped or
+// shown twice). No change needed in the app.
 const SEED_STEP = 100_000;
+const SEED_EPOCH = Date.UTC(2026, 0, 1);
 const SEEN_DAYS = 3;
 
-/** Reels this viewer watched in the last few days (they're shown after new ones). */
-async function recentlySeen(): Promise<Set<string>> {
+function newSeed() {
+  return Math.floor((Date.now() - SEED_EPOCH) / 1000) * 100 + Math.floor(Math.random() * 100);
+}
+/** When this open started (older app versions sent small random seeds: those count as now). */
+function openedAt(seed: number) {
+  return seed >= 1_000_000 ? new Date(SEED_EPOCH + Math.floor(seed / 100) * 1000 + 999) : new Date();
+}
+
+// How long people watch each reel, as a share of its length (views of 2 s or more), smoothed so a
+// few views don't decide it. Shared by everyone and refreshed every QUALITY_MS.
+const QUALITY_MS = process.env.NODE_ENV === "test" ? 0 : 10 * 60_000;
+const qualityStore = globalThis as typeof globalThis & { __nnReelQuality?: { at: number; map: Promise<Map<string, number>> } | null };
+function watchQuality(ids: string[]): Promise<Map<string, number>> {
+  let q = qualityStore.__nnReelQuality;
+  if (!q || Date.now() - q.at > QUALITY_MS) {
+    const map = (async () => {
+      if (!ids.length) return new Map<string, number>();
+      const rows = await prisma.$queryRaw<{ reelId: string; n: number; total: number }[]>`
+        SELECT v."reelId", count(*)::int AS n, sum(LEAST(v."watchMs" / 1000.0 / r."durationSec", 1))::float AS total
+        FROM reel_views v JOIN reels r ON r.id = v."reelId"
+        WHERE v."reelId" = ANY(${ids}) AND r."durationSec" > 0 AND v."createdAt" > now() - interval '30 days'
+        GROUP BY v."reelId"`;
+      return new Map(rows.map((r) => [r.reelId, (r.total + 0.4 * 10) / (r.n + 10)]));
+    })();
+    q = qualityStore.__nnReelQuality = { at: Date.now(), map };
+    map.catch(() => {
+      if (qualityStore.__nnReelQuality?.map === map) qualityStore.__nnReelQuality = null;
+    });
+  }
+  return q.map.catch(() => new Map());
+}
+
+type Taste = { seen: Set<string>; affinity: Map<string, number>; categories: string[] };
+// One person's taste for one open, kept for the next pages of the same open (small, bounded cache).
+const tasteStore = globalThis as typeof globalThis & { __nnTaste?: Map<string, { at: number; taste: Promise<Taste> }> };
+const TASTE_MS = process.env.NODE_ENV === "test" ? 0 : 10 * 60_000;
+const TASTE_MAX = 5000;
+
+/** What this viewer watched lately, and what they like (follows, orders, likes), as of `at`. */
+function viewerTaste(key: string, userId: string | null | undefined, seed: number, at: Date): Promise<Taste> {
+  const store = (tasteStore.__nnTaste ??= new Map());
+  const id = `${key}|${seed}`;
+  const hit = store.get(id);
+  if (hit && Date.now() - hit.at <= TASTE_MS) return hit.taste;
+  const taste = (async (): Promise<Taste> => {
+    const days = (n: number) => new Date(at.getTime() - n * 86_400_000);
+    const [views, likes, restFollows, creatorFollows, orders] = await Promise.all([
+      prisma.reelView.findMany({ where: { viewerKey: key, createdAt: { gt: days(SEEN_DAYS), lte: at } }, select: { reelId: true }, distinct: ["reelId"], take: 500 }),
+      prisma.reelLike.findMany({ where: { ownerKey: key, createdAt: { gt: days(90), lte: at } }, orderBy: { createdAt: "desc" }, take: 200, select: { reel: { select: { restaurantId: true, creatorId: true, menuItem: { select: { foodCategoryId: true } } } } } }),
+      userId ? prisma.restaurantFollow.findMany({ where: { userId, createdAt: { lte: at } }, select: { restaurantId: true }, take: 500 }) : [],
+      userId ? prisma.creatorFollow.findMany({ where: { userId, createdAt: { lte: at } }, select: { creatorId: true }, take: 500 }) : [],
+      userId ? prisma.order.findMany({ where: { userId, createdAt: { gt: days(180), lte: at }, status: { notIn: ["REJECTED", "CANCELED"] } }, select: { restaurantId: true }, distinct: ["restaurantId"], take: 50 }) : [],
+    ]);
+    const affinity = new Map<string, number>();
+    const add = (k: string | null | undefined, v: number) => k && affinity.set(k, Math.max(affinity.get(k) ?? 0, v));
+    for (const f of restFollows) add(f.restaurantId, 1);
+    for (const f of creatorFollows) add(f.creatorId, 1);
+    for (const o of orders) add(o.restaurantId, 0.7);
+    const cats = new Map<string, number>();
+    for (const l of likes) {
+      add(l.reel.restaurantId, 0.5);
+      add(l.reel.creatorId, 0.5);
+      const c = l.reel.menuItem.foodCategoryId;
+      if (c) cats.set(c, (cats.get(c) ?? 0) + 1);
+    }
+    // The kinds of food they like most (a category liked at least twice).
+    const categories = [...cats].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c]) => c);
+    return { seen: new Set(views.map((v) => v.reelId)), affinity, categories };
+  })();
+  if (store.size >= TASTE_MAX) {
+    for (const [k, v] of store) if (Date.now() - v.at > TASTE_MS) store.delete(k);
+    if (store.size >= TASTE_MAX) store.delete(store.keys().next().value!);
+  }
+  store.set(id, { at: Date.now(), taste });
+  taste.catch(() => store.delete(id));
+  return taste;
+}
+
+// Each open's ranked order (reel ids only, a few KB), so its next pages read the very same list
+// even as views and likes change the scores meanwhile: no reel skipped, none shown twice.
+const orderStore = globalThis as typeof globalThis & { __nnFeedOrder?: Map<string, { at: number; ids: string[] }> };
+const ORDER_MS = 60 * 60_000;
+const ORDER_MAX = 10_000;
+function keepOrder(id: string, ids: string[]) {
+  const store = (orderStore.__nnFeedOrder ??= new Map());
+  if (store.size >= ORDER_MAX) {
+    for (const [k, v] of store) if (Date.now() - v.at > ORDER_MS) store.delete(k);
+    while (store.size >= ORDER_MAX) store.delete(store.keys().next().value!);
+  }
+  store.set(id, { at: Date.now(), ids });
+}
+function keptOrder(id: string) {
+  const hit = orderStore.__nnFeedOrder?.get(id);
+  return hit && Date.now() - hit.at <= ORDER_MS ? hit.ids : null;
+}
+
+const NO_TASTE: Taste = { seen: new Set(), affinity: new Map(), categories: [] };
+async function viewerKey() {
   const { ownerKey } = await import("./engagement");
-  const key = await ownerKey().catch(() => null);
-  if (!key) return new Set();
-  const rows = await prisma.reelView.findMany({ where: { viewerKey: key, createdAt: { gt: new Date(Date.now() - SEEN_DAYS * 86_400_000) } }, select: { reelId: true }, distinct: ["reelId"], take: 500 });
-  return new Set(rows.map((r) => r.reelId));
+  return ownerKey().catch(() => null);
 }
 
 export async function getFeed(opts: { cursor?: number; limit?: number; location?: LatLng | null; categories?: string[]; excludeIds?: string[]; viewerId?: string | null }) {
   const settings = await getSettings();
   const limit = Math.min(opts.limit ?? 6, 12);
   const raw = Math.max(0, Math.floor(opts.cursor ?? 0));
-  const seed = raw >= SEED_STEP ? Math.floor(raw / SEED_STEP) : raw === 0 ? 1 + Math.floor(Math.random() * 9998) : 0;
+  const seed = raw >= SEED_STEP ? Math.floor(raw / SEED_STEP) : raw === 0 ? newSeed() : 0;
   const offset = raw % SEED_STEP;
+  const at = openedAt(seed);
   // The candidate pool is shared by everyone for POOL_MS (one query per 30 s instead of one per feed
   // page per user); what's personal (blocked restaurants, reels to skip, distance) is applied here.
-  const [pool, blocked, seen] = await Promise.all([
+  const [pool, blocked, key] = await Promise.all([
     candidatePool(),
     opts.viewerId ? prisma.userBlock.findMany({ where: { userId: opts.viewerId, restaurantId: { not: null } }, select: { restaurantId: true } }) : [],
-    recentlySeen(),
+    viewerKey(),
   ]);
   const skip = new Set(opts.excludeIds ?? []);
   const blockedIds = new Set(blocked.map((b) => b.restaurantId));
-  const candidates = pool.filter((c) => !skip.has(c.id) && !blockedIds.has(c.restaurant.id));
+  const orderId = `${key ?? "-"}|${seed}|${opts.location ? `${opts.location.lat.toFixed(3)},${opts.location.lng.toFixed(3)}` : ""}|${[...skip].join(",")}`;
+  // A next page of this open: the same order as its first page.
+  const kept = seed && offset > 0 ? keptOrder(orderId) : null;
+  if (kept) {
+    const byId = new Map(pool.map((c) => [c.id, c]));
+    const page = kept.slice(offset, offset + limit).flatMap((id) => {
+      const c = byId.get(id);
+      return c && !blockedIds.has(c.restaurant.id) ? [c] : []; // taken down meanwhile: left out
+    });
+    return {
+      reels: await attachDeals(page.map((r) => toPublicReel(r, opts.location))),
+      nextCursor: offset + limit < kept.length ? seed * SEED_STEP + offset + limit : null,
+    };
+  }
+  const taste = key ? await viewerTaste(key, opts.viewerId, seed, at).catch(() => NO_TASTE) : NO_TASTE;
+  // Reels published after this open started wait for the next open (the list doesn't shift while scrolling).
+  const candidates = pool.filter((c) => !skip.has(c.id) && !blockedIds.has(c.restaurant.id) && (!c.publishedAt || c.publishedAt <= at));
+  const quality = await watchQuality(pool.map((c) => c.id));
   const ranked = rankReels(
     candidates.map((c) => ({
       ...c,
@@ -100,10 +215,13 @@ export async function getFeed(opts: { cursor?: number; limit?: number; location?
       deliversToViewer: opts.location ? c.restaurant.deliveryEnabled && quoteDelivery(c.restaurant, opts.location).deliverable : null,
       foodCategoryId: c.menuItem.foodCategoryId,
       sponsored: c.sponsored,
+      watchQuality: quality.get(c.id) ?? null,
+      orderableNow: c.restaurant.orderingEnabled && c.menuItem.available && isOpenAt(c.restaurant.openingHours as OpeningHours, at) !== false,
     })),
     settings.feedWeights,
-    { preferredCategories: opts.categories, seed: seed || undefined, seen },
+    { now: at, preferredCategories: [...(opts.categories ?? []), ...taste.categories], seed: seed || undefined, seen: taste.seen, affinity: taste.affinity },
   );
+  if (seed) keepOrder(orderId, ranked.map((r) => r.id));
   const page = ranked.slice(offset, offset + limit);
   return {
     reels: await attachDeals(page.map((r) => toPublicReel(r, opts.location))),
