@@ -36,7 +36,10 @@ const shown = () => !document.querySelector('div[hidden][id^="S:"]') && !documen
   }
   // Open a screen and give the person a moment to look at it (as anyone does before tapping).
   async function on(p, path) {
-    await p.goto(path, { waitUntil: "networkidle", timeout: 60000 });
+    await p.goto(path, { waitUntil: "load", timeout: 60000 });
+    // Let what loads in advance finish (a playing reel keeps streaming its video on a slow
+    // connection, so the network never goes fully quiet on the feed: don't wait forever for it).
+    await p.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
     await p.waitForFunction(shown, null, { timeout: 20000 }).catch(() => {});
     await p.waitForTimeout(2500);
   }
