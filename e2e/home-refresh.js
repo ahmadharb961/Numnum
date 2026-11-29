@@ -40,11 +40,12 @@ const check = (c, m, x) => { console.log(`${c ? "✓" : "✗"} ${m}${c ? "" : " 
     const c = await b.newContext({ ...devices["iPhone 13"], baseURL: BASE });
     const q = await c.newPage();
     await q.goto("/", { waitUntil: "load" });
-    await q.locator("section[data-index='0']").waitFor();
-    firsts.add(await q.locator("section[data-index='0']").getAttribute("aria-label"));
+    // (While the page streams in, the first reel can briefly be on the page twice: use the visible one.)
+    await q.locator("section[data-index='0']:visible").first().waitFor();
+    firsts.add(await q.locator("section[data-index='0']:visible").first().getAttribute("aria-label"));
     if (i === 0) {
       for (let k = 1; k <= 9; k++) {
-        const s = q.locator(`section[data-index='${k}']`);
+        const s = q.locator(`section[data-index='${k}']:visible`).first();
         if (!(await s.count())) { await q.waitForTimeout(800); if (!(await s.count())) break; }
         await s.scrollIntoViewIfNeeded();
         await q.waitForTimeout(350);
