@@ -2,8 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Trash2, UserCheck, UserX } from "lucide-react";
-import { changeLoginEmailAction, deleteAccountAdminAction, sendPasswordResetAdminAction, setAccountDisabledAction, updateAccountAction } from "@/actions/admin";
+import { KeyRound, Link2, Trash2, UserCheck, UserX } from "lucide-react";
+import { changeLoginEmailAction, copyResetLinkAdminAction, deleteAccountAdminAction, sendPasswordResetAdminAction, setAccountDisabledAction, updateAccountAction } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Alert, Field } from "@/components/ui/misc";
 
@@ -16,6 +16,7 @@ export function AccountActions(p: Props) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
+  const [link, setLink] = useState<string | null>(null);
   const run = (fn: () => Promise<{ ok: boolean; message?: string; error?: string; field?: string }>, after?: () => void) =>
     start(async () => {
       setMsg(null);
@@ -65,6 +66,22 @@ export function AccountActions(p: Props) {
           <Button variant="outline" onClick={() => run(() => sendPasswordResetAdminAction(p.id))} disabled={pending} data-testid="account-reset">
             <KeyRound className="h-4 w-4" /> Email a password reset link
           </Button>
+          <Button
+            variant="outline"
+            disabled={pending}
+            data-testid="account-reset-link"
+            onClick={() =>
+              run(async () => {
+                const r = await copyResetLinkAdminAction(p.id);
+                if (!r.ok) return r;
+                setLink(r.link);
+                await navigator.clipboard?.writeText(r.link).catch(() => {});
+                return { ok: true, message: "Reset link copied. Send it to them by WhatsApp: it works once, for 1 hour." };
+              }, () => {})
+            }
+          >
+            <Link2 className="h-4 w-4" /> Copy reset link
+          </Button>
           {!p.isAdmin && !p.isSelf && (
             <Button variant="outline" onClick={() => run(() => setAccountDisabledAction(p.id, !p.disabled))} disabled={pending} data-testid="account-disable">
               {p.disabled ? <UserCheck className="h-4 w-4" /> : <UserX className="h-4 w-4" />}
@@ -72,6 +89,9 @@ export function AccountActions(p: Props) {
             </Button>
           )}
         </div>
+        {link && (
+          <input readOnly className="input font-mono text-xs" value={link} onFocus={(e) => e.currentTarget.select()} data-testid="account-reset-link-value" aria-label="Reset link" />
+        )}
         <p className="text-xs text-ink-muted">A disabled account is logged out everywhere and can&apos;t log in until enabled again. Nothing is deleted.</p>
       </section>
 

@@ -20,7 +20,7 @@ import { slugify } from "@/lib/slug";
 import type { ActionResult } from "./menu";
 import { AccountError, adminDeleteAccount, setAccountDisabled, updateAccount } from "@/server/admin-people";
 import { changeCreatorHandle, checkHandle, CreatorError } from "@/server/creators";
-import { sendPasswordReset } from "@/server/password-reset";
+import { resetLinkFor, sendPasswordReset } from "@/server/password-reset";
 import { createCustomerByAdmin, createRestaurantByAdmin, setCommissionForRestaurants, type AdminCustomerInput, type AdminFormResult, type AdminRestaurantInput } from "@/server/admin-accounts";
 
 async function admin() {
@@ -508,9 +508,28 @@ export async function sendPasswordResetAdminAction(id: string): Promise<AccountR
   const { user } = await admin();
   const u = await prisma.user.findUnique({ where: { id }, select: { email: true } });
   if (!u) return { ok: false, error: "Account not found" };
-  await sendPasswordReset(u.email);
-  await audit({ actorId: user.id, action: "user.password_reset_sent", entityType: "user", entityId: id });
-  return { ok: true, message: `Password reset link sent to ${u.email}` };
+  const r = await sendPasswordReset(u.email);
+  await audit({ actorId: user.id, action: "user.password_reset_sent", entityType: "user", entityId: id, data: { result: r } });
+  if (r === "sent") return { ok: true, message: `Password reset link sent to ${u.email}` };
+  if (r === "no-account") return { ok: false, error: "This account is disabled: enable it first" };
+  return { ok: false, error: "The email couldn't be sent (see Settings → App health). Use “Copy reset link” and send it by WhatsApp." };
+}
+
+/** Admin: a reset link to send the person directly (WhatsApp), when the email doesn't reach them. */
+export async function copyResetLinkAdminAction(id: string): Promise<{ ok: true; link: string } | { ok: false; error: string }> {
+  const { user } = await admin();
+  const link = await resetLinkFor(id);
+  if (!link) return { ok: false, error: "Account not found" };
+  await audit({ actorId: user.id, action: "user.password_reset_link", entityType: "user", entityId: id });
+  return { ok: true, link };
+}
+
+/** Admin: a test email to the admin's own address (checks the mail settings end to end). */
+export async function sendTestEmailAction(): Promise<{ ok: boolean; message: string }> {
+  const { user } = await admin();
+  const { sendEmail } = await import("@/server/email");
+  const ok = await sendEmail(user.email, "numnum test email", "This is a test from Admin → Settings → App health. If you got it, emails (password resets, receipts) are working.");
+  return ok ? { ok: true, message: `Test email sent to ${user.email}. Check the inbox and the spam folder.` } : { ok: false, message: "The test email failed. The reason is listed below." };
 }
 
 /** Admin: is this username free for that creator? (live, as the admin types) */

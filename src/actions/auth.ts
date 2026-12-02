@@ -30,7 +30,10 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
   const password = String(form.get("password") || "");
   const ip = (await clientIp()) ?? "unknown";
   if (!rateLimit(`login:${ip}`, 10, 15 * 60_000).ok || !rateLimit(`login:${email}`, 8, 15 * 60_000).ok) return { error: "Too many attempts. Try again in a few minutes." };
-  const user = await prisma.user.findUnique({ where: { email }, include: { roles: true, staff: true } });
+  // Emails are saved in lowercase; an older account saved with capitals is still found.
+  const user =
+    (await prisma.user.findUnique({ where: { email }, include: { roles: true, staff: true } })) ??
+    (await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, include: { roles: true, staff: true } }));
   if (!user || user.disabled || !(await verifyPassword(password, user.passwordHash))) return { error: "Incorrect email or password" };
   await createSession(user.id, (await headers()).get("user-agent"));
   await mergeDeviceIntoUser(user.id);

@@ -26,10 +26,30 @@ export async function checkResetToken(token: string): Promise<{ ok: true; userId
   return { ok: true, userId: user.id };
 }
 
-/** Emails a reset link if the address has an account. Says nothing either way (no account probing). */
-export async function sendPasswordReset(email: string): Promise<void> {
-  const u = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() }, select: { id: true, email: true, name: true, locale: true, passwordHash: true, disabled: true } });
-  if (!u || u.disabled) return;
+const resetSelect = { id: true, email: true, name: true, locale: true, passwordHash: true, disabled: true } as const;
+
+/** The account for an email, whatever its capital letters. */
+async function accountFor(email: string) {
+  const e = email.trim().toLowerCase();
+  return (
+    (await prisma.user.findUnique({ where: { email: e }, select: resetSelect })) ??
+    (await prisma.user.findFirst({ where: { email: { equals: e, mode: "insensitive" } }, select: resetSelect }))
+  );
+}
+
+/** A reset link for this account (admin: to send it by WhatsApp when email doesn't arrive). */
+export async function resetLinkFor(userId: string) {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, passwordHash: true } });
+  return u ? `${emailParts.appUrl()}/reset-password?token=${encodeURIComponent(resetToken(u))}` : null;
+}
+
+/**
+ * Emails a reset link if the address has an account. The person is told the same either way (no
+ * account probing); the result is for the admin and the logs.
+ */
+export async function sendPasswordReset(email: string): Promise<"sent" | "failed" | "no-account"> {
+  const u = await accountFor(email);
+  if (!u || u.disabled) return "no-account";
   const t = tFor(u.locale);
   const { layout, h1, p, small, button, appUrl } = emailParts;
   const link = `${appUrl()}/reset-password?token=${encodeURIComponent(resetToken(u))}`;
@@ -42,7 +62,7 @@ export async function sendPasswordReset(email: string): Promise<void> {
      ${small(t("The link works for 1 hour and only once. If you didn't ask for this, ignore this email: your password stays the same."))}`,
   );
   const text = `${t("Reset your password, {name}", { name: first })}\n\n${t("We got a request to reset the password of your numnum account. Tap the button to choose a new one.")}\n\n${link}\n\n${t("The link works for 1 hour and only once. If you didn't ask for this, ignore this email: your password stays the same.")}`;
-  await sendRichEmail(u.email, t("Reset your numnum password"), html, text);
+  return (await sendRichEmail(u.email, t("Reset your numnum password"), html, text)) ? "sent" : "failed";
 }
 
 /** Sets a new password from a reset link and signs the account out everywhere. */
