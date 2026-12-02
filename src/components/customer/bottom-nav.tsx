@@ -38,17 +38,39 @@ export function BottomNav() {
       document.body.style.backgroundColor = "";
     };
   }, [dark]);
+  const activeIndex = items.findIndex((i) => i.match(pathname));
   return (
+    // A floating glass pill (like iOS apps now): lifted off the bottom edge, the page shows through
+    // it blurred, and a bubble slides to the tab you're on. It stays inside the space the pages
+    // already leave for it (--nav-h + the phone's safe area), so nothing is covered.
     <nav
-      className={cn("hide-when-typing fixed inset-x-0 bottom-0 z-50 border-t backdrop-blur-xl lg:hidden", dark ? "border-white/10 bg-black/90 text-white" : "border-black/5 bg-white/95 text-ink")}
-      style={{ paddingBottom: "var(--safe-bottom)" }}
+      className={cn("hide-when-typing pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 lg:hidden", dark ? "text-white" : "text-ink")}
+      style={{ paddingBottom: "max(6px, calc(var(--safe-bottom) - 6px))" }}
       aria-label={t("Main")}
     >
-      <ul className="mx-auto grid h-[var(--nav-h)] max-w-screen-sm grid-cols-5">
+      <ul
+        className={cn(
+          "pointer-events-auto relative mx-auto grid h-[58px] max-w-[520px] grid-cols-5 rounded-full border p-1 backdrop-blur-2xl backdrop-saturate-150",
+          dark
+            ? "border-white/15 bg-neutral-900/70 shadow-[0_8px_32px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.08)]"
+            : "border-white/70 bg-white/75 shadow-[0_8px_32px_rgba(22,18,15,0.14),inset_0_1px_0_rgba(255,255,255,0.9)]",
+        )}
+      >
+        {/* The bubble behind the current tab: slides from tab to tab. */}
+        {activeIndex >= 0 && (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute inset-y-1 w-[calc((100%-8px)/5)] rounded-full transition-[inset-inline-start] duration-300 ease-[cubic-bezier(0.3,1.3,0.5,1)]",
+              dark ? "bg-white/15" : "bg-brand-500/10",
+            )}
+            style={{ insetInlineStart: `calc(4px + ${activeIndex} * (100% - 8px) / 5)` }}
+          />
+        )}
         {items.map(({ href, label, icon: Icon, match }) => {
           const active = match(pathname);
           return (
-            <li key={href}>
+            <li key={href} className="relative">
               <Link
                 href={href}
                 prefetch={false}
@@ -60,14 +82,19 @@ export function BottomNav() {
                   }
                 }}
                 data-testid={href === "/" ? "tab-home" : undefined}
-                className={cn("relative flex h-full flex-col items-center justify-center gap-1 text-[11px] font-semibold transition", active ? (dark ? "text-white" : "text-brand-600") : dark ? "text-white/55" : "text-ink-muted")} aria-current={active ? "page" : undefined}>
+                className={cn(
+                  "flex h-full flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] font-semibold transition active:scale-95",
+                  active ? (dark ? "text-white" : "text-brand-600") : dark ? "text-white/60" : "text-ink-muted",
+                )}
+                aria-current={active ? "page" : undefined}
+              >
                 <span className="relative">
-                  <Icon className={cn("h-6 w-6", active && "stroke-[2.4]")} />
+                  <Icon className={cn("h-[22px] w-[22px]", active && "stroke-[2.4]")} />
                   {href === "/cart" && count > 0 && (
-                    <span className="absolute -end-2.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand-500 px-1 text-[10px] font-bold text-white">{count > 99 ? "99+" : count}</span>
+                    <span className="absolute -end-2.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand-500 px-1 text-[10px] font-bold text-white ring-2 ring-white/80">{count > 99 ? "99+" : count}</span>
                   )}
                 </span>
-                {t(label)}
+                <span className={cn(active && "font-bold")}>{t(label)}</span>
               </Link>
             </li>
           );
