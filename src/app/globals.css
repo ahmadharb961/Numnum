@@ -9,6 +9,8 @@
   --nav-h: 68px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
+  /* Space the floating tab bar takes at the bottom of the screen. */
+  --feed-bottom: calc(var(--nav-h) + var(--safe-bottom));
   color-scheme: light;
 }
 
@@ -87,8 +89,10 @@ body {
   .pb-nav {
     padding-bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px);
   }
+  /* Reels fill the whole screen; the floating tab bar sits on top of the video (like Instagram).
+     What's on the reel (buttons, caption, Order) keeps clear of it with --feed-bottom. */
   .h-feed {
-    height: calc(100dvh - var(--nav-h) - var(--safe-bottom));
+    height: 100dvh;
   }
   .card {
     @apply rounded-2xl bg-white shadow-[0_1px_2px_rgba(22,18,15,0.06),0_4px_16px_rgba(22,18,15,0.04)];

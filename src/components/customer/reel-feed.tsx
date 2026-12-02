@@ -1053,10 +1053,10 @@ const ReelSlide = memo(function ReelSlide({
       )}
 
       {/* gradient for legibility */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-2/3 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-3/4 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
 
       {/* Right action rail */}
-      <div className="absolute bottom-6 end-2 z-10 flex flex-col items-center gap-4">
+      <div className="absolute end-2 z-10 flex flex-col items-center gap-4" style={{ bottom: "calc(var(--feed-bottom) + 20px)" }}>
         <Link prefetch={false} href={`/r/${reel.restaurant.slug}`} onClick={(e) => openRestaurant(e, reel.restaurant.slug, onRestaurant, router)} className="relative mb-1" aria-label={t("Open {name}", { name: reel.restaurant.name })}>
           <span className="block h-12 w-12 overflow-hidden rounded-full border-2 border-white bg-white">
             {reel.restaurant.logoUrl ? (
@@ -1094,7 +1094,7 @@ const ReelSlide = memo(function ReelSlide({
       </div>
 
       {/* Info + order (pointer-events-none on the full-width panel so it never covers the action rail) */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pb-4 pe-20 *:pointer-events-auto">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pe-20 *:pointer-events-auto" style={{ paddingBottom: "calc(var(--feed-bottom) + 14px)" }}>
         {reel.sponsored && <span className="mb-2 inline-block rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur">{t("Sponsored")}</span>}
         {/* A food creator's reel: who posted it first, then the restaurant whose dish it is. */}
         {reel.creator && (

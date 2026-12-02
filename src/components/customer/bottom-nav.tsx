@@ -52,7 +52,7 @@ export function BottomNav() {
         className={cn(
           "pointer-events-auto relative mx-auto grid h-[58px] max-w-[520px] grid-cols-5 rounded-full border p-1 backdrop-blur-2xl backdrop-saturate-150",
           dark
-            ? "border-white/15 bg-neutral-900/70 shadow-[0_8px_32px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.08)]"
+            ? "border-white/15 bg-neutral-800/40 shadow-[0_8px_32px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.12)]"
             : "border-white/70 bg-white/75 shadow-[0_8px_32px_rgba(22,18,15,0.14),inset_0_1px_0_rgba(255,255,255,0.9)]",
         )}
       >
@@ -62,7 +62,7 @@ export function BottomNav() {
             aria-hidden
             className={cn(
               "absolute inset-y-1 w-[calc((100%-8px)/5)] rounded-full transition-[inset-inline-start] duration-300 ease-[cubic-bezier(0.3,1.3,0.5,1)]",
-              dark ? "bg-white/15" : "bg-brand-500/10",
+              dark ? "bg-white/20" : "bg-brand-500/10",
             )}
             style={{ insetInlineStart: `calc(4px + ${activeIndex} * (100% - 8px) / 5)` }}
           />
