@@ -1,6 +1,7 @@
 import { prisma } from "@/server/db";
 import { Section } from "@/components/dashboard/page";
 import { formatDateTime } from "@/lib/utils";
+import { EmailTestButton } from "./email-test-button";
 
 type Report = { path: string; message: string; stack?: string | null; hydration?: boolean; serverOnly?: string[]; clientOnly?: string[]; ua?: string };
 
@@ -51,6 +52,49 @@ export async function AppHealth() {
           ))}
         </ul>
       )}
+    </Section>
+  );
+}
+
+type EmailEvent = { to: string; subject: string; error?: string };
+
+/** Emails (password resets, receipts, invoices) in the last 14 days: how many went out, and every failure with its reason. */
+export async function EmailHealth() {
+  const since = new Date(Date.now() - 14 * 86400_000);
+  const [sent, failed, lastFailures, lastSent] = await Promise.all([
+    prisma.analyticsEvent.count({ where: { type: "email_sent", createdAt: { gte: since } } }),
+    prisma.analyticsEvent.count({ where: { type: "email_failed", createdAt: { gte: since } } }),
+    prisma.analyticsEvent.findMany({ where: { type: "email_failed", createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, take: 15, select: { createdAt: true, data: true } }),
+    prisma.analyticsEvent.findFirst({ where: { type: "email_sent" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+  ]);
+  return (
+    <Section title="Emails" description="Password resets, receipts and invoices sent in the last 14 days. A failed email is listed with the reason; if one never arrives, check the person's spam folder.">
+      <div className="space-y-3" data-testid="email-health">
+        <p className="text-sm">
+          <b className="text-green-700">{sent} sent</b>
+          {" · "}
+          <b className={failed ? "text-red-700" : "text-ink-muted"}>{failed} failed</b>
+          {lastSent && <span className="text-ink-muted"> · last sent {formatDateTime(lastSent.createdAt)}</span>}
+        </p>
+        {lastFailures.length > 0 && (
+          <ul className="space-y-2">
+            {lastFailures.map((f, i) => {
+              const d = f.data as EmailEvent;
+              return (
+                <li key={i} className="rounded-xl bg-red-50 p-3 text-sm">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <b className="break-all">{d.subject}</b>
+                    <span className="text-xs text-ink-muted">{formatDateTime(f.createdAt)}</span>
+                  </div>
+                  <div className="break-all text-xs text-ink-muted">to {d.to}</div>
+                  {d.error && <div className="mt-1 break-all font-mono text-xs text-red-700">{d.error}</div>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <EmailTestButton />
+      </div>
     </Section>
   );
 }

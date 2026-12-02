@@ -61,7 +61,7 @@ describe("real watch time and quick swipes", () => {
     await new Promise((r) => setTimeout(r, 1100)); // the next open starts after those skips
     let posA = 0;
     let posB = 0;
-    const N = 30;
+    const N = 300; // ~5.0 vs ~3.1 in practice (enough opens that chance can't close the gap)
     for (let i = 0; i < N; i++) {
       const feed = (await getFeed({ cursor: 0, limit: 12 })).reels.map((r) => r.id);
       // Skipped reels are the last ones.
