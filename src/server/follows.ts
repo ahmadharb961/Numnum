@@ -18,6 +18,10 @@ export async function setFollow(userId: string, restaurantId: string, follow: bo
   return prisma.$transaction(async (tx) => {
     const r = await tx.restaurant.findFirst({ where: { id: restaurantId, status: "ACTIVE" }, select: { id: true } });
     if (!r) throw new Error("Restaurant not found");
+    // Nobody follows their own restaurant (unfollowing still works, to clear an old one).
+    if (follow && (await tx.restaurantStaff.findFirst({ where: { userId, restaurantId }, select: { id: true } }))) {
+      throw Object.assign(new Error("You can't follow your own restaurant"), { status: 400 });
+    }
     const existing = await tx.restaurantFollow.findUnique({ where: { userId_restaurantId: { userId, restaurantId } } });
     if (follow && !existing) {
       await tx.restaurantFollow.create({ data: { userId, restaurantId } });
@@ -47,6 +51,8 @@ export async function followingFeed(userId: string, opts: { cursor?: number; lim
       ...publicReelWhere,
       restaurant: { ...(publicReelWhere.restaurant as object), ...(opts.blockedRestaurantIds?.length ? { id: { notIn: opts.blockedRestaurantIds } } : {}) },
       OR: [{ restaurant: { followers: { some: { userId } } } }, { creator: { followers: { some: { userId } } } }],
+      // Never their own reels (as a creator, or from a restaurant they work at).
+      NOT: [{ creator: { userId } }, { restaurant: { staff: { some: { userId } } } }],
     },
     select: reelCardSelect,
     orderBy: [{ publishedAt: "desc" }, { id: "desc" }],

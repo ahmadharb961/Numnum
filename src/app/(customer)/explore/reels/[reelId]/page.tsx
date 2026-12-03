@@ -2,8 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/server/db";
 import { attachDeals, publicReelWhere, reelCardSelect, toPublicReel } from "@/server/feed";
-import { likedAndSaved } from "@/server/engagement";
-import { followedRestaurantIds } from "@/server/follows";
+import { withViewerFlags } from "@/server/reel-flags";
 import { getCurrentUser } from "@/server/auth";
 import { getSettings } from "@/server/settings";
 import { getBlocks } from "@/server/blocks";
@@ -42,7 +41,7 @@ export default async function ExploreReelsViewer({ params, searchParams }: { par
   const pub = await attachDeals(ordered.map((r) => toPublicReel(r)));
   warmUpFirstReel(pub[idx]);
   const me = await getCurrentUser();
-  const [{ liked, saved }, followed] = await Promise.all([likedAndSaved(pub.map((r) => r.id)), followedRestaurantIds(me?.id, [...new Set(pub.map((r) => r.restaurant.id))])]);
+  const flagged = await withViewerFlags(pub, me?.id);
 
   // What these results are, e.g. "$3 – $5" or "“burger” · Up to $5".
   const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
@@ -67,7 +66,7 @@ export default async function ExploreReelsViewer({ params, searchParams }: { par
         const boot = firstReelBootScript(pub[idx], idx);
         return <script dangerouslySetInnerHTML={{ __html: boot }} />;
       })()}
-      <ReelFeed fixed title={title} initial={pub.map((r) => ({ ...r, liked: liked.has(r.id), saved: saved.has(r.id), following: followed.has(r.restaurant.id) }))} initialCursor={null} startIndex={idx} minViewMs={settings.minViewMs} backHref={`/explore?${back.toString()}`} />
+      <ReelFeed fixed title={title} initial={flagged} initialCursor={null} startIndex={idx} minViewMs={settings.minViewMs} backHref={`/explore?${back.toString()}`} />
     </main>
   );
 }

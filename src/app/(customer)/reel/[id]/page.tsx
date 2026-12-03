@@ -10,8 +10,7 @@ import { dealText } from "@/lib/deals";
 import { firstReelBootScript, warmUpFirstReel } from "@/lib/reel-warmup";
 import { prisma } from "@/server/db";
 import { attachDeals, getFeed, publicReelWhere, reelCardSelect, toPublicReel } from "@/server/feed";
-import { likedAndSaved } from "@/server/engagement";
-import { followedRestaurantIds } from "@/server/follows";
+import { withViewerFlags } from "@/server/reel-flags";
 import { getSettings } from "@/server/settings";
 import { customerLocation } from "@/server/location";
 import { formatMoney } from "@/lib/money";
@@ -55,7 +54,7 @@ export default async function ReelPage({ params }: { params: Promise<{ id: strin
   const loc = await customerLocation();
   const [feed, settings] = await Promise.all([getFeed({ cursor: 0, limit: 5, excludeIds: [id], location: loc, viewerId: (await getCurrentUser())?.id }), getSettings()]);
   const all = [reel, ...feed.reels];
-  const [{ liked, saved }, followed] = await Promise.all([likedAndSaved(all.map((r) => r.id)), getCurrentUser().then((me) => followedRestaurantIds(me?.id, all.map((r) => r.restaurant.id)))]);
+  const flagged = await withViewerFlags(all, (await getCurrentUser())?.id);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "VideoObject",
@@ -76,7 +75,7 @@ export default async function ReelPage({ params }: { params: Promise<{ id: strin
         const boot = firstReelBootScript(reel, 0);
         return <script dangerouslySetInnerHTML={{ __html: boot }} />;
       })()}
-      <ReelFeed locationLabel={loc?.label ?? null} initial={all.map((r) => ({ ...r, liked: liked.has(r.id), saved: saved.has(r.id), following: followed.has(r.restaurant.id) }))} initialCursor={feed.nextCursor} excludeIds={[id]} minViewMs={settings.minViewMs} />
+      <ReelFeed locationLabel={loc?.label ?? null} initial={flagged} initialCursor={feed.nextCursor} excludeIds={[id]} minViewMs={settings.minViewMs} />
     </main>
   );
 }

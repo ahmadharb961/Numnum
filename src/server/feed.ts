@@ -203,13 +203,16 @@ export async function getFeed(opts: { cursor?: number; limit?: number; location?
   const at = openedAt(seed);
   // The candidate pool is shared by everyone for POOL_MS (one query per 30 s instead of one per feed
   // page per user); what's personal (blocked restaurants, reels to skip, distance) is applied here.
-  const [pool, blocked, key] = await Promise.all([
+  const [pool, blocked, key, self] = await Promise.all([
     candidatePool(),
     opts.viewerId ? prisma.userBlock.findMany({ where: { userId: opts.viewerId, restaurantId: { not: null } }, select: { restaurantId: true } }) : [],
     viewerKey(),
+    import("./reel-flags").then((m) => m.viewerSelf(opts.viewerId)),
   ]);
   const skip = new Set(opts.excludeIds ?? []);
   const blockedIds = new Set(blocked.map((b) => b.restaurantId));
+  // Never the viewer's own reels (as a creator, or from a restaurant they work at).
+  const own = (c: PoolReel) => self.restaurantIds.has(c.restaurant.id) || (!!c.creatorId && c.creatorId === self.creatorId);
   const orderId = `${key ?? "-"}|${seed}|${opts.location ? `${opts.location.lat.toFixed(3)},${opts.location.lng.toFixed(3)}` : ""}|${[...skip].join(",")}`;
   // A next page of this open: the same order as its first page.
   const kept = seed && offset > 0 ? keptOrder(orderId) : null;
@@ -217,7 +220,7 @@ export async function getFeed(opts: { cursor?: number; limit?: number; location?
     const byId = new Map(pool.map((c) => [c.id, c]));
     const page = kept.slice(offset, offset + limit).flatMap((id) => {
       const c = byId.get(id);
-      return c && !blockedIds.has(c.restaurant.id) ? [c] : []; // taken down meanwhile: left out
+      return c && !blockedIds.has(c.restaurant.id) && !own(c) ? [c] : []; // taken down meanwhile: left out
     });
     return {
       reels: await attachDeals(page.map((r) => toPublicReel(r, opts.location))),
@@ -226,7 +229,7 @@ export async function getFeed(opts: { cursor?: number; limit?: number; location?
   }
   const taste = key ? await viewerTaste(key, opts.viewerId, seed, at).catch(() => NO_TASTE) : NO_TASTE;
   // Reels published after this open started wait for the next open (the list doesn't shift while scrolling).
-  const candidates = pool.filter((c) => !skip.has(c.id) && !blockedIds.has(c.restaurant.id) && (!c.publishedAt || c.publishedAt <= at));
+  const candidates = pool.filter((c) => !skip.has(c.id) && !blockedIds.has(c.restaurant.id) && !own(c) && (!c.publishedAt || c.publishedAt <= at));
   const watch = await watchTimes(pool.map((c) => c.id));
   // Restaurants this person keeps swiping past (3+ quick skips lately, no other interest): pushed down.
   const affinity = new Map(taste.affinity);

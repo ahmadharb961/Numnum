@@ -24,6 +24,7 @@ import { RestaurantViewTracker } from "@/components/customer/item-view-tracker";
 import { getLocale, getT } from "@/i18n/server";
 import { getCurrentUser } from "@/server/auth";
 import { followedRestaurantIds } from "@/server/follows";
+import { viewerSelf } from "@/server/reel-flags";
 
 export const dynamic = "force-dynamic";
 
@@ -47,11 +48,11 @@ export default async function RestaurantPage({ params }: { params: Promise<{ slu
   const data = await getPublicRestaurant((await params).slug);
   if (!data) notFound();
   const { restaurant: r, sections, reels, reviews, subRatings, deals } = data;
-  const [blocked, saved, loc, following] = await Promise.all([
+  const [blocked, saved, loc, { following, own }] = await Promise.all([
     restaurantBlockFor(r.id),
     ownerKey().then((key) => (key ? prisma.savedItem.findUnique({ where: { ownerKey_type_refId: { ownerKey: key, type: "RESTAURANT", refId: r.id } } }).then(Boolean) : false)),
     customerLocation(),
-    getCurrentUser().then(async (me) => (me ? (await followedRestaurantIds(me.id, [r.id])).has(r.id) : false)),
+    getCurrentUser().then(async (me) => (me ? { following: (await followedRestaurantIds(me.id, [r.id])).has(r.id), own: (await viewerSelf(me.id)).restaurantIds.has(r.id) } : { following: false, own: false })),
   ]);
   if (blocked) return <BlockedNotice blockId={blocked.id} name={r.displayName} />;
   const dq = loc ? quoteDelivery(r, loc) : null;
@@ -276,7 +277,8 @@ export default async function RestaurantPage({ params }: { params: Promise<{ slu
               );
             })()}
           </h1>
-          <FollowButton restaurantId={r.id} initial={following} initialCount={r.followerCount} showCount={false} large className="shrink-0" />
+          {/* Your own restaurant: nothing to follow. */}
+          {!own && <FollowButton restaurantId={r.id} initial={following} initialCount={r.followerCount} showCount={false} large className="shrink-0" />}
         </div>
         {(r.cuisine || r.area || r.city) && (
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink-muted" data-testid="restaurant-meta">

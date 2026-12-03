@@ -3,8 +3,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { prisma } from "@/server/db";
 import { attachDeals, publicReelWhere, reelCardSelect, toPublicReel } from "@/server/feed";
 import { handleRedirect, creatorGridOrder } from "@/server/creators";
-import { likedAndSaved } from "@/server/engagement";
-import { followedRestaurantIds } from "@/server/follows";
+import { withViewerFlags } from "@/server/reel-flags";
 import { getCurrentUser } from "@/server/auth";
 import { getSettings } from "@/server/settings";
 import { ReelFeed } from "@/components/customer/reel-feed";
@@ -32,7 +31,7 @@ export default async function CreatorReelsViewer({ params }: { params: Promise<{
   const start = visible.findIndex((r) => r.id === reelId);
   const pub = await attachDeals(visible.map((r) => toPublicReel(r)));
   warmUpFirstReel(pub[start]);
-  const [{ liked, saved }, followed] = await Promise.all([likedAndSaved(pub.map((r) => r.id)), followedRestaurantIds(me?.id, [...new Set(pub.map((r) => r.restaurant.id))])]);
+  const flagged = await withViewerFlags(pub, me?.id);
   return (
     <main>
       {/* Starts the first reel before the app loads; the feed adopts this video. */}
@@ -40,7 +39,7 @@ export default async function CreatorReelsViewer({ params }: { params: Promise<{
         const boot = firstReelBootScript(pub[start], start);
         return <script dangerouslySetInnerHTML={{ __html: boot }} />;
       })()}
-      <ReelFeed fixed initial={pub.map((r) => ({ ...r, liked: liked.has(r.id), saved: saved.has(r.id), following: followed.has(r.restaurant.id) }))} initialCursor={null} startIndex={start} minViewMs={settings.minViewMs} backHref={`/c/${handle}`} />
+      <ReelFeed fixed initial={flagged} initialCursor={null} startIndex={start} minViewMs={settings.minViewMs} backHref={`/c/${handle}`} />
     </main>
   );
 }
