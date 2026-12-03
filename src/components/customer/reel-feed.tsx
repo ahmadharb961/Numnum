@@ -27,7 +27,14 @@ import { ReportButton } from "./report-button";
 import { ShareSheet } from "./share-sheet";
 import { setFollowing, useFollowState } from "./follow-store";
 
-export type FeedReel = PublicReel & { liked?: boolean; saved?: boolean; /** The viewer follows this reel's restaurant. */ following?: boolean };
+export type FeedReel = PublicReel & {
+  liked?: boolean;
+  saved?: boolean;
+  /** The viewer follows this reel's restaurant. */
+  following?: boolean;
+  /** The viewer's own reel (their creator profile or their restaurant): nothing to follow. */
+  mine?: boolean;
+};
 
 type Props = {
   initial: FeedReel[];
@@ -1068,7 +1075,7 @@ const ReelSlide = memo(function ReelSlide({
           </span>
         </Link>
         {/* TikTok-style follow: + under the restaurant's picture; turns into a check once followed. */}
-        {!following ? (
+        {reel.mine ? null : !following ? (
           <button onClick={onFollow} className="-mt-4 mb-1 grid h-6 w-6 place-items-center rounded-full bg-brand-500 shadow-md ring-2 ring-black/20 active:scale-90" aria-label={t("Follow {name}", { name: reel.restaurant.name })} data-testid="follow-button">
             <Plus className="h-4 w-4" strokeWidth={3} />
           </button>
