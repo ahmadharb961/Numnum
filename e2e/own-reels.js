@@ -14,8 +14,14 @@ const settle = (p) => p.waitForFunction(() => !document.querySelector('div[hidde
   const db = new PrismaClient();
   const creator = await db.creator.findUniqueOrThrow({ where: { handle: "mr.foodies" } });
   const bh = await db.restaurant.findFirstOrThrow({ where: { slug: "burger-house" } });
-  const creatorReels = await db.reel.findMany({ where: { creatorId: creator.id, status: "READY", visibility: "PUBLISHED", tagStatus: "ACCEPTED" }, select: { id: true } });
-  check(creatorReels.length > 0, `the demo creator has public reels (${creatorReels.length})`);
+  // The creator's own public reel (a Burger House dish), made here if the demo data has none.
+  let creatorReels = await db.reel.findMany({ where: { creatorId: creator.id, status: "READY", visibility: "PUBLISHED", tagStatus: "ACCEPTED" }, select: { id: true } });
+  if (!creatorReels.length) {
+    const base = await db.reel.findFirstOrThrow({ where: { restaurantId: bh.id, status: "READY", visibility: "PUBLISHED", creatorId: null } });
+    const r = await db.reel.create({ data: { restaurantId: bh.id, menuItemId: base.menuItemId, videoAssetId: base.videoAssetId, videoUrl: base.videoUrl, posterUrl: base.posterUrl, caption: "My take on the smash burger", creatorId: creator.id, tagStatus: "ACCEPTED", status: "READY", visibility: "PUBLISHED", publishedAt: new Date(Date.now() - 600_000) } });
+    creatorReels = [{ id: r.id }];
+  }
+  check(creatorReels.length > 0, `the creator has a public reel (${creatorReels.length})`);
   const b = await chromium.launch();
   const errors = [];
   async function as(email, pw, ip) {
