@@ -1,0 +1,1 @@
+ALTER TABLE "reels" ADD COLUMN "mp4Url" TEXT;

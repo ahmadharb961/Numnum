@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ReelFeed } from "@/components/customer/reel-feed";
 import { dealText } from "@/lib/deals";
-import { firstReelBootScript, warmUpFirstReel } from "@/lib/reel-warmup";
+import { firstReelBootScript, startFromFile, warmUpFirstReel } from "@/lib/reel-warmup";
 import { prisma } from "@/server/db";
 import { attachDeals, getFeed, publicReelWhere, reelCardSelect, toPublicReel } from "@/server/feed";
 import { withViewerFlags } from "@/server/reel-flags";
@@ -75,7 +75,7 @@ export default async function ReelPage({ params }: { params: Promise<{ id: strin
         const boot = firstReelBootScript(reel, 0);
         return <script dangerouslySetInnerHTML={{ __html: boot }} />;
       })()}
-      <ReelFeed locationLabel={loc?.label ?? null} initial={flagged} initialCursor={feed.nextCursor} excludeIds={[id]} minViewMs={settings.minViewMs} />
+      <ReelFeed locationLabel={loc?.label ?? null} initial={startFromFile(flagged, 0)} initialCursor={feed.nextCursor} excludeIds={[id]} minViewMs={settings.minViewMs} />
     </main>
   );
 }

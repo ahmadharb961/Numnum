@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import { ItemSheet, prefetchItem } from "./item-sheet";
 import { api, track } from "./track";
 import { HlsVideo, slowNetwork } from "@/components/hls-video";
+import { forgetWarm, keepUpcoming } from "@/lib/warm-reels";
 import { reportWatch } from "@/lib/watch-report";
 import { goBack, previousPage } from "@/components/back-button";
 import { pooledVideo, primeKeptVideos, stashVideo, unlockPooledVideos, warmVideo } from "./video-pool";
@@ -103,6 +104,20 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
   const [incoming, setIncoming] = useState<number | null>(null);
   // Until the first reel plays, it gets the whole connection: no other reel's video or cover loads.
   const [started, setStarted] = useState(false);
+  // Reels kept on the phone for the next open (lib/warm-reels). The one this open started from has
+  // been shown: it's dropped, so the next open starts from another one. Then, while the person
+  // watches (8 s on a reel, the next one ready), a couple of upcoming reels are kept: one on a slow
+  // line, two otherwise.
+  useEffect(() => {
+    if (!started) return;
+    const early = (window as Window & { __nnFirst?: { id?: string; saved?: boolean } }).__nnFirst;
+    if (early?.saved && early.id) void forgetWarm(early.id);
+  }, [started]);
+  useEffect(() => {
+    if (!started || fixed) return;
+    const t = window.setTimeout(() => void keepUpcoming(reels.slice(active + 3, active + 15), slowNetwork() ? 1 : 2), 8000);
+    return () => window.clearTimeout(t);
+  }, [started, active, reels, fixed]);
   // Reels whose first seconds are downloaded. Loading is queued like Instagram: the next reel first,
   // then the one after it, then the current reel buffers further, so on a weak connection the
   // next swipe is ready instead of three videos splitting the bandwidth.

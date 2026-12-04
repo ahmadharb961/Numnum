@@ -554,6 +554,8 @@ model Reel {
   menuItemId      String
   videoAssetId    String
   videoUrl        String?
+  /// One small single-file copy (MP4) of the reel: phones keep a couple for an instant start next time.
+  mp4Url          String?
   posterUrl       String?
   caption         String?
   status          ReelStatus        @default(PROCESSING)
