@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { json } from "@/server/http";
+import { ffmpegPath } from "@/server/compress";
 
 // Can this server compress videos itself? (Some hosts don't allow running programs.) Answers only
 // yes/no, nothing private: used to choose where reels are compressed (server or phone).
@@ -35,8 +36,11 @@ function canRunFrom(dir: string) {
 
 export async function GET() {
   const ffmpeg = canRun("ffmpeg", ["-version"]);
+  const usable = ffmpegPath();
   return json({
     ffmpeg,
+    compressionReady: !!usable,
+    compressWith: usable ? (usable.includes("ffmpeg-static") ? "bundled" : "system") : null,
     execInTmp: canRunFrom(tmpdir()),
     execInApp: canRunFrom(process.cwd()),
     arch: process.arch,

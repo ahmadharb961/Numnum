@@ -556,6 +556,10 @@ model Reel {
   videoUrl        String?
   /// One small single-file copy (MP4) of the reel: phones keep a couple for an instant start next time.
   mp4Url          String?
+  /// The compressed (TikTok-size) version on Cloudflare, while it's being processed (see server/compress).
+  lightVideoUid   String?
+  /// When this reel was checked (and compressed if it was heavy).
+  compressedAt    DateTime?
   posterUrl       String?
   caption         String?
   status          ReelStatus        @default(PROCESSING)
