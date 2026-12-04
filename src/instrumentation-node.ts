@@ -4,6 +4,7 @@
 // took 3.5 s on the live site).
 import { warmFeed } from "./server/feed";
 import { syncStreamDownloads } from "./server/stream";
+import { compressStep } from "./server/compress";
 
 const EVERY_MS = 4 * 60_000;
 
@@ -15,4 +16,8 @@ if (process.env.NODE_ENV === "production" && process.env.NN_KEEP_WARM !== "off")
   };
   setTimeout(tick, 5_000).unref?.();
   setInterval(tick, EVERY_MS).unref?.();
+  // Heavy reels are compressed to TikTok size, one at a time, checked every minute (server/compress).
+  const compress = () => void compressStep().then((r) => r !== "nothing to do" && r !== "skip" && console.log("[compress]", r));
+  setTimeout(compress, 20_000).unref?.();
+  setInterval(compress, 60_000).unref?.();
 }
