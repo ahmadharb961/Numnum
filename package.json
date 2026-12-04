@@ -78,6 +78,10 @@
     "next": {
       "postcss": "^8.5.32"
     },
-    "deepmerge-ts": "^8.0.2"
+    "deepmerge-ts": "^8.0.2",
+    "cross-spawn": "^7.1.2",
+    "tar": "^8.1.2",
+    "effect": "^3.22.6",
+    "glob": "^14.0.7"
   }
 }
