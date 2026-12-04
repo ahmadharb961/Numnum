@@ -21,9 +21,11 @@ export function warmUpFirstReel(first: FirstReel) {
  * it arrives, on every phone) instead of the HLS playlist chain (4–5 round trips before the first
  * frame). The other reels stay on HLS, whose quality adapts to the connection.
  */
-export function startFromFile<T extends { videoUrl?: string | null; mp4Url?: string | null }>(list: T[], index: number): T[] {
+export function startFromFile<T extends { videoUrl?: string | null; mp4Url?: string | null }>(list: T[], index: number, saved = false): T[] {
   const r = list[index];
-  if (!r?.mp4Url) return list;
+  // Only for a reel kept on this phone (it plays from there): the MP4 file is the full-quality copy,
+  // too heavy to stream on a slow line for camera-quality uploads (HLS adapts the quality instead).
+  if (!saved || !r?.mp4Url) return list;
   return list.map((x, i) => (i === index ? { ...x, videoUrl: x.mp4Url } : x));
 }
 
@@ -41,7 +43,10 @@ export function firstReelBootScript(first: FirstReel & { id?: string; mp4Url?: s
   // the feed itself and must already know to wait for the first reel (see feed-ready).
   const flag = "window.__nnFeedPage=true;";
   if (!first?.videoUrl) return flag;
-  const base = playableSrc(first.mp4Url || first.videoUrl);
   const saved = !!(opts.saved && first.id && first.mp4Url);
-  return `${flag}(function(){try{var s=${JSON.stringify(base)},id=${JSON.stringify(first.id ?? "")},saved=${saved};var v=document.createElement("video");if(/\\.m3u8(\\?|$)/.test(s)&&!v.canPlayType("application/vnd.apple.mpegurl")){try{fetch(s,{mode:"cors",credentials:"omit",priority:"high"}).catch(function(){})}catch(e){}return}v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.setAttribute("muted","");v.loop=true;v.preload="auto";v.style.cssText="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";v.setAttribute("data-nn-for",s);document.body.appendChild(v);var w=window.__nnFirst={src:s,v:v,i:${index},taken:false,id:id,saved:false};var b=function(){v.removeEventListener("timeupdate",b);if(!w.taken){v.pause();try{v.currentTime=0}catch(e){}}};v.addEventListener("timeupdate",b);var go=function(u,fromPhone){if(v.getAttribute("src")&&v.src!==s)return;if(fromPhone)w.saved=true;v.src=u;var p=v.play();if(p&&p.catch)p.catch(function(){})};if(saved&&window.caches){caches.open("${"nn-warm-v1"}").then(function(c){return c.match("/__warm/"+id)}).then(function(r){return r?r.blob():null}).then(function(x){if(x&&x.size>10000)go(URL.createObjectURL(x),true);else go(s)}).catch(function(){go(s)})}else go(s)}catch(e){}})();`;
+  // The reel's own address, and the one a <video> plays by itself (iPhones: numnum's playlist copy
+  // that starts at a light quality; see video-src).
+  const raw = saved ? first.mp4Url! : first.videoUrl;
+  const base = playableSrc(raw);
+  return `${flag}(function(){try{var raw=${JSON.stringify(raw)},s=${JSON.stringify(base)},id=${JSON.stringify(first.id ?? "")},saved=${saved};var v=document.createElement("video");if(/\\.m3u8(\\?|$)/.test(raw)&&!v.canPlayType("application/vnd.apple.mpegurl")){try{fetch(raw,{mode:"cors",credentials:"omit",priority:"high"}).catch(function(){})}catch(e){}return}v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.setAttribute("muted","");v.loop=true;v.preload="auto";v.style.cssText="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";v.setAttribute("data-nn-for",s);document.body.appendChild(v);var w=window.__nnFirst={src:s,v:v,i:${index},taken:false,id:id,saved:false};var b=function(){v.removeEventListener("timeupdate",b);if(!w.taken){v.pause();try{v.currentTime=0}catch(e){}}};v.addEventListener("timeupdate",b);var go=function(u,fromPhone){if(v.getAttribute("src")&&v.src!==s)return;if(fromPhone)w.saved=true;v.src=u;var p=v.play();if(p&&p.catch)p.catch(function(){})};if(saved&&window.caches){caches.open("${"nn-warm-v1"}").then(function(c){return c.match("/__warm/"+id)}).then(function(r){return r?r.blob():null}).then(function(x){if(x&&x.size>10000)go(URL.createObjectURL(x),true);else go(s)}).catch(function(){go(s)})}else go(s)}catch(e){}})();`;
 }

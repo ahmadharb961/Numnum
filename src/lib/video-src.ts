@@ -1,14 +1,16 @@
 /**
- * The exact URL a reel's <video> loads: the reel's own playlist, unchanged. (It used to add
- * Cloudflare's clientBandwidthHint, but a hinted playlist lists only ONE quality, the top 720p, so
- * a phone on a slow line could never drop to 480p/360p/240p and kept buffering. The full playlist
- * lists all four; the player picks the start quality from the measured speed, see hls-video.)
+ * The exact URL a reel's <video> loads by itself (iPhones play HLS natively; also MP4 files).
+ * A Cloudflare Stream playlist goes through numnum's own copy of it (/api/hls/…), which lists the
+ * qualities so that the iPhone starts with one a normal connection can carry (iPhones always start
+ * with the first one listed, and Cloudflare often lists a heavy one first) and then steps up by
+ * itself. hls.js (Android/Chrome) loads the original playlist and picks its own start quality.
  * Shared by the server (to start the first reel from the page itself) and the player, so both load
  * the very same URL.
  */
 export function playableSrc(src: string, _downlinkMbps?: number | null): string {
   void _downlinkMbps;
-  return src;
+  const m = src.match(/^https:\/\/customer-([a-z0-9]+)\.cloudflarestream\.com\/([a-f0-9]{32})\/manifest\/video\.m3u8$/i);
+  return m ? `/api/hls/${m[2]}?c=${m[1]}` : src;
 }
 
 /** Mbps hint for the first rendition: a share of the measured speed where the phone reports it

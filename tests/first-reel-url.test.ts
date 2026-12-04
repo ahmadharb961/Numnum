@@ -28,29 +28,27 @@ describe("first reel URL: the page's early <video> and the player load the same 
   });
 });
 
-describe("the first reel plays from one file when it has one", () => {
-  const hls = "https://customer-abc.cloudflarestream.com/uid123/manifest/video.m3u8";
-  const mp4 = "https://customer-abc.cloudflarestream.com/uid123/downloads/default.mp4";
-  const run = (first: Parameters<typeof firstReelBootScript>[0], canHls: boolean) => {
+describe("the first reel: from the phone when kept there, otherwise streamed at a light start", () => {
+  const hls = "https://customer-abc.cloudflarestream.com/0123456789abcdef0123456789abcdef/manifest/video.m3u8";
+  const mp4 = "https://customer-abc.cloudflarestream.com/0123456789abcdef0123456789abcdef/downloads/default.mp4";
+  const run = (first: Parameters<typeof firstReelBootScript>[0], canHls: boolean, saved = false) => {
     let srcSet = "";
     const fetched: string[] = [];
     const v: Record<string, unknown> = { canPlayType: () => (canHls ? "maybe" : ""), setAttribute() {}, getAttribute: (k: string) => (k === "src" ? srcSet || null : null), addEventListener() {}, play: () => Promise.resolve(), style: {} };
     Object.defineProperty(v, "src", { set: (x: string) => (srcSet = x), get: () => srcSet });
     const g = { navigator: {}, document: { createElement: () => v, body: { appendChild() {} } }, window: {} as Record<string, unknown> };
-    new Function("navigator", "document", "window", "fetch", firstReelBootScript(first, 0))(g.navigator, g.document, g.window, (u: string) => (fetched.push(u), Promise.resolve()));
+    new Function("navigator", "document", "window", "fetch", firstReelBootScript(first, 0, { saved }))(g.navigator, g.document, g.window, (u: string) => (fetched.push(u), Promise.resolve()));
     return { srcSet, fetched };
   };
-  it("Android/Chrome and iPhone both start the MP4 right away", () => {
-    expect(run({ videoUrl: hls, mp4Url: mp4, id: "r1" }, false).srcSet).toBe(mp4);
-    expect(run({ videoUrl: hls, mp4Url: mp4, id: "r1" }, true).srcSet).toBe(mp4);
+  it("not kept on the phone: iPhone streams numnum's light-start playlist, Android fetches Cloudflare's", () => {
+    expect(run({ videoUrl: hls, mp4Url: mp4, id: "r1" }, true).srcSet).toBe("/api/hls/0123456789abcdef0123456789abcdef?c=abc");
+    expect(run({ videoUrl: hls, mp4Url: mp4, id: "r1" }, false).fetched).toEqual([hls]);
+    // The full-quality MP4 is never streamed (too heavy for camera-quality uploads on a slow line).
+    expect(startFromFile([{ id: "r1", videoUrl: hls, mp4Url: mp4 }], 0)[0].videoUrl).toBe(hls);
   });
-  it("the feed then uses that same MP4 for the first reel (so it adopts the page's video)", () => {
-    const list = startFromFile([{ id: "r1", videoUrl: hls, mp4Url: mp4 }, { id: "r2", videoUrl: hls, mp4Url: mp4 }], 0);
+  it("kept on the phone: the feed uses that MP4 (played from the phone), the others stay streamed", () => {
+    const list = startFromFile([{ id: "r1", videoUrl: hls, mp4Url: mp4 }, { id: "r2", videoUrl: hls, mp4Url: mp4 }], 0, true);
     expect(list[0].videoUrl).toBe(mp4);
-    expect(list[1].videoUrl).toBe(hls); // the others stay on HLS (quality adapts)
-  });
-  it("without an MP4, nothing changes", () => {
-    expect(run({ videoUrl: hls, id: "r1" }, false).fetched).toEqual([hls]);
-    expect(startFromFile([{ id: "r1", videoUrl: hls, mp4Url: null }], 0)[0].videoUrl).toBe(hls);
+    expect(list[1].videoUrl).toBe(hls);
   });
 });
