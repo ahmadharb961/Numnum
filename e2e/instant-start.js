@@ -33,7 +33,8 @@ const check = (c, m, x) => { console.log(`${c ? "✓" : "✗"} ${m}${c ? "" : " 
   p1.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
   await p1.goto("/", { waitUntil: "load" });
   check(await playingNow(p1), "first open: the first reel plays");
-  check(/\.mp4/.test(await source(p1)), "it plays from its single MP4 file", await source(p1));
+  // A brand-new phone streams it (adaptive quality); the full-quality MP4 is only for kept reels.
+  check(!(await source(p1)).startsWith("blob:"), "a brand-new phone streams it (nothing kept yet)", await source(p1));
   // Kept after ~8 s of watching: check every second, up to a minute.
   for (let i = 0; i < 60; i++) {
     if ((await ctx.cookies()).some((c) => c.name === "nn_warm" && c.value)) break;
