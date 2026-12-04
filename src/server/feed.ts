@@ -48,19 +48,29 @@ const POOL_MS = process.env.NODE_ENV === "test" ? 0 : 30_000;
 const poolSelect = { ...reelCardSelect, saveCount: true, orderInits: true, creatorId: true, durationSec: true, skipCount: true, restaurant: { select: { ...reelCardSelect.restaurant.select, openingHours: true } } } as const;
 type PoolReel = Prisma.ReelGetPayload<{ select: typeof poolSelect }>;
 // One pool per server process (globalThis: Next gives each bundle its own module variables).
-const poolStore = globalThis as typeof globalThis & { __nnFeedPool?: { at: number; rows: Promise<PoolReel[]> } | null };
+const poolStore = globalThis as typeof globalThis & { __nnFeedPool?: { at: number; rows: Promise<PoolReel[]>; last?: PoolReel[] } | null };
 
-/** The newest 400 public reels, shared across requests for POOL_MS (read-only: never mutated). */
+/**
+ * The newest 400 public reels, shared across requests for POOL_MS (read-only: never mutated).
+ * Once loaded, nobody waits for it again: when it's out of date, the last copy is used while a
+ * fresh one loads in the background (a visitor after a quiet spell gets an instant feed).
+ */
 function candidatePool(): Promise<PoolReel[]> {
-  let pool = poolStore.__nnFeedPool;
+  const pool = poolStore.__nnFeedPool;
   if (!pool || Date.now() - pool.at >= POOL_MS) {
     const rows = prisma.reel.findMany({ where: publicReelWhere, select: poolSelect, orderBy: { publishedAt: "desc" }, take: 400 });
-    pool = poolStore.__nnFeedPool = { at: Date.now(), rows };
-    rows.catch(() => {
-      if (poolStore.__nnFeedPool?.rows === rows) poolStore.__nnFeedPool = null; // a failed load isn't kept
-    });
+    const next: NonNullable<typeof pool> = { at: Date.now(), rows, last: pool?.last };
+    poolStore.__nnFeedPool = next;
+    rows.then(
+      (v) => (next.last = v),
+      () => {
+        if (poolStore.__nnFeedPool === next) poolStore.__nnFeedPool = next.last ? { at: 0, rows: Promise.resolve(next.last), last: next.last } : null; // a failed load isn't kept
+      },
+    );
+    if (next.last && POOL_MS > 0) return Promise.resolve(next.last);
+    return rows;
   }
-  return pool.rows;
+  return pool.last && POOL_MS > 0 ? Promise.resolve(pool.last) : pool.rows;
 }
 
 // The feed's cursor carries the open's mix ("seed") with the position: seed × SEED_STEP + offset.
@@ -84,9 +94,9 @@ function openedAt(seed: number) {
 // everyone and refreshed every QUALITY_MS.
 const QUALITY_MS = process.env.NODE_ENV === "test" ? 0 : 10 * 60_000;
 type Watch = { n: number; total: number };
-const qualityStore = globalThis as typeof globalThis & { __nnReelQuality?: { at: number; map: Promise<Map<string, Watch>> } | null };
+const qualityStore = globalThis as typeof globalThis & { __nnReelQuality?: { at: number; map: Promise<Map<string, Watch>>; last?: Map<string, Watch> } | null };
 function watchTimes(ids: string[]): Promise<Map<string, Watch>> {
-  let q = qualityStore.__nnReelQuality;
+  const q = qualityStore.__nnReelQuality;
   if (!q || Date.now() - q.at >= QUALITY_MS) {
     const map = (async () => {
       if (!ids.length) return new Map<string, Watch>();
@@ -97,12 +107,32 @@ function watchTimes(ids: string[]): Promise<Map<string, Watch>> {
         GROUP BY v."reelId"`;
       return new Map(rows.map((r) => [r.reelId, { n: r.n, total: r.total }]));
     })();
-    q = qualityStore.__nnReelQuality = { at: Date.now(), map };
-    map.catch(() => {
-      if (qualityStore.__nnReelQuality?.map === map) qualityStore.__nnReelQuality = null;
-    });
+    const next: NonNullable<typeof q> = { at: Date.now(), map, last: q?.last };
+    qualityStore.__nnReelQuality = next;
+    map.then(
+      (v) => (next.last = v),
+      () => {
+        if (qualityStore.__nnReelQuality === next) qualityStore.__nnReelQuality = next.last ? { at: 0, map: Promise.resolve(next.last), last: next.last } : null;
+      },
+    );
+    // The last copy while the new one loads (same as the pool above).
+    if (next.last && QUALITY_MS > 0) return Promise.resolve(next.last);
+    return map.catch(() => new Map());
   }
-  return q.map.catch(() => new Map());
+  return q.last && QUALITY_MS > 0 ? Promise.resolve(q.last) : q.map.catch(() => new Map());
+}
+
+/**
+ * Keeps the feed ready between visitors: refreshes the shared reel list and watch times, and with
+ * them the database connection (called every few minutes by instrumentation.ts). Never throws.
+ */
+export async function warmFeed() {
+  try {
+    const pool = await candidatePool();
+    await watchTimes(pool.map((c) => c.id));
+  } catch {
+    // the next visitor loads it instead
+  }
 }
 
 /**
