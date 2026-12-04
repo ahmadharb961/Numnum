@@ -13,7 +13,7 @@ import { VerifiedBadge, RatingPill } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { ItemSheet, prefetchItem } from "./item-sheet";
 import { api, track } from "./track";
-import { HlsVideo } from "@/components/hls-video";
+import { HlsVideo, slowNetwork } from "@/components/hls-video";
 import { reportWatch } from "@/lib/watch-report";
 import { goBack, previousPage } from "@/components/back-button";
 import { pooledVideo, primeKeptVideos, stashVideo, unlockPooledVideos, warmVideo } from "./video-pool";
@@ -107,6 +107,8 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
   // then the one after it, then the current reel buffers further, so on a weak connection the
   // next swipe is ready instead of three videos splitting the bandwidth.
   const [buffered, setBuffered] = useState<Set<string>>(() => new Set());
+  // Measured line speed (see hls-video); only read once reels are playing (after the first render).
+  const slowNet = typeof window !== "undefined" && slowNetwork();
   // One stable object for every slide's buttons, so a swipe only re-renders the reels whose own
   // state changed (smooth on cheaper phones) instead of every reel in the list.
   const actions = useRef<SlideActions>(null as unknown as SlideActions);
@@ -580,7 +582,8 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
             // The previous reel and the next two have a player; the current one and the next two
             // download ahead, so a swipe (even a quick double swipe) lands on a reel that's ready.
             near={i === active || (started && i >= active - 1 && i <= active + 2)}
-            preloadFull={i === active || (started && (i === active + 1 || (i === active + 2 && (!reels[active + 1] || buffered.has(reels[active + 1].id)))))}
+            // On a slow line only the next one downloads ahead (two would starve the one on screen).
+            preloadFull={i === active || (started && (i === active + 1 || (i === active + 2 && !slowNet && (!reels[active + 1] || buffered.has(reels[active + 1].id)))))}
             showImages={started || i === active}
             deepBuffer={i === active && (!reels[active + 1] || buffered.has(reels[active + 1].id))}
             onBuffered={markBuffered}

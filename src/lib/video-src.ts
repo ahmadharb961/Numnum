@@ -1,12 +1,14 @@
 /**
- * The exact URL a reel's <video> loads. iPhones choose their own first quality for HLS and often
- * start high, which is slow on 4G/3G; Cloudflare Stream takes a bandwidth hint (Mbps) for the first
- * rendition, and quality then rises as the connection allows. Shared by the server (to start the
- * first reel from the page itself) and the player, so both load the very same URL.
+ * The exact URL a reel's <video> loads: the reel's own playlist, unchanged. (It used to add
+ * Cloudflare's clientBandwidthHint, but a hinted playlist lists only ONE quality, the top 720p, so
+ * a phone on a slow line could never drop to 480p/360p/240p and kept buffering. The full playlist
+ * lists all four; the player picks the start quality from the measured speed, see hls-video.)
+ * Shared by the server (to start the first reel from the page itself) and the player, so both load
+ * the very same URL.
  */
-export function playableSrc(src: string, downlinkMbps?: number | null): string {
-  if (!/\.m3u8(\?|$)/.test(src) || !/\.cloudflarestream\.com\//.test(src) || /[?&]clientBandwidthHint=/.test(src)) return src;
-  return `${src}${src.includes("?") ? "&" : "?"}clientBandwidthHint=${startHint(downlinkMbps)}`;
+export function playableSrc(src: string, _downlinkMbps?: number | null): string {
+  void _downlinkMbps;
+  return src;
 }
 
 /** Mbps hint for the first rendition: a share of the measured speed where the phone reports it
