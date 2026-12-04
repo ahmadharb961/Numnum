@@ -20,7 +20,12 @@ const nextConfig: NextConfig = {
     remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
   },
   async headers() {
+    // The app's own pictures (category tiles, icons, logos, illustrations) are kept on the phone for a
+    // week, so a screen that shows them draws them at once instead of asking the server again each
+    // time (they used to be sent as "don't keep": every visit to Restaurants re-checked each tile).
+    const keep = [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }];
     return [
+      ...["categories", "icons", "logo", "illustrations", "demo"].map((dir) => ({ source: `/${dir}/:path*`, headers: keep })),
       {
         source: "/(.*)",
         headers: [

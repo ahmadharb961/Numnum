@@ -20,7 +20,7 @@ const items = [
 ];
 const TAB_HREFS = items.map((i) => i.href);
 
-export function BottomNav() {
+export function BottomNav({ warmImages = [] }: { warmImages?: string[] }) {
   const t = useT();
   const pathname = usePathname();
   // Each tab's screen loads fully in the background so tapping it is instant, but only once the
@@ -29,6 +29,18 @@ export function BottomNav() {
   const [feedReady, setFeedReady] = useState(false);
   useEffect(() => whenFeedReady(() => setFeedReady(true), 1500), []);
   useKeepLoaded(TAB_HREFS, feedReady);
+  // The category pictures (Restaurants, Explore) load in the background too, once the first reel
+  // plays, so those tabs show them the moment they open.
+  const warmKey = warmImages.join("\n");
+  useEffect(() => {
+    if (!feedReady || !warmKey) return;
+    for (const src of warmKey.split("\n")) {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = src;
+      void img.decode?.().catch(() => {});
+    }
+  }, [feedReady, warmKey]);
   const { count } = useCart();
   const dark = pathname === "/" || pathname.startsWith("/reel/") || /^\/(r|c)\/[^/]+\/reels/.test(pathname);
   // The page background also colors any area iOS leaves around the app (e.g. below the nav).

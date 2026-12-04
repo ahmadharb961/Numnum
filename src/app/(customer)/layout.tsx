@@ -14,7 +14,7 @@ export default async function CustomerLayout({ children }: { children: React.Rea
       {/* Browsing is open; customers are asked to add numnum to their home screen after ordering. */}
       <div className="lg:ps-64">{children}</div>
       <DesktopSidebar categories={categories} locationLabel={loc?.label ?? null} />
-      <BottomNav />
+      <BottomNav warmImages={categories.flatMap((c) => (c.imageUrl ? [c.imageUrl] : []))} />
       <ReviewPrompt />
       <QueryToast />
     </LoginGateProvider>

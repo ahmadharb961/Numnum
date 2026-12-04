@@ -70,11 +70,12 @@ export function RestaurantsBrowser({ restaurants, areas, categories, hasLocation
           <Tile active={!f.category} label={t("All")} onClick={() => apply({ ...f, category: undefined })}>
             <LayoutGrid className="h-7 w-7 text-brand-500 lg:h-8 lg:w-8" />
           </Tile>
-          {categories.map((c) => (
+          {categories.map((c, i) => (
             <Tile key={c.slug} active={f.category === c.slug} label={c.label} onClick={() => apply({ ...f, category: c.slug })}>
               {c.imageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={c.imageUrl} alt="" width={84} height={84} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                // The tiles on screen load right away and draw with the page (no blank circles first).
+                <img src={c.imageUrl} alt="" width={84} height={84} loading={i < 8 ? "eager" : "lazy"} decoding={i < 8 ? "sync" : "async"} fetchPriority={i < 5 ? "high" : "auto"} className="h-full w-full object-cover" />
               ) : (
                 <span className="text-3xl">{c.emoji ?? "🍽️"}</span>
               )}
