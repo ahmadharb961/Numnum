@@ -22,15 +22,17 @@ export default async function HomePage() {
   const feed = await getFeed({ cursor: 0, limit: 6, location: loc, viewerId: me?.id, preferFirst: kept });
   warmUpFirstReel(feed.reels[0]);
   const flagged = await withViewerFlags(feed.reels, me?.id);
+  // The first reel is one this phone keeps: it plays from the phone (see lib/warm-reels).
+  const firstKept = !!feed.reels[0] && kept.includes(feed.reels[0].id);
   return (
     <main>
       <h1 className="sr-only">{t("numnum — food reels from Lebanese restaurants")}</h1>
       {/* Starts the first reel before the app loads; the feed adopts this video. */}
       {(() => {
-        const boot = firstReelBootScript(feed.reels[0], 0, { saved: !!feed.reels[0] && kept.includes(feed.reels[0].id) });
+        const boot = firstReelBootScript(feed.reels[0], 0, { saved: firstKept });
         return <script dangerouslySetInnerHTML={{ __html: boot }} />;
       })()}
-      <ReelFeed locationLabel={loc?.label ?? null} initial={startFromFile(flagged, 0)} initialCursor={feed.nextCursor} minViewMs={settings.minViewMs} />
+      <ReelFeed locationLabel={loc?.label ?? null} initial={startFromFile(flagged, 0, firstKept)} initialCursor={feed.nextCursor} minViewMs={settings.minViewMs} />
     </main>
   );
 }
