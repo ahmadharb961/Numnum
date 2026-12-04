@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { runBillingMaintenance, runMonthlyBilling } from "@/server/billing";
 import { recoverStuckJobs, runPendingJobs } from "@/server/jobs";
 import { previousPeriod } from "@/lib/utils";
-import { syncStreamReels } from "@/server/stream";
+import { syncStreamDownloads, syncStreamReels } from "@/server/stream";
 import { autoCompleteStaleOrders } from "@/server/orders";
 import { expireCreatorTags } from "@/server/creators";
 import { purgeOldGroups } from "@/server/group-carts";
@@ -27,6 +27,7 @@ export async function GET(req: Request) {
   await recoverStuckJobs();
   out.jobs = await runPendingJobs(20);
   out.streamReels = await syncStreamReels();
+  out.reelDownloads = await syncStreamDownloads(25);
   out.autoCompleted = await autoCompleteStaleOrders();
   out.creatorTagsExpired = await expireCreatorTags(now);
   out.groupOrdersPurged = await purgeOldGroups(now);

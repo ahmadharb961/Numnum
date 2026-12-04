@@ -7,7 +7,7 @@ import { withViewerFlags } from "@/server/reel-flags";
 import { getCurrentUser } from "@/server/auth";
 import { getSettings } from "@/server/settings";
 import { ReelFeed } from "@/components/customer/reel-feed";
-import { firstReelBootScript, warmUpFirstReel } from "@/lib/reel-warmup";
+import { firstReelBootScript, startFromFile, warmUpFirstReel } from "@/lib/reel-warmup";
 import { getT } from "@/i18n/server";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +42,7 @@ export default async function CreatorFavoritesViewer({ params }: { params: Promi
         const boot = firstReelBootScript(pub[start], start);
         return <script dangerouslySetInnerHTML={{ __html: boot }} />;
       })()}
-      <ReelFeed fixed title={t("{name}'s favorites", { name: c.displayName })} initial={flagged} initialCursor={null} startIndex={start} minViewMs={settings.minViewMs} backHref={`/c/${c.handle}#favorites`} />
+      <ReelFeed fixed title={t("{name}'s favorites", { name: c.displayName })} initial={startFromFile(flagged, start)} initialCursor={null} startIndex={start} minViewMs={settings.minViewMs} backHref={`/c/${c.handle}#favorites`} />
     </main>
   );
 }

@@ -115,7 +115,13 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       // The page's early <video>, or one set aside / loaded in advance, may already hold this
       // video: don't restart it.
       const want = playableSrc(src, reportedDownlink());
-      if (!v.getAttribute("src") || !sameVideo(v.src, new URL(want, location.href).href)) v.src = want;
+      // The page's early <video> already plays this reel, possibly from the copy kept on the phone
+      // (a blob: address): keep it. Any other video replaces it.
+      const early = v.dataset.nnFor === want && !!v.getAttribute("src");
+      if (!early && (!v.getAttribute("src") || !sameVideo(v.src, new URL(want, location.href).href))) {
+        v.src = want;
+        delete v.dataset.nnFor;
+      }
       return () => {
         if (isKept(v)) return void v.pause(); // set aside to come back to: keep what it downloaded
         v.pause();

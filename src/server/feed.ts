@@ -13,6 +13,7 @@ export const reelCardSelect = {
   id: true,
   caption: true,
   videoUrl: true,
+  mp4Url: true,
   posterUrl: true,
   viewCount: true,
   likeCount: true,
@@ -224,7 +225,7 @@ async function viewerKey() {
   return ownerKey().catch(() => null);
 }
 
-export async function getFeed(opts: { cursor?: number; limit?: number; location?: LatLng | null; categories?: string[]; excludeIds?: string[]; viewerId?: string | null }) {
+export async function getFeed(opts: { cursor?: number; limit?: number; location?: LatLng | null; categories?: string[]; excludeIds?: string[]; viewerId?: string | null; preferFirst?: string[] }) {
   const settings = await getSettings();
   const limit = Math.min(opts.limit ?? 6, 12);
   const raw = Math.max(0, Math.floor(opts.cursor ?? 0));
@@ -285,6 +286,12 @@ export async function getFeed(opts: { cursor?: number; limit?: number; location?
     settings.feedWeights,
     { now: at, preferredCategories: [...(opts.categories ?? []), ...taste.categories], seed: seed || undefined, seen: taste.seen, affinity },
   );
+  // A reel this phone keeps for an instant start (see lib/warm-reels) opens the feed, if it's one
+  // they'd get anyway and haven't watched: it plays straight from the phone.
+  if (offset === 0 && opts.preferFirst?.length) {
+    const i = ranked.findIndex((r) => opts.preferFirst!.includes(r.id) && !taste.seen.has(r.id));
+    if (i > 0) ranked.unshift(...ranked.splice(i, 1));
+  }
   if (seed) keepOrder(orderId, ranked.map((r) => r.id));
   const page = ranked.slice(offset, offset + limit);
   return {
@@ -299,6 +306,8 @@ export function toPublicReel(r: ReelCard, location?: LatLng | null) {
     id: r.id,
     caption: r.caption,
     videoUrl: r.videoUrl,
+    /** Small single-file copy, for keeping on the phone (see lib/warm-reels). */
+    mp4Url: r.mp4Url,
     posterUrl: r.posterUrl?.replace("height=1280", "height=960") ?? null,
     viewCount: r.viewCount,
     likeCount: r.likeCount,
