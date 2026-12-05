@@ -1,6 +1,6 @@
 import "server-only";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync } from "node:fs";
+import { chmodSync, existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +23,30 @@ const FFMPEG_ARGS = (input: string, output: string) => [
   "-c:a", "aac", "-b:a", "96k", "-ac", "2",
   "-movflags", "+faststart", output,
 ];
+
+// Hosts that install no native ffmpeg (Hostinger) use ffmpeg built for WebAssembly
+// (@ffmpeg/core-st): plain JavaScript, so nothing native is installed or run. It runs in its own
+// Node process, so the web server is never slowed down while a reel is compressed.
+const WASM_RUNNER = `
+const fs = require("fs"), path = require("path");
+const [dir, input, output, ...args] = process.argv.slice(1);
+require(path.join(dir, "ffmpeg-core.js"))({ wasmBinary: fs.readFileSync(path.join(dir, "ffmpeg-core.wasm")), print() {}, printErr(m) { process.stderr.write(m + "\\n"); } }).then((core) => {
+  core.FS.writeFile("in.mp4", fs.readFileSync(input));
+  const argv = ["ffmpeg", ...args.map((a) => (a === "@IN" ? "in.mp4" : a === "@OUT" ? "out.mp4" : a))];
+  const ptrs = argv.map((a) => { const n = core.lengthBytesUTF8(a) + 1; const p = core._malloc(n); core.stringToUTF8(a, p, n); return p; });
+  const list = core._malloc(ptrs.length * 4);
+  ptrs.forEach((p, i) => core.setValue(list + i * 4, p, "i32"));
+  try { core._main(ptrs.length, list); } catch {}
+  fs.writeFileSync(output, core.FS.readFile("out.mp4"));
+  process.exit(0);
+}).catch((e) => { process.stderr.write(String(e)); process.exit(1); });
+`;
+
+/** The folder of the WebAssembly ffmpeg, if installed. */
+export function wasmFfmpegDir(): string | null {
+  const d = join(process.cwd(), "node_modules", "@ffmpeg", "core-st", "dist");
+  return existsSync(join(d, "ffmpeg-core.wasm")) ? d : null;
+}
 
 let ffmpegBin: string | null | undefined;
 /** The ffmpeg bundled with the app (optional npm package @ffmpeg-installer/linux-x64, which
@@ -66,13 +90,24 @@ export async function topBitrate(hlsUrl: string): Promise<number> {
   return bws.length ? Math.max(...bws) : 0;
 }
 
+/** How this server compresses: a native ffmpeg, else the WebAssembly one, else not at all. */
+export function compressor(): { kind: "native"; bin: string } | { kind: "wasm"; dir: string } | null {
+  const bin = ffmpegPath();
+  if (bin) return { kind: "native", bin };
+  const dir = wasmFfmpegDir();
+  return dir ? { kind: "wasm", dir } : null;
+}
+
 /** Compresses an MP4 file (bytes in, bytes out). */
-export async function compressVideo(input: Buffer, bin = ffmpegPath()): Promise<Buffer> {
-  if (!bin) throw new Error("NO_FFMPEG");
+export async function compressVideo(input: Buffer, how = compressor()): Promise<Buffer> {
+  if (!how) throw new Error("NO_FFMPEG");
   const dir = await mkdtemp(join(tmpdir(), "nn-compress-"));
   try {
-    await writeFile(join(dir, "in.mp4"), input);
-    await run(bin, FFMPEG_ARGS(join(dir, "in.mp4"), join(dir, "out.mp4")), 10 * 60_000);
+    const inFile = join(dir, "in.mp4");
+    const outFile = join(dir, "out.mp4");
+    await writeFile(inFile, input);
+    if (how.kind === "native") await run(how.bin, FFMPEG_ARGS(inFile, outFile), 10 * 60_000);
+    else await run(process.execPath, ["--max-old-space-size=512", "-e", WASM_RUNNER, how.dir, inFile, outFile, ...FFMPEG_ARGS("@IN", "@OUT")], 20 * 60_000);
     return await readFile(join(dir, "out.mp4"));
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -116,7 +151,7 @@ export async function compressStep(): Promise<string> {
     if (pending.length) return "waiting for Cloudflare";
 
     // 2) The next reel not checked yet: light ones are just marked, heavy ones compressed.
-    const bin = ffmpegPath();
+    const how = compressor();
     const next = await prisma.reel.findFirst({
       where: { status: "READY", compressedAt: null, lightVideoUid: null, videoAsset: { storageKey: { startsWith: "stream:" } } },
       select: { id: true, videoUrl: true, videoAsset: { select: { storageKey: true } } },
@@ -129,14 +164,14 @@ export async function compressStep(): Promise<string> {
       await prisma.reel.update({ where: { id: next.id }, data: { compressedAt: new Date() } });
       return `light ${next.id}`;
     }
-    if (!bin) return "no ffmpeg";
+    if (!how) return "no ffmpeg";
     const uid = streamUidOf(next.videoAsset.storageKey);
     if (!uid || uid === "pending") return "no video";
     const dl = await streamDownload(uid);
     if (!dl?.ready || !dl.url) return "waiting for the original file";
     const res = await fetch(dl.url);
     if (!res.ok) return `download failed ${res.status}`;
-    const light = await compressVideo(Buffer.from(await res.arrayBuffer()), bin);
+    const light = await compressVideo(Buffer.from(await res.arrayBuffer()), how);
     const newUid = await uploadVideoToStream(light, `${next.id}-light.mp4`);
     await prisma.reel.update({ where: { id: next.id }, data: { lightVideoUid: newUid } });
     return `compressed ${next.id} (${Math.round(top / 1000)} kbps → ${light.length} bytes)`;

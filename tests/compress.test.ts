@@ -16,7 +16,7 @@ vi.mock("@/server/stream", async (orig) => ({
 }));
 
 import { prisma } from "@/server/db";
-import { compressStep, compressVideo, ffmpegPath } from "@/server/compress";
+import { compressStep, compressVideo, ffmpegPath, wasmFfmpegDir } from "@/server/compress";
 import { makeRestaurant, resetDb } from "./helpers";
 
 const hasFfmpeg = !!ffmpegPath();
@@ -53,6 +53,20 @@ describe.skipIf(!hasFfmpeg)("reels compressed to TikTok size", () => {
     expect(Number(info.format.bit_rate)).toBeLessThan(1_400_000);
     expect(out.length).toBeLessThan(heavy.length / 3);
   }, 120_000);
+
+  it("hosts with no native ffmpeg (Hostinger) compress with the WebAssembly ffmpeg, same result", async () => {
+    const dir = wasmFfmpegDir();
+    expect(dir).toBeTruthy();
+    const out = await compressVideo(heavy, { kind: "wasm", dir: dir! });
+    const d = mkdtempSync(join(tmpdir(), "nn-cw-"));
+    require("node:fs").writeFileSync(join(d, "v.mp4"), out);
+    const info = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name:format=bit_rate,duration", "-of", "json", join(d, "v.mp4")]).toString());
+    expect(info.streams[0].codec_name).toBe("h264");
+    expect(info.streams[0].width).toBe(720);
+    expect(info.streams[0].height).toBe(1280);
+    expect(Number(info.format.duration)).toBeGreaterThan(3.5);
+    expect(Number(info.format.bit_rate)).toBeLessThan(1_400_000);
+  }, 300_000);
 
   it("the job compresses a heavy reel, then swaps the light version in and deletes the heavy one", async () => {
     const f = await makeRestaurant();
