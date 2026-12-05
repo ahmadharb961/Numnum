@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { prefetchPage, registerAppNavigate } from "@/lib/prefetch";
 import { forgetScreenTimes, markScreenFetched } from "@/lib/page-fetch-times";
 
@@ -16,18 +16,7 @@ let keptRouter: AppRouterInstance | null = null;
  */
 export function useKeepLoaded(hrefs: string[], ready = true) {
   const router = useRouter();
-  const pathname = usePathname();
   const key = hrefs.join("\n");
-  // On every page change, the kept screens are loaded again if they're not loaded any more: the
-  // page just left (it was never loaded in advance while it was on screen), and any screen Next
-  // dropped meanwhile (e.g. after a refresh). Already-loaded ones aren't fetched twice.
-  useEffect(() => {
-    if (!ready) return;
-    const t = setTimeout(() => {
-      for (const h of key.split("\n").filter(Boolean)) if (h !== location.pathname) prefetchPage(router, h);
-    }, 400);
-    return () => clearTimeout(t);
-  }, [pathname, key, ready, router]);
   useEffect(() => {
     if (!ready) return;
     const list = key.split("\n").filter(Boolean);

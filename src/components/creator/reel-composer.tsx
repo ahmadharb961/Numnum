@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Film, Handshake } from "lucide-react";
 import { createCreatorReelAction, startCreatorStreamUploadAction } from "@/actions/creators";
 import { uploadFile } from "@/components/dashboard/upload";
-import { compressForUpload } from "@/lib/compress-upload";
 import { DishPicker, type PickedDish } from "./dish-picker";
 import { CoverPicker, type Cover } from "@/components/cover-picker";
 import { Button } from "@/components/ui/button";
@@ -31,22 +30,17 @@ export function ReelComposer({ stream, dailyLeft, initialQuery = "", initialDish
   const [error, setError] = useState<string | null>(null);
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
-  const [preparing, setPreparing] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  async function pickVideo(original: File) {
+  async function pickVideo(f: File) {
     setError(null);
     const max = stream ? 500 : 200;
-    if (original.size > max * 1024 * 1024) return setError(t("Video is larger than {n} MB", { n: max }));
-    setPreview(URL.createObjectURL(original));
+    if (f.size > max * 1024 * 1024) return setError(t("Video is larger than {n} MB", { n: max }));
+    setPreview(URL.createObjectURL(f));
     setCover(null); // a new video: its cover is picked again
     setAssetId(null);
     setProgress(0);
     try {
-      // Compressed on this phone first (TikTok size); the original if that can't be done here.
-      setPreparing(0);
-      const f = (await compressForUpload(original, setPreparing)).file;
-      setPreparing(null);
       if (stream) {
         const s = await startCreatorStreamUploadAction(f.name, f.size);
         if (!s.ok) throw new Error(s.error);
@@ -71,7 +65,6 @@ export function ReelComposer({ stream, dailyLeft, initialQuery = "", initialDish
     } catch (e) {
       setError((e as Error).message);
       setProgress(null);
-      setPreparing(null);
     }
   }
 
@@ -111,9 +104,9 @@ export function ReelComposer({ stream, dailyLeft, initialQuery = "", initialDish
                 </div>
               ) : (
                 <>
-                  <div className="text-sm font-semibold" data-testid="upload-stage">{preparing !== null ? t("Preparing video… {n}%", { n: preparing }) : t("Uploading… {n}%", { n: progress ?? 0 })}</div>
+                  <div className="text-sm font-semibold">{t("Uploading… {n}%", { n: progress ?? 0 })}</div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/5">
-                    <div className="h-full rounded-full bg-brand-500 transition-[width]" style={{ width: `${preparing ?? progress ?? 0}%` }} />
+                    <div className="h-full rounded-full bg-brand-500 transition-[width]" style={{ width: `${progress ?? 0}%` }} />
                   </div>
                 </>
               )}
