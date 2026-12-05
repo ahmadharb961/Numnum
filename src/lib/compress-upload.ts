@@ -1,5 +1,5 @@
 // Reels compressed on the uploader's phone before they leave it, as TikTok and Instagram do: 720p at
-// under 1 Mbps (camera videos are 2.5–15 Mbps, often 1080p or 4K). Every phone does its own reel in a
+// about 1.5 Mbps (camera videos are 2.5–15 Mbps, often 1080p or 4K). Every phone does its own reel in a
 // few seconds with its built-in video encoder (WebCodecs), so it scales with the number of uploaders,
 // costs nothing on the server, and the upload itself is 3–10× smaller (faster on 4G).
 //
@@ -8,9 +8,11 @@
 
 /** The shorter side of the compressed reel (portrait reels: 720 × 1280). */
 const SHORT_SIDE = 720;
-/** Video bitrate aimed at (Instagram reels are about 0.5–0.8 Mbps at 720p). */
-export const VIDEO_BPS = 800_000;
+/** Video bitrate aimed at. */
+export const VIDEO_BPS = 1_500_000;
 const AUDIO_BPS = 96_000;
+/** H.264 High profile, level 4.0 (720p and 1080p at 30 fps). */
+const HIGH_PROFILE = "avc1.640028";
 /** Give up (upload the original) if compressing takes longer than this. */
 const MAX_MS = 120_000;
 
@@ -33,7 +35,14 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
     const bps = (file.size * 8) / duration;
     // Already about as light as the result would be: uploaded as it is.
     if (bps <= videoBps * 1.5 && short <= SHORT_SIDE) return keep("already light");
-    if (!(await mb.canEncodeVideo("avc", { width: SHORT_SIDE, height: Math.round((SHORT_SIDE * Math.max(w, h)) / Math.max(short, 1)), bitrate: videoBps }))) return keep("no H.264 encoder");
+    const outW = w <= h ? SHORT_SIDE : Math.round((SHORT_SIDE * w) / Math.max(h, 1));
+    const outH = w <= h ? Math.round((SHORT_SIDE * h) / Math.max(w, 1)) : SHORT_SIDE;
+    if (!(await mb.canEncodeVideo("avc", { width: outW, height: outH, bitrate: videoBps }))) return keep("no H.264 encoder");
+    // H.264 "High" profile (what video apps use) when the phone offers it: noticeably sharper than the
+    // default "Baseline" (made for video calls) at the same size.
+    const high = await VideoEncoder.isConfigSupported({ codec: HIGH_PROFILE, width: outW, height: outH, bitrate: videoBps, framerate: 30 })
+      .then((r) => !!r.supported)
+      .catch(() => false);
 
     // Only the shorter side is set: the other follows the video's own shape (never stretched).
     const size = short > SHORT_SIDE ? (w <= h ? { width: SHORT_SIDE } : { height: SHORT_SIDE }) : {};
@@ -50,7 +59,7 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
       const conversion = await mb.Conversion.init({
         input,
         output,
-        video: (track) => (track.id !== video.id ? { discard: true } : { ...size, codec: "avc", quality: new mb.Quality({ bitrate: videoBps, bitrateMode: "constant" }), frameRate: 30, forceTranscode: true }),
+        video: (track) => (track.id !== video.id ? { discard: true } : { ...size, codec: "avc", ...(high ? { fullCodecString: HIGH_PROFILE } : {}), quality: new mb.Quality({ bitrate: videoBps, bitrateMode: "constant" }), frameRate: 30, forceTranscode: true }),
         // Sound is copied as it is (phone audio is already small, ~128 kbps), so no audio encoder is
         // needed; re-encoded to AAC only if the file's sound can't go in an MP4 as it is.
         audio: (track) => (track.id !== sound?.id ? { discard: true } : track.codec === "aac" || track.codec === "mp3" ? {} : { codec: "aac", bitrate: AUDIO_BPS }),
