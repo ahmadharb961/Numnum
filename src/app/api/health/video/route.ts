@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { json } from "@/server/http";
@@ -40,7 +40,8 @@ export async function GET() {
   return json({
     ffmpeg,
     compressionReady: !!usable,
-    compressWith: usable ? (usable.includes("ffmpeg-static") ? "bundled" : "system") : null,
+    compressWith: usable ? (usable.includes("@ffmpeg-installer") ? "bundled" : "system") : null,
+    bundledInstalled: existsSync(join(process.cwd(), "node_modules", "@ffmpeg-installer", "linux-x64", "ffmpeg")),
     execInTmp: canRunFrom(tmpdir()),
     execInApp: canRunFrom(process.cwd()),
     arch: process.arch,
