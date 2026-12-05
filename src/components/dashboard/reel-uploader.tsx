@@ -6,6 +6,7 @@ import { Film, CheckCircle2 } from "lucide-react";
 import { CoverPicker, type Cover } from "@/components/cover-picker";
 import { createReelAction, startStreamUploadAction } from "@/actions/reels";
 import { uploadFile } from "./upload";
+import { compressForUpload } from "@/lib/compress-upload";
 import { ItemPicker } from "./item-picker";
 import { Button } from "@/components/ui/button";
 import { Alert, Field } from "@/components/ui/misc";
@@ -18,6 +19,7 @@ export function ReelUploader({ items, defaultItemId, canPublish, stream }: { ite
   const [preview, setPreview] = useState<string | null>(null);
   const [assetId, setAssetId] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
+  const [preparing, setPreparing] = useState<number | null>(null);
   const [itemId, setItemId] = useState(defaultItemId ?? "");
   const [caption, setCaption] = useState("");
   const [poster, setPoster] = useState<Cover | null>(null);
@@ -26,16 +28,20 @@ export function ReelUploader({ items, defaultItemId, canPublish, stream }: { ite
   const [saving, setSaving] = useState(false);
   const vInput = useRef<HTMLInputElement>(null);
 
-  async function pickVideo(f: File) {
+  async function pickVideo(original: File) {
     setError(null);
     const max = stream ? 500 : 200;
-    if (f.size > max * 1024 * 1024) return setError(t("Video is larger than {n} MB", { n: max }));
-    setVideo(f);
-    setPreview(URL.createObjectURL(f));
+    if (original.size > max * 1024 * 1024) return setError(t("Video is larger than {n} MB", { n: max }));
+    setVideo(original);
+    setPreview(URL.createObjectURL(original));
     setPoster(null); // a new video: its cover is picked again
     setAssetId(null);
     setProgress(0);
     try {
+      // Compressed on this phone first (TikTok size); the original if that can't be done here.
+      setPreparing(0);
+      const f = (await compressForUpload(original, setPreparing)).file;
+      setPreparing(null);
       if (stream) {
         // Resumable upload straight from the phone to Cloudflare Stream.
         const start = await startStreamUploadAction(f.name, f.size);
@@ -61,6 +67,7 @@ export function ReelUploader({ items, defaultItemId, canPublish, stream }: { ite
     } catch (e) {
       setError((e as Error).message);
       setProgress(null);
+      setPreparing(null);
     }
   }
 
@@ -81,10 +88,10 @@ export function ReelUploader({ items, defaultItemId, canPublish, stream }: { ite
           <div className="relative mx-auto aspect-[9/16] w-full max-w-[320px] overflow-hidden rounded-2xl bg-black">
             <video src={preview} className="h-full w-full object-cover" muted playsInline loop autoPlay controls={false} />
             {progress !== null && !assetId && (
-              <div className="absolute inset-x-3 bottom-3 rounded-xl bg-black/70 p-3 text-xs font-semibold text-white">
-                Uploading… {progress}%
+              <div className="absolute inset-x-3 bottom-3 rounded-xl bg-black/70 p-3 text-xs font-semibold text-white" data-testid="upload-stage">
+                {preparing !== null ? t("Preparing video… {n}%", { n: preparing }) : t("Uploading… {n}%", { n: progress })}
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/20">
-                  <div className="h-full bg-brand-500 transition-all" style={{ width: `${progress}%` }} />
+                  <div className="h-full bg-brand-500 transition-all" style={{ width: `${preparing ?? progress}%` }} />
                 </div>
               </div>
             )}
