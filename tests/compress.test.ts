@@ -86,9 +86,46 @@ describe.skipIf(!hasFfmpeg)("reels compressed to TikTok size", () => {
     expect(after.mp4Url).toBeNull(); // re-made from the light version
     expect(after.compressedAt).not.toBeNull();
     expect(after.videoAsset.storageKey).toBe(`stream:${"b".repeat(32)}`);
-    expect(cf.deleted).toEqual([oldUid]);
+    // The heavy original stays a day (feeds already sent still link to it), then it's deleted.
+    expect(cf.deleted).toEqual([]);
+    expect(after.oldVideoUid).toBe(oldUid);
     expect(await compressStep()).toBe("nothing to do");
+    expect(cf.deleted).toEqual([]);
+    await prisma.reel.update({ where: { id: reel.id }, data: { compressedAt: new Date(Date.now() - 25 * 3600_000) } });
+    expect(await compressStep()).toBe("nothing to do");
+    expect(cf.deleted).toEqual([oldUid]);
+    expect((await prisma.reel.findUniqueOrThrow({ where: { id: reel.id } })).oldVideoUid).toBeNull();
   }, 120_000);
+
+  it("a reel that fails to compress is retried twice, then left as it is, and never blocks the others", async () => {
+    const f = await makeRestaurant();
+    const mk = async (uid: string, ago: number) => {
+      const v = await prisma.mediaAsset.create({ data: { restaurantId: f.restaurant.id, kind: "VIDEO", storageKey: `stream:${uid}`, url: "", mimeType: "application/x-mpegURL", sizeBytes: 1 } });
+      return prisma.reel.create({ data: { restaurantId: f.restaurant.id, menuItemId: f.burger.id, videoAssetId: v.id, status: "READY", visibility: "PUBLISHED", publishedAt: new Date(Date.now() - ago), videoUrl: `https://customer-abc.cloudflarestream.com/${uid}/manifest/video.m3u8` } });
+    };
+    const bad = await mk("d".repeat(32), 0); // newest: picked first
+    const good = await mk("e".repeat(32), 60_000);
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (String(url).endsWith(".m3u8")) return new Response(`#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=${cf.top}\na.m3u8\n`);
+      return new Response(new Uint8Array(String(url).includes("original") && cf.uploads.length === 0 && !(globalThis as { okNow?: boolean }).okNow ? Buffer.from("not a video") : heavy));
+    });
+    expect(await compressStep()).toBe("error"); // the broken one
+    (globalThis as { okNow?: boolean }).okNow = true;
+    expect(await compressStep()).toMatch(/^compressed/); // the other one goes next, not the broken one again
+    expect((await prisma.reel.findUniqueOrThrow({ where: { id: good.id } })).lightVideoUid).toBeTruthy();
+    (globalThis as { okNow?: boolean }).okNow = false;
+    cf.uploads = [];
+    await prisma.reel.update({ where: { id: bad.id }, data: { compressTries: 20 } });
+    expect(await compressStep()).toBe("waiting for Cloudflare"); // the good one's light version is processing
+    cf.ready.add("b".repeat(32));
+    expect(await compressStep()).toMatch(/^swapped/);
+    expect(await compressStep()).toBe("error"); // third failure
+    const after = await prisma.reel.findUniqueOrThrow({ where: { id: bad.id } });
+    expect(after.compressTries).toBe(30);
+    expect(after.compressedAt).not.toBeNull(); // left as it is: still plays
+    expect(await compressStep()).toBe("nothing to do");
+    delete (globalThis as { okNow?: boolean }).okNow;
+  }, 300_000);
 
   it("a light reel is only marked, never re-encoded", async () => {
     cf.top = 450_000;
