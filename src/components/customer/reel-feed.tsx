@@ -13,8 +13,7 @@ import { VerifiedBadge, RatingPill } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { ItemSheet, prefetchItem } from "./item-sheet";
 import { api, track } from "./track";
-import { HlsVideo, slowNetwork } from "@/components/hls-video";
-import { forgetWarm, keepUpcoming } from "@/lib/warm-reels";
+import { HlsVideo } from "@/components/hls-video";
 import { reportWatch } from "@/lib/watch-report";
 import { goBack, previousPage } from "@/components/back-button";
 import { pooledVideo, primeKeptVideos, stashVideo, unlockPooledVideos, warmVideo } from "./video-pool";
@@ -104,26 +103,10 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
   const [incoming, setIncoming] = useState<number | null>(null);
   // Until the first reel plays, it gets the whole connection: no other reel's video or cover loads.
   const [started, setStarted] = useState(false);
-  // Reels kept on the phone for the next open (lib/warm-reels). The one this open started from has
-  // been shown: it's dropped, so the next open starts from another one. Then, while the person
-  // watches (8 s on a reel, the next one ready), a couple of upcoming reels are kept: one on a slow
-  // line, two otherwise.
-  useEffect(() => {
-    if (!started) return;
-    const early = (window as Window & { __nnFirst?: { id?: string; saved?: boolean } }).__nnFirst;
-    if (early?.saved && early.id) void forgetWarm(early.id);
-  }, [started]);
-  useEffect(() => {
-    if (!started || fixed) return;
-    const t = window.setTimeout(() => void keepUpcoming(reels.slice(active + 3, active + 15), slowNetwork() ? 1 : 2), 8000);
-    return () => window.clearTimeout(t);
-  }, [started, active, reels, fixed]);
   // Reels whose first seconds are downloaded. Loading is queued like Instagram: the next reel first,
   // then the one after it, then the current reel buffers further, so on a weak connection the
   // next swipe is ready instead of three videos splitting the bandwidth.
   const [buffered, setBuffered] = useState<Set<string>>(() => new Set());
-  // Measured line speed (see hls-video); only read once reels are playing (after the first render).
-  const slowNet = typeof window !== "undefined" && slowNetwork();
   // One stable object for every slide's buttons, so a swipe only re-renders the reels whose own
   // state changed (smooth on cheaper phones) instead of every reel in the list.
   const actions = useRef<SlideActions>(null as unknown as SlideActions);
@@ -597,8 +580,7 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
             // The previous reel and the next two have a player; the current one and the next two
             // download ahead, so a swipe (even a quick double swipe) lands on a reel that's ready.
             near={i === active || (started && i >= active - 1 && i <= active + 2)}
-            // On a slow line only the next one downloads ahead (two would starve the one on screen).
-            preloadFull={i === active || (started && (i === active + 1 || (i === active + 2 && !slowNet && (!reels[active + 1] || buffered.has(reels[active + 1].id)))))}
+            preloadFull={i === active || (started && (i === active + 1 || (i === active + 2 && (!reels[active + 1] || buffered.has(reels[active + 1].id)))))}
             showImages={started || i === active}
             deepBuffer={i === active && (!reels[active + 1] || buffered.has(reels[active + 1].id))}
             onBuffered={markBuffered}

@@ -10,7 +10,7 @@ import { customerLocation } from "@/server/location";
 import { parseSearchParams, restaurantsDeliveringTo } from "@/server/search";
 import { exploreReelIds } from "@/server/explore-search";
 import { ReelFeed } from "@/components/customer/reel-feed";
-import { firstReelBootScript, startFromFile, warmUpFirstReel } from "@/lib/reel-warmup";
+import { firstReelBootScript, warmUpFirstReel } from "@/lib/reel-warmup";
 import { getT } from "@/i18n/server";
 
 export const dynamic = "force-dynamic";
@@ -66,7 +66,7 @@ export default async function ExploreReelsViewer({ params, searchParams }: { par
         const boot = firstReelBootScript(pub[idx], idx);
         return <script dangerouslySetInnerHTML={{ __html: boot }} />;
       })()}
-      <ReelFeed fixed title={title} initial={startFromFile(flagged, idx)} initialCursor={null} startIndex={idx} minViewMs={settings.minViewMs} backHref={`/explore?${back.toString()}`} />
+      <ReelFeed fixed title={title} initial={flagged} initialCursor={null} startIndex={idx} minViewMs={settings.minViewMs} backHref={`/explore?${back.toString()}`} />
     </main>
   );
 }
