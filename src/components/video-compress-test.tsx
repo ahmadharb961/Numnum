@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { compressForUpload, VIDEO_BPS, type CompressResult } from "@/lib/compress-upload";
 
-const TARGETS = [600_000, 800_000, 1_000_000];
+const TARGETS = [1_000_000, 1_500_000, 2_000_000];
 
 type Info = { width: number; height: number; seconds: number; mbps: number; mb: number; sound: boolean; format: string };
 
