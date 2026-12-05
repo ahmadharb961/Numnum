@@ -142,7 +142,9 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
         const budget = (saveData ? Math.min(estimate, 800_000) : estimate) * 0.7;
         const levels = d.levels.map((l, i) => ({ h: Math.min(l.width || l.height || 0, l.height || l.width || 0), bps: l.bitrate, i })).filter((l) => l.h && l.h <= 720);
         if (!levels.length) return;
-        const fits = levels.filter((l) => l.bps <= budget).sort((a, b) => b.h - a.h || b.bps - a.bps)[0];
+        // Below ~2 Mbps the next reels must be ready the moment they're swiped to: they start at the
+        // lightest quality (a few hundred KB) and sharpen as they play, as before.
+        const fits = estimate < 2_000_000 ? undefined : levels.filter((l) => l.bps <= budget).sort((a, b) => b.h - a.h || b.bps - a.bps)[0];
         const start = fits ?? levels.sort((a, b) => a.bps - b.bps)[0];
         hls.startLevel = start.i;
         // Held there for the first segment: hls.js would otherwise judge the connection by segments
