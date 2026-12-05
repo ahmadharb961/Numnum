@@ -37,7 +37,12 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
 
     // Only the shorter side is set: the other follows the video's own shape (never stretched).
     const size = short > SHORT_SIDE ? (w <= h ? { width: SHORT_SIDE } : { height: SHORT_SIDE }) : {};
-    const hasSound = !!(await input.getPrimaryAudioTrack());
+    // The main sound: the first track the browser can read (AAC first). Newer iPhones add a second,
+    // spatial-audio track for Apple devices that browsers can't read; it isn't kept.
+    const tracks = await input.getAudioTracks();
+    const sound = tracks.find((t) => t.codec === "aac") ?? tracks.find((t) => t.codec) ?? null;
+    const hasSound = tracks.length > 0;
+    if (hasSound && !sound) return keep("sound in a format this phone can't read");
 
     /** The encode at the given video bitrate; otherwise why it couldn't be done (then the original goes up). */
     const encode = async (videoBps: number, from: number, to: number): Promise<ArrayBuffer | { failed: string }> => {
@@ -45,15 +50,16 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
       const conversion = await mb.Conversion.init({
         input,
         output,
-        video: { ...size, codec: "avc", quality: new mb.Quality({ bitrate: videoBps, bitrateMode: "constant" }), frameRate: 30, forceTranscode: true },
+        video: (track) => (track.id !== video.id ? { discard: true } : { ...size, codec: "avc", quality: new mb.Quality({ bitrate: videoBps, bitrateMode: "constant" }), frameRate: 30, forceTranscode: true }),
         // Sound is copied as it is (phone audio is already small, ~128 kbps), so no audio encoder is
         // needed; re-encoded to AAC only if the file's sound can't go in an MP4 as it is.
-        audio: (track) => (track.codec === "aac" || track.codec === "mp3" ? {} : { codec: "aac", bitrate: AUDIO_BPS }),
+        audio: (track) => (track.id !== sound?.id ? { discard: true } : track.codec === "aac" || track.codec === "mp3" ? {} : { codec: "aac", bitrate: AUDIO_BPS }),
         showWarnings: false,
       });
-      // Never lose the sound (or anything else): if a track would be dropped, the original goes up.
-      if (!conversion.isValid || conversion.discardedTracks.length) {
-        const why = conversion.discardedTracks.map((d) => `${d.track.type} ${d.track.codec ?? "unknown"}: ${d.reason.replace(/_/g, " ")}`);
+      // Never lose the picture or the main sound: if either can't be converted, the original goes up.
+      const lost = conversion.discardedTracks.filter((d) => d.reason !== "discarded_by_user");
+      if (!conversion.isValid || lost.length) {
+        const why = lost.map((d) => `${d.track.type} ${d.track.codec ?? "unknown"}: ${d.reason.replace(/_/g, " ")}`);
         return { failed: `can't convert (${why.join("; ") || "no usable tracks"})` };
       }
       conversion.onProgress = (p) => onProgress?.(Math.round(from + p * (to - from)));
