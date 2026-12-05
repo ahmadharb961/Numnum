@@ -14,10 +14,16 @@ async function login(ctx, email, pw) {
   await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login")), page.getByRole("button", { name: "Log in" }).click()]);
   return page;
 }
+// The rating prompt opens ~2 s after a screen (and again later): whenever it shows up, the test taps
+// "Not now", like a person would, so it never sits over the next tap.
 async function dismissRating(p) {
-  await p.waitForTimeout(800);
-  const btn = p.getByRole("dialog", { name: "How was your order?" }).getByRole("button", { name: "Not now" });
-  if (await btn.count()) await btn.click();
+  if (!p.__ratingHandled) {
+    p.__ratingHandled = true;
+    const dialog = p.getByRole("dialog", { name: "How was your order?" });
+    await p.addLocatorHandler(dialog, async () => {
+      await dialog.getByRole("button", { name: "Not now" }).click();
+    });
+  }
   await p.waitForTimeout(300);
 }
 const shot = (p, name, full = false) => p.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
