@@ -25,10 +25,11 @@ const FFMPEG_ARGS = (input: string, output: string) => [
 ];
 
 let ffmpegBin: string | null | undefined;
-/** The ffmpeg bundled with the app (optional package ffmpeg-static), if it installed. */
+/** The ffmpeg bundled with the app (optional npm package @ffmpeg-installer/linux-x64, which
+ *  carries the program itself: nothing is downloaded), if it installed. */
 function bundledFfmpeg(): string | null {
   try {
-    const p = join(process.cwd(), "node_modules", "ffmpeg-static", "ffmpeg");
+    const p = join(process.cwd(), "node_modules", "@ffmpeg-installer", "linux-x64", "ffmpeg");
     chmodSync(p, 0o755);
     return p;
   } catch {
