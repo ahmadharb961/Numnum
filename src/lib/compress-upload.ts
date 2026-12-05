@@ -39,8 +39,8 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
     const size = short > SHORT_SIDE ? (w <= h ? { width: SHORT_SIDE } : { height: SHORT_SIDE }) : {};
     const hasSound = !!(await input.getPrimaryAudioTrack());
 
-    /** The encode at the given video bitrate; null when it can't be done (then the original goes up). */
-    const encode = async (videoBps: number, from: number, to: number): Promise<ArrayBuffer | "timeout" | null> => {
+    /** The encode at the given video bitrate; otherwise why it couldn't be done (then the original goes up). */
+    const encode = async (videoBps: number, from: number, to: number): Promise<ArrayBuffer | { failed: string }> => {
       const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
       const conversion = await mb.Conversion.init({
         input,
@@ -52,7 +52,10 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
         showWarnings: false,
       });
       // Never lose the sound (or anything else): if a track would be dropped, the original goes up.
-      if (!conversion.isValid || conversion.discardedTracks.length) return null;
+      if (!conversion.isValid || conversion.discardedTracks.length) {
+        const why = conversion.discardedTracks.map((d) => `${d.track.type} ${d.track.codec ?? "unknown"}: ${d.reason.replace(/_/g, " ")}`);
+        return { failed: `can't convert (${why.join("; ") || "no usable tracks"})` };
+      }
       conversion.onProgress = (p) => onProgress?.(Math.round(from + p * (to - from)));
       let timer: ReturnType<typeof setTimeout> | undefined;
       const left = MAX_MS - (performance.now() - t0);
@@ -61,14 +64,14 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
       clearTimeout(timer);
       if (done === "timeout") {
         await conversion.cancel().catch(() => {});
-        return "timeout";
+        return { failed: "too slow on this phone" };
       }
-      return output.target.buffer;
+      return output.target.buffer ?? { failed: "empty result" };
     };
 
     const buf = await encode(videoBps, 0, 100);
-    if (buf === "timeout") return keep("too slow on this phone");
-    if (!buf || buf.byteLength < 1000) return keep("empty result");
+    if ("failed" in buf) return keep(buf.failed);
+    if (buf.byteLength < 1000) return keep("empty result");
     // Never upload something worse: it must be clearly smaller and as long as the original.
     if (buf.byteLength > file.size * 0.85) return keep("not smaller");
     const check = new mb.Input({ source: new mb.BufferSource(buf), formats: mb.ALL_FORMATS });
@@ -78,7 +81,7 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
     const name = file.name.replace(/\.[^.]+$/, "") + ".mp4";
     const out = new File([buf], name, { type: "video/mp4" });
     return { file: out, compressed: true, reason: "compressed", ms: Math.round(performance.now() - t0), before: file.size, after: out.size };
-  } catch {
-    return keep("error");
+  } catch (e) {
+    return keep(`error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
   }
 }

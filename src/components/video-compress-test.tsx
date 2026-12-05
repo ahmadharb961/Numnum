@@ -5,7 +5,7 @@ import { compressForUpload, VIDEO_BPS, type CompressResult } from "@/lib/compres
 
 const TARGETS = [600_000, 800_000, 1_000_000];
 
-type Info = { width: number; height: number; seconds: number; mbps: number; mb: number; sound: boolean };
+type Info = { width: number; height: number; seconds: number; mbps: number; mb: number; sound: boolean; format: string };
 
 /** Picture size, length, bitrate and sound of a video file, read on the phone. */
 async function describe(file: File): Promise<Info | null> {
@@ -21,13 +21,17 @@ async function describe(file: File): Promise<Info | null> {
       mbps: seconds ? (file.size * 8) / seconds / 1e6 : 0,
       mb: file.size / 1e6,
       sound: !!(await input.getPrimaryAudioTrack()),
+      // e.g. "hevc hvc1.2.4.L150.B0, HDR, aac": what the phone recorded, for when compressing fails.
+      format: [video?.codec ?? "unknown", await video?.getCodecParameterString().catch(() => null), (await video?.hasHighDynamicRange().catch(() => false)) ? "HDR" : null, (await input.getPrimaryAudioTrack())?.codec]
+        .filter(Boolean)
+        .join(", "),
     };
   } catch {
     return null;
   }
 }
 
-const show = (i: Info | null) => (i ? `${Math.min(i.width, i.height)}p (${i.width}×${i.height}) · ${i.mb.toFixed(1)} MB · ${i.mbps.toFixed(2)} Mbps · ${i.seconds.toFixed(1)} s · ${i.sound ? "with sound" : "NO sound"}` : "couldn't be read");
+const show = (i: Info | null) => (i ? `${Math.min(i.width, i.height)}p (${i.width}×${i.height}) · ${i.mb.toFixed(1)} MB · ${i.mbps.toFixed(2)} Mbps · ${i.seconds.toFixed(1)} s · ${i.sound ? "with sound" : "NO sound"} · ${i.format}` : "couldn't be read");
 
 /**
  * Pick a video: the phone compresses it exactly as the upload screens would, and shows the result
