@@ -73,7 +73,11 @@ let ip = 80;
   check(await a.getByText(/mobile/i).first().waitFor({ timeout: 8000 }).then(() => true, () => false), "a landline is refused with a message");
   await a.fill("#a-phone", "71 222 333");
   await a.getByTestId("account-reset").click();
-  check(await a.getByText(`Password reset link sent to ${tmpEmail}`).waitFor({ timeout: 10000 }).then(() => true, () => false), "email a password reset link");
+  // With a mail server the link is sent; without one (test machines) the admin is told plainly and
+  // offered the copy-link fallback. Either way the attempt is in the audit log.
+  const resetMsg = await a.getByText(`Password reset link sent to ${tmpEmail}`).or(a.getByText(/couldn.t be sent/)).first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+  const resetAudit = await db.auditLog.findFirst({ where: { action: "user.password_reset_sent", entityId: tmp.id } });
+  check(resetMsg && !!resetAudit, "email a password reset link (sent, or the admin is told it couldn't be)", resetAudit?.data);
   await a.getByTestId("account-disable").click();
   await a.getByText("Account disabled").waitFor({ timeout: 10000 });
   check((await db.user.findUniqueOrThrow({ where: { id: tmp.id } })).disabled, "disable login");
