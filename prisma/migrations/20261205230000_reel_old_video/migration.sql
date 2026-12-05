@@ -1,2 +1,0 @@
-ALTER TABLE "reels" ADD COLUMN "oldVideoUid" TEXT;
-ALTER TABLE "reels" ADD COLUMN "compressTries" INTEGER NOT NULL DEFAULT 0;

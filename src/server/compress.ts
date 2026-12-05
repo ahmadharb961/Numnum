@@ -2,7 +2,7 @@ import "server-only";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { setPriority, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { prisma } from "./db";
 import { customerCodeFromUrl, deleteStreamVideo, getStreamVideo, playbackUrls, streamConfigured, streamDownload, streamUidOf, uploadVideoToStream } from "./stream";
@@ -15,8 +15,6 @@ import { customerCodeFromUrl, deleteStreamVideo, getStreamVideo, playbackUrls, s
 
 /** A reel whose best quality is above this is compressed. */
 const HEAVY_BPS = 1_600_000;
-/** How long a swapped-out original stays on Cloudflare (links to it in feeds already sent keep working). */
-const OLD_KEEP_MS = 24 * 60 * 60_000;
 const FFMPEG_ARGS = (input: string, output: string) => [
   "-nostdin", "-y", "-i", input,
   "-vf", "scale='min(720,iw)':-2:flags=bicubic,fps=30",
@@ -82,12 +80,6 @@ export function ffmpegPath(): string | null {
 function run(bin: string, args: string[], timeoutMs: number) {
   return new Promise<void>((resolve, reject) => {
     const p = spawn(bin, args, { stdio: ["ignore", "ignore", "pipe"] });
-    // Lowest CPU priority: customers' requests always come first while a reel is compressed.
-    try {
-      if (p.pid) setPriority(p.pid, 19);
-    } catch {
-      // not allowed on this host: it still runs, at normal priority
-    }
     let err = "";
     p.stderr.on("data", (d) => (err = (err + d).slice(-2000)));
     const t = setTimeout(() => p.kill("SIGKILL"), timeoutMs);
@@ -130,14 +122,6 @@ export async function compressVideo(input: Buffer, how = compressor()): Promise<
 
 let busy = false;
 
-/** Counts an attempt that didn't finish: waiting for Cloudflare costs 1, a failure 10. At 30 the reel
- *  is left as it is (still plays, just not lighter): about 30 min of waiting or 3 failures. */
-async function tried(r: { id: string; compressTries: number }, cost: number) {
-  const tries = r.compressTries + cost;
-  await prisma.reel.update({ where: { id: r.id }, data: { compressTries: tries, ...(tries >= 30 ? { compressedAt: new Date() } : {}) } });
-  if (tries >= 30) console.error("[compress] gave up on reel", r.id);
-}
-
 /**
  * One step of the job (called every few minutes): first finishes reels whose light version is
  * ready on Cloudflare (swaps it in), then compresses the next heavy reel, if any. One at a time, so
@@ -146,15 +130,7 @@ async function tried(r: { id: string; compressTries: number }, cost: number) {
 export async function compressStep(): Promise<string> {
   if (busy || !streamConfigured()) return "skip";
   busy = true;
-  let current: { id: string; compressTries: number } | null = null;
   try {
-    // 0) Heavy originals swapped out over a day ago: delete them from Cloudflare.
-    const old = await prisma.reel.findMany({ where: { oldVideoUid: { not: null }, compressedAt: { lt: new Date(Date.now() - OLD_KEEP_MS) } }, select: { id: true, oldVideoUid: true }, take: 5 });
-    for (const r of old) {
-      await deleteStreamVideo(r.oldVideoUid!).catch(() => {});
-      await prisma.reel.update({ where: { id: r.id }, data: { oldVideoUid: null } });
-    }
-
     // 1) Light versions that finished processing on Cloudflare: swap them in.
     const pending = await prisma.reel.findMany({ where: { lightVideoUid: { not: null } }, select: { id: true, videoUrl: true, posterUrl: true, lightVideoUid: true, videoAssetId: true, videoAsset: { select: { storageKey: true } } }, take: 5 });
     for (const r of pending) {
@@ -172,25 +148,22 @@ export async function compressStep(): Promise<string> {
       // A poster the restaurant picked stays; Cloudflare's own thumbnail moves to the new video.
       const poster = !r.posterUrl || /cloudflarestream\.com\/[a-f0-9]{32}\/thumbnails\//.test(r.posterUrl) ? urls.poster : r.posterUrl;
       await prisma.$transaction([
-        // The heavy one is deleted a day later (step 0), not now: feeds already on phones and in
-        // caches still point at it for a while, and those reels must keep playing.
-        prisma.reel.update({ where: { id: r.id }, data: { videoUrl: urls.hls, posterUrl: poster, mp4Url: null, lightVideoUid: null, oldVideoUid: oldUid && oldUid !== r.lightVideoUid ? oldUid : null, compressedAt: new Date(), ...(info.durationSec ? { durationSec: info.durationSec } : {}) } }),
+        prisma.reel.update({ where: { id: r.id }, data: { videoUrl: urls.hls, posterUrl: poster, mp4Url: null, lightVideoUid: null, compressedAt: new Date(), ...(info.durationSec ? { durationSec: info.durationSec } : {}) } }),
         prisma.mediaAsset.update({ where: { id: r.videoAssetId }, data: { storageKey: `stream:${r.lightVideoUid}`, url: urls.hls, posterUrl: urls.poster } }),
       ]);
+      if (oldUid && oldUid !== r.lightVideoUid) await deleteStreamVideo(oldUid).catch(() => {});
       return `swapped ${r.id}`;
     }
     if (pending.length) return "waiting for Cloudflare";
 
     // 2) The next reel not checked yet: light ones are just marked, heavy ones compressed.
     const how = compressor();
-    // Reels tried fewer times first, so one that's waiting or failing never holds up the rest.
     const next = await prisma.reel.findFirst({
       where: { status: "READY", compressedAt: null, lightVideoUid: null, videoAsset: { storageKey: { startsWith: "stream:" } } },
-      select: { id: true, videoUrl: true, compressTries: true, videoAsset: { select: { storageKey: true } } },
-      orderBy: [{ compressTries: "asc" }, { publishedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+      select: { id: true, videoUrl: true, videoAsset: { select: { storageKey: true } } },
+      orderBy: [{ publishedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     });
     if (!next?.videoUrl) return "nothing to do";
-    current = next;
     const top = await topBitrate(next.videoUrl).catch(() => 0);
     if (!top) return "playlist unavailable";
     if (top <= HEAVY_BPS) {
@@ -201,16 +174,15 @@ export async function compressStep(): Promise<string> {
     const uid = streamUidOf(next.videoAsset.storageKey);
     if (!uid || uid === "pending") return "no video";
     const dl = await streamDownload(uid);
-    if (!dl?.ready || !dl.url) return (await tried(next, 1), "waiting for the original file");
+    if (!dl?.ready || !dl.url) return "waiting for the original file";
     const res = await fetch(dl.url);
-    if (!res.ok) return (await tried(next, 10), `download failed ${res.status}`);
+    if (!res.ok) return `download failed ${res.status}`;
     const light = await compressVideo(Buffer.from(await res.arrayBuffer()), how);
     const newUid = await uploadVideoToStream(light, `${next.id}-light.mp4`);
     await prisma.reel.update({ where: { id: next.id }, data: { lightVideoUid: newUid } });
     return `compressed ${next.id} (${Math.round(top / 1000)} kbps → ${light.length} bytes)`;
   } catch (e) {
     console.error("[compress]", (e as Error).message);
-    if (current) await tried(current, 10).catch(() => {});
     return "error";
   } finally {
     busy = false;

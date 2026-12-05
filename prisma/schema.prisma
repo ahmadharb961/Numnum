@@ -558,12 +558,6 @@ model Reel {
   mp4Url          String?
   /// The compressed (TikTok-size) version on Cloudflare, while it's being processed (see server/compress).
   lightVideoUid   String?
-  /// The heavy original after the light version was swapped in: deleted from Cloudflare a day later,
-  /// so phones and caches still holding the old link keep playing meanwhile.
-  oldVideoUid     String?
-  /// Compression attempts that didn't finish (a reel that keeps failing is left as it is, so it
-  /// never blocks the others).
-  compressTries   Int       @default(0)
   /// When this reel was checked (and compressed if it was heavy).
   compressedAt    DateTime?
   posterUrl       String?
