@@ -1,23 +1,22 @@
 // Reels compressed on the uploader's phone before they leave it, as TikTok and Instagram do: 720p at
-// about 1 Mbps (camera videos are 2.5–15 Mbps, often 1080p or 4K). Every phone does its own reel in a
+// under 1 Mbps (camera videos are 2.5–15 Mbps, often 1080p or 4K). Every phone does its own reel in a
 // few seconds with its built-in video encoder (WebCodecs), so it scales with the number of uploaders,
 // costs nothing on the server, and the upload itself is 3–10× smaller (faster on 4G).
 //
 // Safe by design: whenever anything is missing or goes wrong (older phone, unusual file, too slow),
 // the original file is uploaded exactly as before.
 
-/** Below this the file is already light: uploaded as it is. */
-const LIGHT_BPS = 1_600_000;
 /** The shorter side of the compressed reel (portrait reels: 720 × 1280). */
 const SHORT_SIDE = 720;
-const VIDEO_BPS = 1_000_000;
+/** Video bitrate aimed at (Instagram reels are about 0.5–0.8 Mbps at 720p). */
+export const VIDEO_BPS = 800_000;
 const AUDIO_BPS = 96_000;
 /** Give up (upload the original) if compressing takes longer than this. */
 const MAX_MS = 120_000;
 
 export type CompressResult = { file: File; compressed: boolean; reason: string; ms: number; before: number; after: number };
 
-export async function compressForUpload(file: File, onProgress?: (pct: number) => void): Promise<CompressResult> {
+export async function compressForUpload(file: File, onProgress?: (pct: number) => void, videoBps = VIDEO_BPS): Promise<CompressResult> {
   const t0 = performance.now();
   const keep = (reason: string): CompressResult => ({ file, compressed: false, reason, ms: Math.round(performance.now() - t0), before: file.size, after: file.size });
   if (typeof window === "undefined" || typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return keep("no encoder");
@@ -32,8 +31,9 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
     const h = video.displayHeight;
     const short = Math.min(w, h);
     const bps = (file.size * 8) / duration;
-    if (bps <= LIGHT_BPS && short <= SHORT_SIDE) return keep("already light");
-    if (!(await mb.canEncodeVideo("avc", { width: SHORT_SIDE, height: Math.round((SHORT_SIDE * Math.max(w, h)) / Math.max(short, 1)), bitrate: VIDEO_BPS }))) return keep("no H.264 encoder");
+    // Already about as light as the result would be: uploaded as it is.
+    if (bps <= videoBps * 1.5 && short <= SHORT_SIDE) return keep("already light");
+    if (!(await mb.canEncodeVideo("avc", { width: SHORT_SIDE, height: Math.round((SHORT_SIDE * Math.max(w, h)) / Math.max(short, 1)), bitrate: videoBps }))) return keep("no H.264 encoder");
 
     // Only the shorter side is set: the other follows the video's own shape (never stretched).
     const size = short > SHORT_SIDE ? (w <= h ? { width: SHORT_SIDE } : { height: SHORT_SIDE }) : {};
@@ -66,7 +66,7 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
       return output.target.buffer;
     };
 
-    const buf = await encode(VIDEO_BPS, 0, 100);
+    const buf = await encode(videoBps, 0, 100);
     if (buf === "timeout") return keep("too slow on this phone");
     if (!buf || buf.byteLength < 1000) return keep("empty result");
     // Never upload something worse: it must be clearly smaller and as long as the original.
