@@ -112,7 +112,6 @@ export const AR6: Record<string, string> = {
   "You've posted the most reels for today. Come back tomorrow.": "نشرت الحد الأقصى من الفيديوهات لليوم. عد غداً.",
   "1. Your video": "1. الفيديو",
   "Uploading… {n}%": "جارٍ الرفع… {n}%",
-  "Preparing video… {n}%": "تجهيز الفيديو… {n}%",
   "Uploaded": "تم الرفع",
   "Choose another video": "اختر فيديو آخر",
   "Choose a vertical video": "اختر فيديو عمودياً",

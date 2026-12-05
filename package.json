@@ -16,7 +16,7 @@
     "billing:run": "tsx --tsconfig tsconfig.json --require ./scripts/cli-shim.cjs scripts/run-billing.ts",
     "postinstall": "prisma generate",
     "worker": "tsx --tsconfig tsconfig.json --require ./scripts/cli-shim.cjs scripts/worker.ts",
-    "test:e2e": "node e2e/customer-strict.js && node e2e/admin-verify.js && node e2e/broadcast.js && node e2e/restaurant-signup.js && node e2e/order-dispute.js && node e2e/store-requirements.js && node e2e/native-push.js && node e2e/store-links.js && node e2e/launch-check.js && node e2e/features.js && node e2e/business.js && node e2e/deals-follow-share.js && node e2e/follow-sync.js && node e2e/speed.js && node e2e/explore-width.js && node e2e/account-layout.js && node e2e/reel-cover.js && node e2e/creator-own-restaurant.js && node e2e/creator-restaurants.js && node e2e/avatar-pull.js && node e2e/creator-journey.js && node e2e/admin-customers.js && node e2e/handle-change.js && node e2e/whish-pay.js && node e2e/app-installs.js && node e2e/explore-budget.js && node e2e/offers-customers.js && node e2e/group-order.js && node e2e/profiles-redesign.js && node e2e/creator-results.js && node e2e/home-refresh.js && node e2e/own-reels.js && node e2e/category-tiles.js && node e2e/phone-compress.js && node e2e/group-20.js && node e2e/hard-test.js",
+    "test:e2e": "node e2e/customer-strict.js && node e2e/admin-verify.js && node e2e/broadcast.js && node e2e/restaurant-signup.js && node e2e/order-dispute.js && node e2e/store-requirements.js && node e2e/native-push.js && node e2e/store-links.js && node e2e/launch-check.js && node e2e/features.js && node e2e/business.js && node e2e/deals-follow-share.js && node e2e/follow-sync.js && node e2e/speed.js && node e2e/explore-width.js && node e2e/account-layout.js && node e2e/reel-cover.js && node e2e/creator-own-restaurant.js && node e2e/creator-restaurants.js && node e2e/avatar-pull.js && node e2e/creator-journey.js && node e2e/admin-customers.js && node e2e/handle-change.js && node e2e/whish-pay.js && node e2e/app-installs.js && node e2e/explore-budget.js && node e2e/offers-customers.js && node e2e/group-order.js && node e2e/profiles-redesign.js && node e2e/creator-results.js && node e2e/home-refresh.js && node e2e/own-reels.js && node e2e/category-tiles.js && node e2e/group-20.js && node e2e/hard-test.js",
     "build:local": "prisma generate && next build",
     "db:setup": "tsx --tsconfig tsconfig.json --require ./scripts/cli-shim.cjs prisma/seed.ts",
     "demo:media": "tsx --tsconfig tsconfig.json --require ./scripts/cli-shim.cjs scripts/demo-media.ts"
@@ -32,7 +32,6 @@
     "@capacitor/push-notifications": "^8.1.3",
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",
-    "@ffmpeg/core-st": "0.11.1",
     "@fontsource-variable/cairo": "^5.3.0",
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
@@ -40,7 +39,6 @@
     "jszip": "^3.10.1",
     "leaflet": "1.9",
     "lucide-react": "^0.544.0",
-    "mediabunny": "1.66.0",
     "next": "^15.5.29",
     "nodemailer": "^10.3.1",
     "papaparse": "^5.5.3",
@@ -85,8 +83,5 @@
     "tar": "^8.1.2",
     "effect": "^3.22.6",
     "glob": "^14.0.7"
-  },
-  "optionalDependencies": {
-    "@ffmpeg-installer/linux-x64": "^4.1.0"
   }
 }
