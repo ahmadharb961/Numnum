@@ -16,8 +16,11 @@ if (process.env.NODE_ENV === "production" && process.env.NN_KEEP_WARM !== "off")
   };
   setTimeout(tick, 5_000).unref?.();
   setInterval(tick, EVERY_MS).unref?.();
-  // Heavy reels are compressed to TikTok size, one at a time, checked every minute (server/compress).
-  const compress = () => void compressStep().then((r) => r !== "nothing to do" && r !== "skip" && console.log("[compress]", r));
-  setTimeout(compress, 20_000).unref?.();
-  setInterval(compress, 60_000).unref?.();
+  // Heavy reels compressed to TikTok size (server/compress): OFF on this server. On Hostinger's shared
+  // CPU it slowed the whole app without finishing a reel. Only runs where NN_COMPRESS=on.
+  if (process.env.NN_COMPRESS === "on") {
+    const compress = () => void compressStep().then((r) => r !== "nothing to do" && r !== "skip" && console.log("[compress]", r));
+    setTimeout(compress, 20_000).unref?.();
+    setInterval(compress, 60_000).unref?.();
+  }
 }
