@@ -38,33 +38,6 @@ function weakConnection() {
   return !!conn && ((conn.downlink != null && conn.downlink < 5) || (conn.effectiveType != null && conn.effectiveType !== "4g"));
 }
 
-// This phone's real download speed (kbit/s), measured on the video segments themselves and shared
-// by all reels. On a slow line (1–3 Mbps Wi-Fi is common), reels keep to a lighter quality and
-// fetch less ahead, so the reel on screen and the next one get the bandwidth (as TikTok does);
-// a fast line changes nothing.
-let netKbps: number | null = null;
-function noteSpeed(bytes: number, ms: number) {
-  if (bytes < 30_000 || ms < 60) return; // tiny or from the phone's cache: says nothing about the line
-  const k = (bytes * 8) / ms;
-  netKbps = netKbps == null ? k : netKbps * 0.6 + k * 0.4;
-}
-function lineKbps(): number | null {
-  if (netKbps != null) return netKbps;
-  const d = (navigator as Navigator & { connection?: { downlink?: number } }).connection?.downlink;
-  return d != null && d > 0 ? d * 1000 : null;
-}
-/** A slow line: reels fetch less ahead (see reel-feed). */
-export function slowNetwork(): boolean {
-  const k = lineKbps();
-  return k != null ? k < 3000 : weakConnection();
-}
-/** The highest quality worth playing on this line (shorter side, px); null = no limit. */
-function qualityCap(): number | null {
-  const k = lineKbps();
-  if (k == null) return null;
-  return k < 1500 ? 360 : k < 3000 ? 480 : null;
-}
-
 export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ src, onFatal, preload, element, deepBuffer, ...rest }, ref) {
   const ownRef = useRef<HTMLVideoElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -115,13 +88,7 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       // The page's early <video>, or one set aside / loaded in advance, may already hold this
       // video: don't restart it.
       const want = playableSrc(src, reportedDownlink());
-      // The page's early <video> already plays this reel, possibly from the copy kept on the phone
-      // (a blob: address): keep it. Any other video replaces it.
-      const early = v.dataset.nnFor === want && !!v.getAttribute("src");
-      if (!early && (!v.getAttribute("src") || !sameVideo(v.src, new URL(want, location.href).href))) {
-        v.src = want;
-        delete v.dataset.nnFor;
-      }
+      if (!v.getAttribute("src") || !sameVideo(v.src, new URL(want, location.href).href)) v.src = want;
       return () => {
         if (isKept(v)) return void v.pause(); // set aside to come back to: keep what it downloaded
         v.pause();
@@ -138,23 +105,11 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
         return;
       }
       // Reels waiting their turn fetch just their first seconds; the one on screen buffers further.
-      const ahead = saveData || slowNetwork() ? 6 : 12;
+      const ahead = saveData || weakConnection() ? 6 : 12;
       const hls = new HlsLib({ maxBufferLength: 4, maxMaxBufferLength: 30, capLevelToPlayerSize: true, startLevel: -1, autoStartLoad: eager, startFragPrefetch: true });
       aheadRef.current = ahead;
       if (deepRef.current) hls.config.maxBufferLength = ahead;
       hls.on(HlsLib.Events.ERROR, (_e, d) => d.fatal && fatalRef.current?.());
-      // Keep the quality within what the line carries, re-checked as the measured speed changes.
-      const shortSide = (l: { width?: number; height?: number }) => Math.min(l.width || l.height || 0, l.height || l.width || 0);
-      const applyCap = () => {
-        const cap = saveData ? 360 : qualityCap();
-        const fits = cap == null ? -1 : hls.levels.reduce((best, l, i) => (shortSide(l) <= cap && (best < 0 || l.bitrate > hls.levels[best].bitrate) ? i : best), -1);
-        if (hls.autoLevelCapping !== fits) hls.autoLevelCapping = fits;
-      };
-      hls.on(HlsLib.Events.FRAG_LOADED, (_e, d) => {
-        const st = d.frag.stats;
-        noteSpeed(st.loaded, st.loading.end - st.loading.start);
-        applyCap();
-      });
       // Start at about 540p so the first frame comes quickly; hls.js then raises the quality as the
       // connection allows (what TikTok/Instagram do). iPhones choose their own start level.
       hls.on(HlsLib.Events.MANIFEST_PARSED, (_e, d) => {
@@ -163,9 +118,7 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
         // "540p" is the shorter side: reels are portrait, so a 540p rendition is 540×960.
         const levels = d.levels.map((l, i) => ({ h: Math.min(l.width || l.height || 0, l.height || l.width || 0), i })).filter((l) => l.h);
         // 3G-class connections start at the lightest rendition; quality rises from there.
-        const k = lineKbps();
-        const cap = (k != null && k < 1500) || (conn?.downlink != null && conn.downlink < 2) ? Math.min(...levels.map((l) => l.h)) : (k != null && k < 3000) || weakConnection() || saveData ? 360 : 540;
-        applyCap();
+        const cap = conn?.downlink != null && conn.downlink < 2 ? Math.min(...levels.map((l) => l.h)) : weakConnection() || saveData ? 360 : 540;
         const light = levels.filter((l) => l.h <= cap).sort((a, b) => b.h - a.h)[0];
         if (!light) return;
         hls.startLevel = light.i;
@@ -199,7 +152,7 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
   deepRef.current = !!deepBuffer;
   useEffect(() => {
     const hls = hlsRef.current;
-    if (hls) hls.config.maxBufferLength = deepBuffer ? (slowNetwork() ? 6 : aheadRef.current) : 4;
+    if (hls) hls.config.maxBufferLength = deepBuffer ? aheadRef.current : 4;
   }, [deepBuffer]);
 
   // the next reel starts buffering once it becomes the preload target
