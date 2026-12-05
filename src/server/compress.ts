@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { prisma } from "./db";
 import { customerCodeFromUrl, deleteStreamVideo, getStreamVideo, playbackUrls, streamConfigured, streamDownload, streamUidOf, uploadVideoToStream } from "./stream";
 
@@ -42,10 +42,16 @@ require(path.join(dir, "ffmpeg-core.js"))({ wasmBinary: fs.readFileSync(path.joi
 }).catch((e) => { process.stderr.write(String(e)); process.exit(1); });
 `;
 
+/** Where the WebAssembly ffmpeg may be: the app folder, or next to the running server. */
+export function wasmFfmpegCandidates(): string[] {
+  const rel = ["node_modules", "@ffmpeg", "core-st", "dist"];
+  const roots = [process.cwd(), process.env.APP_ROOT, process.argv[1] ? dirname(process.argv[1]) : undefined, process.argv[1] ? join(dirname(process.argv[1]), "..", "..") : undefined];
+  return [...new Set(roots.filter(Boolean).map((r) => join(r as string, ...rel)))];
+}
+
 /** The folder of the WebAssembly ffmpeg, if installed. */
 export function wasmFfmpegDir(): string | null {
-  const d = join(process.cwd(), "node_modules", "@ffmpeg", "core-st", "dist");
-  return existsSync(join(d, "ffmpeg-core.wasm")) ? d : null;
+  return wasmFfmpegCandidates().find((d) => existsSync(join(d, "ffmpeg-core.wasm"))) ?? null;
 }
 
 let ffmpegBin: string | null | undefined;

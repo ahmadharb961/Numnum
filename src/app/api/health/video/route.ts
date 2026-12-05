@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { json } from "@/server/http";
-import { compressor } from "@/server/compress";
+import { compressor, wasmFfmpegCandidates } from "@/server/compress";
 
 // Can this server compress videos itself? (Some hosts don't allow running programs.) Answers only
 // yes/no, nothing private: used to choose where reels are compressed (server or phone).
@@ -42,6 +42,9 @@ export async function GET() {
     compressionReady: !!how,
     compressWith: !how ? null : how.kind === "wasm" ? "wasm" : how.bin.includes("@ffmpeg-installer") ? "bundled" : "system",
     bundledInstalled: existsSync(join(process.cwd(), "node_modules", "@ffmpeg-installer", "linux-x64", "ffmpeg")),
+    // Where the app runs and where it looked for the WebAssembly ffmpeg (folders only, nothing private).
+    appFolderHasModules: existsSync(join(process.cwd(), "node_modules")),
+    wasmLookedIn: wasmFfmpegCandidates().map((d) => ({ d: d.replace(/^.*?(node_modules)/, "…/$1"), found: existsSync(join(d, "ffmpeg-core.wasm")) })),
     execInTmp: canRunFrom(tmpdir()),
     execInApp: canRunFrom(process.cwd()),
     arch: process.arch,

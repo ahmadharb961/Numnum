@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   // somewhere it didn't expect while taking over the page and throws away part of it (error #418).
   htmlLimitedBots: /.*/,
   serverExternalPackages: ["sharp", "@prisma/client"],
+  // The WebAssembly ffmpeg the reel compression job runs is reached by file path, not imported, so
+  // hosts that copy only the files the app uses (Hostinger) left it out: include it explicitly.
+  outputFileTracingIncludes: { "/**": ["./node_modules/@ffmpeg/core-st/dist/**"] },
   experimental: {
     serverActions: { bodySizeLimit: "60mb" },
     // Shared hosting (Hostinger) caps threads per account: build with one worker.
