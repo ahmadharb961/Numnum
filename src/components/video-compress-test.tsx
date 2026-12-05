@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { compressForUpload, type CompressResult } from "@/lib/compress-upload";
+import { compressForUpload, VIDEO_BPS, type CompressResult } from "@/lib/compress-upload";
+
+const TARGETS = [600_000, 800_000, 1_000_000];
 
 type Info = { width: number; height: number; seconds: number; mbps: number; mb: number; sound: boolean };
 
@@ -38,6 +40,7 @@ export function VideoCompressTest() {
   const [result, setResult] = useState<CompressResult | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [device, setDevice] = useState("");
+  const [target, setTarget] = useState(VIDEO_BPS);
 
   useEffect(() => {
     setDevice(`${navigator.userAgent} · video encoder: ${typeof VideoEncoder !== "undefined" ? "yes" : "no"}`);
@@ -51,7 +54,7 @@ export function VideoCompressTest() {
     setUrl(null);
     setBusy(0);
     setBefore(await describe(file));
-    const r = await compressForUpload(file, setBusy);
+    const r = await compressForUpload(file, setBusy, target);
     setResult(r);
     setAfter(r.compressed ? await describe(r.file) : null);
     setUrl(URL.createObjectURL(r.file));
@@ -61,7 +64,14 @@ export function VideoCompressTest() {
   return (
     <div className="card space-y-4 p-5">
       <h1 className="text-lg font-bold">Video compression test</h1>
-      <p className="text-sm text-ink-muted">Pick a reel video from this phone. The phone makes it light (720p, about 1 Mbps) the way the upload screens would. Nothing is uploaded.</p>
+      <p className="text-sm text-ink-muted">Pick a reel video from this phone. The phone makes it light (720p) the way the upload screens would. Nothing is uploaded. Try each level with the same video and compare the picture.</p>
+      <div className="flex gap-2" role="radiogroup" aria-label="Target">
+        {TARGETS.map((t) => (
+          <button key={t} type="button" role="radio" aria-checked={t === target} disabled={busy != null} onClick={() => setTarget(t)} className={`h-10 flex-1 rounded-xl border text-sm font-bold ${t === target ? "border-brand-500 bg-brand-50 text-brand-700" : "border-ink-muted/30 text-ink-muted"}`}>
+            {(t / 1e6).toFixed(1)} Mbps
+          </button>
+        ))}
+      </div>
       <label className="flex h-12 w-full cursor-pointer items-center justify-center rounded-2xl bg-brand-500 text-sm font-bold text-white">
         {busy == null ? "Choose a video" : `Compressing… ${busy}%`}
         <input type="file" accept="video/*" className="hidden" disabled={busy != null} onChange={(e) => void pick(e.target.files?.[0])} data-testid="test-video-input" />
@@ -74,7 +84,7 @@ export function VideoCompressTest() {
           </div>
           {result && (
             <div>
-              <dt className="font-semibold">Result</dt>
+              <dt className="font-semibold">Result (target {(target / 1e6).toFixed(1)} Mbps)</dt>
               <dd>{result.compressed ? show(after) : `Kept the original (${result.reason})`}</dd>
               <dd className="text-ink-muted">Took {(result.ms / 1000).toFixed(1)} s on this phone</dd>
             </div>
