@@ -1,5 +1,5 @@
 // Reels compressed on the uploader's phone before they leave it, as TikTok and Instagram do: 720p at
-// about 2 Mbps (camera videos are 2.5–15 Mbps, often 1080p or 4K). Every phone does its own reel in a
+// up to 3 Mbps, H.264 High (camera videos are 8–15 Mbps, often 1080p or 4K). Every phone does its own reel in a
 // few seconds with its built-in video encoder (WebCodecs), so it scales with the number of uploaders,
 // costs nothing on the server, and the upload itself is 3–10× smaller (faster on 4G).
 //
@@ -8,8 +8,8 @@
 
 /** The shorter side of the compressed reel (portrait reels: 720 × 1280). */
 const SHORT_SIDE = 720;
-/** Video bitrate aimed at. */
-export const VIDEO_BPS = 2_000_000;
+/** Video bitrate aimed at (with High profile phones usually come in under it, e.g. 2.3 Mbps). */
+export const VIDEO_BPS = 3_000_000;
 const AUDIO_BPS = 96_000;
 /** Give up (upload the original) if compressing takes longer than this. */
 const MAX_MS = 120_000;
@@ -42,7 +42,7 @@ function preferHighProfile() {
   };
 }
 
-export async function compressForUpload(file: File, onProgress?: (pct: number) => void, { videoBps = VIDEO_BPS, high = false }: CompressOptions = {}): Promise<CompressResult> {
+export async function compressForUpload(file: File, onProgress?: (pct: number) => void, { videoBps = VIDEO_BPS, high = true }: CompressOptions = {}): Promise<CompressResult> {
   const t0 = performance.now();
   const keep = (reason: string): CompressResult => ({ file, compressed: false, reason, ms: Math.round(performance.now() - t0), before: file.size, after: file.size });
   if (typeof window === "undefined" || typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return keep("no encoder");
