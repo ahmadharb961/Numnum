@@ -1,5 +1,5 @@
 // Reels compressed on the uploader's phone before they leave it, as TikTok and Instagram do: 720p at
-// about 1.5 Mbps (camera videos are 2.5–15 Mbps, often 1080p or 4K). Every phone does its own reel in a
+// about 2 Mbps (camera videos are 2.5–15 Mbps, often 1080p or 4K). Every phone does its own reel in a
 // few seconds with its built-in video encoder (WebCodecs), so it scales with the number of uploaders,
 // costs nothing on the server, and the upload itself is 3–10× smaller (faster on 4G).
 //
@@ -9,7 +9,7 @@
 /** The shorter side of the compressed reel (portrait reels: 720 × 1280). */
 const SHORT_SIDE = 720;
 /** Video bitrate aimed at. */
-export const VIDEO_BPS = 1_500_000;
+export const VIDEO_BPS = 2_000_000;
 const AUDIO_BPS = 96_000;
 /** Give up (upload the original) if compressing takes longer than this. */
 const MAX_MS = 120_000;
