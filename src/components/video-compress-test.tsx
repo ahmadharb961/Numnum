@@ -45,7 +45,7 @@ export function VideoCompressTest() {
   const [url, setUrl] = useState<string | null>(null);
   const [device, setDevice] = useState("");
   const [target, setTarget] = useState(VIDEO_BPS);
-  const [high, setHigh] = useState(false);
+  const [high, setHigh] = useState(true);
 
   useEffect(() => {
     setDevice(`${navigator.userAgent} · video encoder: ${typeof VideoEncoder !== "undefined" ? "yes" : "no"}`);
