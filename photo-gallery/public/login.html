@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sign in · Dashboard</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body class="center-page">
+  <form class="card narrow" method="post" action="/admin/login">
+    <p class="eyebrow">Dashboard</p>
+    <h1 id="site-title" class="card-title">&nbsp;</h1>
+    <div class="rule" aria-hidden="true"></div>
+    <p id="error" class="error" hidden></p>
+    <label>Username
+      <input type="text" name="username" autocomplete="username" required autofocus>
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <button class="btn primary wide" type="submit">Sign in</button>
+    <a class="back-link" href="/">&larr; Back to the gallery</a>
+  </form>
+  <script src="/assets/login.js"></script>
+</body>
+</html>

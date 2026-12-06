@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Private gallery</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body class="center-page">
+  <form class="card narrow" method="post" action="/enter">
+    <p class="eyebrow">Private gallery</p>
+    <h1 id="site-title" class="card-title">&nbsp;</h1>
+    <div class="rule" aria-hidden="true"></div>
+    <p class="muted">This collection is private. Enter the password to view it.</p>
+    <p id="error" class="error" hidden></p>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <button class="btn primary wide" type="submit">View gallery</button>
+  </form>
+  <script src="/assets/login.js"></script>
+</body>
+</html>
