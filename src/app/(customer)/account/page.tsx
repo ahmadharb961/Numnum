@@ -52,7 +52,7 @@ export default async function AccountPage() {
     ...(staffCount ? [{ href: "/dashboard", icon: LayoutDashboard, label: "Restaurant dashboard", sub: "Orders, menu, reels, insights", tone: TONES.teal }] : []),
     ...(user.roles.includes("ADMIN") ? [{ href: "/admin", icon: Shield, label: "Admin panel", sub: "Restaurants, payments, settings", tone: TONES.slate }] : []),
     // Admins only, while phone-side reel compression is being tried inside the apps.
-    ...(user.roles.includes("ADMIN") ? [{ href: "/test/video", icon: Video, label: "Video compression test", sub: "Try reel compression on this phone", tone: TONES.slate }] : []),
+    ...(user.roles.includes("ADMIN") ? [{ href: "/test/video", icon: Video, label: "Video test", sub: "Reel compression", tone: TONES.slate }] : []),
     creatorTile,
     { href: "/account/orders", icon: ShoppingBag, label: "My orders", sub: t(orderCount === 1 ? "{n} order" : "{n} orders", { n: orderCount }), tone: TONES.amber },
     { href: "/account/addresses", icon: MapPin, label: "Saved addresses", sub: t("{n} saved", { n: addressCount }), tone: TONES.red },
