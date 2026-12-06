@@ -45,6 +45,7 @@ export function VideoCompressTest() {
   const [url, setUrl] = useState<string | null>(null);
   const [device, setDevice] = useState("");
   const [target, setTarget] = useState(VIDEO_BPS);
+  const [high, setHigh] = useState(false);
 
   useEffect(() => {
     setDevice(`${navigator.userAgent} · video encoder: ${typeof VideoEncoder !== "undefined" ? "yes" : "no"}`);
@@ -58,7 +59,7 @@ export function VideoCompressTest() {
     setUrl(null);
     setBusy(0);
     setBefore(await describe(file));
-    const r = await compressForUpload(file, setBusy, target);
+    const r = await compressForUpload(file, setBusy, { videoBps: target, high });
     setResult(r);
     setAfter(r.compressed ? await describe(r.file) : null);
     setUrl(URL.createObjectURL(r.file));
@@ -76,6 +77,10 @@ export function VideoCompressTest() {
           </button>
         ))}
       </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={high} disabled={busy != null} onChange={(e) => setHigh(e.target.checked)} className="h-5 w-5 accent-brand-500" />
+        H.264 High (sharper; if it freezes on this phone it&apos;s redone in standard)
+      </label>
       <label className="flex h-12 w-full cursor-pointer items-center justify-center rounded-2xl bg-brand-500 text-sm font-bold text-white">
         {busy == null ? "Choose a video" : `Compressing… ${busy}%`}
         <input type="file" accept="video/*" className="hidden" disabled={busy != null} onChange={(e) => void pick(e.target.files?.[0])} data-testid="test-video-input" />
@@ -88,7 +93,9 @@ export function VideoCompressTest() {
           </div>
           {result && (
             <div>
-              <dt className="font-semibold">Result (target {(target / 1e6).toFixed(1)} Mbps)</dt>
+              <dt className="font-semibold">
+                Result (target {(target / 1e6).toFixed(1)} Mbps{high ? ", High asked" : ""})
+              </dt>
               <dd>{result.compressed ? show(after) : `Kept the original (${result.reason})`}</dd>
               <dd className="text-ink-muted">Took {(result.ms / 1000).toFixed(1)} s on this phone</dd>
             </div>
