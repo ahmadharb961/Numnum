@@ -1,7 +1,7 @@
 'use strict';
 
 /*
- * Photo Gallery — a tiny photo catalog with an upload dashboard.
+ * Limited Edition Interiors — a photo catalog with an upload dashboard.
  *
  * No database and no npm packages. Photos are saved as files in DATA_DIR/uploads,
  * and their titles and order live in DATA_DIR/photos.json.
@@ -66,8 +66,8 @@ function readJson(file, fallback) {
 }
 
 const DEFAULT_SETTINGS = {
-  title: 'Gallery',
-  subtitle: 'A collection of photographs',
+  title: 'Limited Edition Interiors',
+  subtitle: 'A collection of interiors',
   visibility: 'public',        // 'public' or 'private'
   viewerPasswordHash: '',      // scrypt hash, used when visibility is 'private'
   viewerVersion: 1,            // bumped when the viewer password changes, to sign everyone out
@@ -409,7 +409,7 @@ async function handleAdminApi(req, res, url, p, m) {
 
   if (m === 'PUT' && p === '/settings') {
     const body = await readJsonBody(req);
-    if (body.title !== undefined) settings.title = cleanTitle(body.title) || 'Gallery';
+    if (body.title !== undefined) settings.title = cleanTitle(body.title) || 'Limited Edition Interiors';
     if (body.subtitle !== undefined) settings.subtitle = cleanTitle(body.subtitle);
     if (typeof body.viewerPassword === 'string' && body.viewerPassword.length) {
       if (body.viewerPassword.length < 4) return json(res, 400, { error: 'The viewer password needs at least 4 characters.' });

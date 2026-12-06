@@ -1,4 +1,4 @@
-# Photo Gallery
+# Limited Edition Interiors
 
 A simple photo catalog for showing your photos, and a private dashboard for uploading them.
 
@@ -13,7 +13,7 @@ There is no database and nothing to install. Photos are saved as files in `data/
 You need Node.js 18 or newer.
 
 ```bash
-cd photo-gallery
+cd limited-edition-interiors
 cp .env.example .env        # then open .env and set ADMIN_USER and ADMIN_PASSWORD
 npm start
 ```
