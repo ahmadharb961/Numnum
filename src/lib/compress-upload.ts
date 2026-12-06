@@ -15,8 +15,34 @@ const AUDIO_BPS = 96_000;
 const MAX_MS = 120_000;
 
 export type CompressResult = { file: File; compressed: boolean; reason: string; ms: number; before: number; after: number };
+export type CompressOptions = {
+  videoBps?: number;
+  /** Ask for H.264 "High" profile (sharper at the same size). Safari's encoder can freeze with it: then
+   *  the video is redone with the default profile. */
+  high?: boolean;
+};
 
-export async function compressForUpload(file: File, onProgress?: (pct: number) => void, videoBps = VIDEO_BPS): Promise<CompressResult> {
+/** H.264 High profile, level 4.0 (up to 1080p at 30 fps). */
+const HIGH_PROFILE = "avc1.640028";
+/** An encode that makes no progress for this long has frozen. */
+const STALL_MS = 8_000;
+
+/**
+ * While the returned function hasn't been called, every H.264 encoder that asks for the Baseline
+ * profile gets High instead. The video library picks Baseline on Safari and has no setting for it.
+ */
+function preferHighProfile() {
+  const proto = VideoEncoder.prototype;
+  const configure = proto.configure;
+  proto.configure = function (config: VideoEncoderConfig) {
+    return configure.call(this, /^avc1\.42/.test(config.codec) ? { ...config, codec: HIGH_PROFILE } : config);
+  };
+  return () => {
+    proto.configure = configure;
+  };
+}
+
+export async function compressForUpload(file: File, onProgress?: (pct: number) => void, { videoBps = VIDEO_BPS, high = false }: CompressOptions = {}): Promise<CompressResult> {
   const t0 = performance.now();
   const keep = (reason: string): CompressResult => ({ file, compressed: false, reason, ms: Math.round(performance.now() - t0), before: file.size, after: file.size });
   if (typeof window === "undefined" || typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return keep("no encoder");
@@ -47,7 +73,7 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
     if (hasSound && !sound) return keep("sound in a format this phone can't read");
 
     /** The encode at the given video bitrate; otherwise why it couldn't be done (then the original goes up). */
-    const encode = async (videoBps: number, from: number, to: number): Promise<ArrayBuffer | { failed: string }> => {
+    const encode = async (highProfile: boolean): Promise<ArrayBuffer | { failed: string; stalled?: boolean }> => {
       const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
       const conversion = await mb.Conversion.init({
         input,
@@ -64,20 +90,35 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
         const why = lost.map((d) => `${d.track.type} ${d.track.codec ?? "unknown"}: ${d.reason.replace(/_/g, " ")}`);
         return { failed: `can't convert (${why.join("; ") || "no usable tracks"})` };
       }
-      conversion.onProgress = (p) => onProgress?.(Math.round(from + p * (to - from)));
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const left = MAX_MS - (performance.now() - t0);
-      const timedOut = new Promise<"timeout">((r) => (timer = setTimeout(() => r("timeout"), Math.max(left, 1000))));
-      const done = await Promise.race([conversion.execute().then(() => "ok" as const), timedOut]);
-      clearTimeout(timer);
-      if (done === "timeout") {
-        await conversion.cancel().catch(() => {});
-        return { failed: "too slow on this phone" };
+      let lastProgress = performance.now();
+      conversion.onProgress = (p) => {
+        lastProgress = performance.now();
+        onProgress?.(Math.round(p * 100));
+      };
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const stopped = new Promise<"timeout" | "stalled">((r) => {
+        timer = setInterval(() => {
+          if (performance.now() - t0 > MAX_MS) r("timeout");
+          else if (performance.now() - lastProgress > STALL_MS) r("stalled");
+        }, 500);
+      });
+      const restore = highProfile ? preferHighProfile() : undefined;
+      try {
+        const done = await Promise.race([conversion.execute().then(() => "ok" as const), stopped]);
+        if (done !== "ok") {
+          await conversion.cancel().catch(() => {});
+          return done === "timeout" ? { failed: "too slow on this phone" } : { failed: "the encoder froze", stalled: true };
+        }
+        return output.target.buffer ?? { failed: "empty result" };
+      } finally {
+        clearInterval(timer);
+        restore?.();
       }
-      return output.target.buffer ?? { failed: "empty result" };
     };
 
-    const buf = await encode(videoBps, 0, 100);
+    let buf = await encode(high);
+    // High profile froze (a Safari encoder bug): redo it with the default profile.
+    if (high && "failed" in buf && buf.stalled) buf = await encode(false);
     if ("failed" in buf) return keep(buf.failed);
     if (buf.byteLength < 1000) return keep("empty result");
     // Never upload something worse: it must be clearly smaller and as long as the original.
