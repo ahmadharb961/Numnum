@@ -450,4 +450,6 @@ export const AR6: Record<string, string> = {
   "{r} reels · {v} views": "{r} مقاطع · {v} مشاهدة",
   "All time": "كل الوقت",
   "On the way": "في الطريق",
+  "Video test": "اختبار الفيديو",
+  "Reel compression": "ضغط المقاطع",
 };

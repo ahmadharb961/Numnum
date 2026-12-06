@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "@/components/link";
-import { Bookmark, LayoutDashboard, MapPin, ShoppingBag, Shield, EyeOff, Headphones, Heart, KeyRound, Clapperboard, Globe } from "lucide-react";
+import { Bookmark, LayoutDashboard, MapPin, ShoppingBag, Shield, EyeOff, Headphones, Heart, KeyRound, Clapperboard, Globe, Video } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { requireUser } from "@/server/auth";
 import { prisma } from "@/server/db";
@@ -51,6 +51,8 @@ export default async function AccountPage() {
   const tiles: Tile[] = [
     ...(staffCount ? [{ href: "/dashboard", icon: LayoutDashboard, label: "Restaurant dashboard", sub: "Orders, menu, reels, insights", tone: TONES.teal }] : []),
     ...(user.roles.includes("ADMIN") ? [{ href: "/admin", icon: Shield, label: "Admin panel", sub: "Restaurants, payments, settings", tone: TONES.slate }] : []),
+    // Admins only, while phone-side reel compression is being tried inside the apps.
+    ...(user.roles.includes("ADMIN") ? [{ href: "/test/video", icon: Video, label: "Video test", sub: "Reel compression", tone: TONES.slate }] : []),
     creatorTile,
     { href: "/account/orders", icon: ShoppingBag, label: "My orders", sub: t(orderCount === 1 ? "{n} order" : "{n} orders", { n: orderCount }), tone: TONES.amber },
     { href: "/account/addresses", icon: MapPin, label: "Saved addresses", sub: t("{n} saved", { n: addressCount }), tone: TONES.red },
