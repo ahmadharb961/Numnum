@@ -71,6 +71,8 @@ const DEFAULT_SETTINGS = {
   visibility: 'public',        // 'public' or 'private'
   viewerPasswordHash: '',      // scrypt hash, used when visibility is 'private'
   viewerVersion: 1,            // bumped when the viewer password changes, to sign everyone out
+  watermark: true,             // draw a repeated watermark across every photo
+  watermarkText: '',           // empty = "<gallery name> · Confidential"
 };
 
 let photos = readJson(PHOTOS_FILE, []);
@@ -184,6 +186,7 @@ function clearFailures(req) { failures.delete(clientIp(req)); }
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
+  'X-Robots-Tag': 'noindex, nofollow, noimageindex, noarchive',
   'Referrer-Policy': 'same-origin',
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy':
@@ -257,9 +260,23 @@ const page = (res, name) => sendFile(res, path.join(PUBLIC_DIR, name), 'no-store
 
 const cleanTitle = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 200);
 
-const publicPhoto = (p) => ({ id: p.id, title: p.title, src: '/photos/' + p.file, width: p.width, height: p.height });
+// Visitors get no image address at all, only an id the page uses to fetch the scrambled bytes.
+const viewerPhoto = (p) => ({ id: p.id, title: p.title, width: p.width, height: p.height });
+// The owner's dashboard shows ordinary thumbnails.
+const adminPhoto = (p) => ({ ...viewerPhoto(p), src: '/photos/' + p.file });
 
 const publicSettings = () => ({ title: settings.title, subtitle: settings.subtitle });
+
+const watermarkText = () => (settings.watermark ? (settings.watermarkText || `${settings.title} · Confidential`) : '');
+
+// Scramble image bytes with a one-time random key, so what crosses the network
+// (and what shows up in the browser's developer tools) is not a usable picture.
+function scramble(buf) {
+  const key = crypto.randomBytes(64);
+  const out = Buffer.allocUnsafe(buf.length);
+  for (let i = 0; i < buf.length; i++) out[i] = buf[i] ^ key[i & 63] ^ (i * 31 & 255);
+  return { out, key: key.toString('base64') };
+}
 
 // ---------------------------------------------------------------- routes --
 
@@ -286,15 +303,32 @@ async function handle(req, res) {
 
   if (m === 'GET' && p === '/api/gallery') {
     if (!canView(req)) return json(res, 401, { error: 'locked' });
-    return json(res, 200, { ...publicSettings(), photos: photos.map(publicPhoto) });
+    return json(res, 200, { ...publicSettings(), watermark: watermarkText(), photos: photos.map(viewerPhoto) });
   }
 
+  // Photos for visitors: only for the gallery page's own script, never as a normal image link.
+  const view = p.match(/^\/api\/view\/([a-f0-9]{24})$/);
+  if (m === 'GET' && view) {
+    if (!canView(req)) return send(res, 401, 'Locked');
+    const dest = req.headers['sec-fetch-dest'];
+    if (req.headers['x-requested-with'] !== 'gallery' || (dest && dest !== 'empty')) return send(res, 403, 'Forbidden');
+    const photo = photos.find((x) => x.id === view[1]);
+    if (!photo) return send(res, 404, 'Not found');
+    const buf = await fsp.readFile(path.join(UPLOAD_DIR, photo.file));
+    const { out, key } = scramble(buf);
+    return send(res, 200, out, {
+      'Content-Type': 'application/octet-stream',
+      'Cache-Control': 'no-store, private',
+      'X-K': key,
+    });
+  }
+
+  // Plain image files: only the signed-in owner (dashboard thumbnails).
   if (m === 'GET' && p.startsWith('/photos/')) {
     const name = p.slice('/photos/'.length);
     if (!/^[a-f0-9]{24}\.(jpg|png|gif|webp|avif)$/.test(name)) return send(res, 404, 'Not found');
-    if (!canView(req)) return send(res, 401, 'Locked');
-    const cache = settings.visibility === 'private' ? 'private, max-age=3600' : 'public, max-age=31536000, immutable';
-    return sendFile(res, path.join(UPLOAD_DIR, name), cache);
+    if (!isAdmin(req)) return send(res, 401, 'Locked');
+    return sendFile(res, path.join(UPLOAD_DIR, name), 'no-store, private');
   }
 
   // ---- Password page for a private gallery
@@ -356,8 +390,10 @@ async function handleAdminApi(req, res, url, p, m) {
         subtitle: settings.subtitle,
         visibility: settings.visibility,
         hasViewerPassword: !!settings.viewerPasswordHash,
+        watermark: settings.watermark,
+        watermarkText: settings.watermarkText,
       },
-      photos: photos.map(publicPhoto),
+      photos: photos.map(adminPhoto),
       maxUploadMb: MAX_UPLOAD_BYTES / 1024 / 1024,
     });
   }
@@ -375,7 +411,7 @@ async function handleAdminApi(req, res, url, p, m) {
     const photo = { id, file, title: cleanTitle(url.searchParams.get('title')), width, height, createdAt: new Date().toISOString() };
     photos.unshift(photo);
     await savePhotos();
-    return json(res, 201, publicPhoto(photo));
+    return json(res, 201, adminPhoto(photo));
   }
 
   const one = p.match(/^\/photos\/([a-f0-9]{24})$/);
@@ -386,7 +422,7 @@ async function handleAdminApi(req, res, url, p, m) {
       const body = await readJsonBody(req);
       photo.title = cleanTitle(body.title);
       await savePhotos();
-      return json(res, 200, publicPhoto(photo));
+      return json(res, 200, adminPhoto(photo));
     }
     if (m === 'DELETE') {
       photos = photos.filter((x) => x.id !== photo.id);
@@ -411,6 +447,8 @@ async function handleAdminApi(req, res, url, p, m) {
     const body = await readJsonBody(req);
     if (body.title !== undefined) settings.title = cleanTitle(body.title) || 'Limited Edition Interiors';
     if (body.subtitle !== undefined) settings.subtitle = cleanTitle(body.subtitle);
+    if (typeof body.watermark === 'boolean') settings.watermark = body.watermark;
+    if (body.watermarkText !== undefined) settings.watermarkText = cleanTitle(body.watermarkText).slice(0, 80);
     if (typeof body.viewerPassword === 'string' && body.viewerPassword.length) {
       if (body.viewerPassword.length < 4) return json(res, 400, { error: 'The viewer password needs at least 4 characters.' });
       settings.viewerPasswordHash = hashPassword(body.viewerPassword);

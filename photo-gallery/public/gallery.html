@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noimageindex">
   <title>Limited Edition Interiors</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/style.css">
@@ -26,11 +27,18 @@
     <button class="lb-close" type="button" aria-label="Close">&times;</button>
     <button class="lb-prev" type="button" aria-label="Previous photo">&#8249;</button>
     <figure class="lb-figure">
-      <img id="lb-img" alt="">
+      <canvas id="lb-canvas" role="img" aria-label="Photo"></canvas>
       <figcaption><span id="lb-num" class="num"></span><span id="lb-title"></span></figcaption>
     </figure>
     <button class="lb-next" type="button" aria-label="Next photo">&#8250;</button>
   </div>
+
+  <div id="shield" class="shield" hidden>
+    <p class="eyebrow">Protected</p>
+    <p class="shield-msg">Photos are hidden while this window isn’t in use.</p>
+    <p class="shield-hint">Click anywhere to keep viewing</p>
+  </div>
+  <noscript><p class="empty">This gallery needs JavaScript to show its photos.</p></noscript>
 
   <script src="/assets/gallery.js"></script>
 </body>

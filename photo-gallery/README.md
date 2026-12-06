@@ -8,6 +8,19 @@ A simple photo catalog for showing your photos, and a private dashboard for uplo
 
 There is no database and nothing to install. Photos are saved as files in `data/uploads/`, and their titles and order are kept in `data/photos.json`.
 
+## Photo protection
+
+The photos are confidential, so the gallery makes copying them as hard as a website can:
+
+- **No image files are sent to visitors.** Photos arrive scrambled and are put back together inside the page, then drawn on a canvas. There's no image to right-click and save, drag out, or open in a new tab. In the browser's developer tools, the data isn't a usable picture.
+- **Photo addresses can't be opened or shared.** A photo only loads inside the gallery page, for someone allowed to see it.
+- **Only screen-size copies are kept online.** The dashboard shrinks each photo to at most 2000 px on your computer before uploading it. Full-size originals never reach the server, and hidden data such as GPS location and camera details is removed.
+- **Watermark.** A faint repeated line of text runs across every photo, so any screenshot that does get taken is marked. You can switch it on or off and change the text in the dashboard.
+- **Screenshot deterrents.** Photos are covered the moment the window loses focus, which is what most screenshot tools and the phone app switcher cause. The Print Screen key and screenshot shortcuts are intercepted, and right-click, long-press, text selection, Save (Ctrl/⌘+S) and printing are all blocked.
+- **Not indexed.** Search engines are told not to list the site or its images.
+
+**A website cannot fully stop screenshots, and nothing can stop someone photographing the screen with another phone.** Instagram and WhatsApp can block screenshots only inside their own apps on Android (iPhones don't allow even that), using a setting that browsers don't offer to websites. The watermark is what lets you trace a leak if one happens. For the strongest privacy, keep the gallery password protected and share the viewer password only with people you trust.
+
 ## Run it
 
 You need Node.js 18 or newer.

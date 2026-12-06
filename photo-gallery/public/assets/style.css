@@ -86,13 +86,13 @@ img { display: block; max-width: 100%; }
   cursor: zoom-in;
   overflow: hidden;
 }
-.plate-frame img {
+.plate-frame canvas {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: transform 1.2s cubic-bezier(.2, .7, .2, 1), filter .6s ease;
+  transition: transform 1.2s cubic-bezier(.2, .7, .2, 1);
 }
-.plate-frame:hover img { transform: scale(1.025); }
+.plate-frame:hover canvas { transform: scale(1.025); }
 
 .plate figcaption {
   display: flex;
@@ -133,6 +133,37 @@ img { display: block; max-width: 100%; }
   color: var(--muted);
 }
 
+/* -------------------------------------------------------- protection -- */
+body.gallery {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+body.gallery canvas { -webkit-user-drag: none; pointer-events: auto; }
+body.shielded .catalog, body.shielded .lb-figure { visibility: hidden; }
+
+.shield {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--paper);
+  text-align: center;
+  padding: 24px;
+  cursor: pointer;
+}
+.shield-msg { font-family: var(--serif); font-size: 26px; margin: 8px 0 0; }
+.shield-hint { color: var(--muted); font-size: 13px; margin: 0; }
+
+@media print {
+  body * { display: none !important; }
+  body::after { content: "Printing is disabled for this gallery."; display: block; padding: 40px; font: 16px Georgia, serif; }
+}
+
 /* ---------------------------------------------------------- lightbox -- */
 .lightbox {
   position: fixed;
@@ -158,10 +189,9 @@ img { display: block; max-width: 100%; }
   padding: 48px 0 28px;
   min-width: 0;
 }
-.lb-figure img {
+.lb-figure canvas {
   max-height: calc(100% - 56px);
   max-width: 100%;
-  object-fit: contain;
   box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
 }
 .lb-figure figcaption {
@@ -446,3 +476,6 @@ input:disabled { opacity: .6; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .plate { opacity: 1; transform: none; }
 }
+
+.settings .hint { display: block; margin-top: 6px; font-size: 12px; }
+.choice input[type="checkbox"] { margin-top: 3px; accent-color: var(--ink); }

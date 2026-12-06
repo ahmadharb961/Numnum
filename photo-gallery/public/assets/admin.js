@@ -37,11 +37,13 @@
   async function load() {
     const data = await api('GET', '/state');
     maxBytes = data.maxUploadMb * 1024 * 1024;
-    $('max-mb').textContent = data.maxUploadMb;
     $('site-title').textContent = data.settings.title;
     document.title = `Dashboard · ${data.settings.title}`;
     form.elements.title.value = data.settings.title;
     form.elements.subtitle.value = data.settings.subtitle;
+    form.elements.watermark.checked = data.settings.watermark;
+    form.elements.watermarkText.value = data.settings.watermarkText || '';
+    form.elements.watermarkText.placeholder = `${data.settings.title} · Confidential`;
     form.querySelector(`input[name="visibility"][value="${data.settings.visibility}"]`).checked = true;
     hasViewerPassword = data.settings.hasViewerPassword;
     updatePasswordField();
@@ -56,18 +58,11 @@
 
   function addFiles(files) {
     for (const file of files) {
-      if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type)) {
-        toast(`${file.name}: only JPG, PNG, WebP, GIF or AVIF images can be uploaded.`, true);
-        continue;
-      }
-      if (file.size > maxBytes) {
-        toast(`${file.name} is larger than ${maxBytes / 1024 / 1024} MB.`, true);
+      if (!/^image\/(jpeg|png|webp|avif)$/.test(file.type)) {
+        toast(`${file.name}: only JPG, PNG, WebP or AVIF images can be uploaded.`, true);
         continue;
       }
       const item = { file, url: URL.createObjectURL(file), title: titleFromName(file.name) };
-      const probe = new Image();
-      probe.onload = () => { item.width = probe.naturalWidth; item.height = probe.naturalHeight; };
-      probe.src = item.url;
       queue.push(item);
       renderQueueItem(item);
     }
@@ -115,10 +110,34 @@
     queueEl.appendChild(li);
   }
 
-  function uploadOne(item) {
+  // Shrink the photo to screen size in the browser before uploading. The full-size
+  // original never leaves this computer, and its hidden data (GPS location,
+  // camera details) is dropped because only the pixels are redrawn.
+  const MAX_EDGE = 2000;
+  async function prepare(item) {
+    const bmp = await createImageBitmap(item.file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close && bmp.close();
+    const blob = await new Promise((res, rej) =>
+      canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not read this photo.'))), 'image/jpeg', 0.9));
+    return { blob, width: w, height: h };
+  }
+
+  async function uploadOne(item) {
+    let prepared;
+    try { prepared = await prepare(item); } catch { throw new Error('Could not read this photo.'); }
     return new Promise((resolve, reject) => {
-      const qs = new URLSearchParams({ title: item.title.trim() });
-      if (item.width) { qs.set('w', item.width); qs.set('h', item.height); }
+      const qs = new URLSearchParams({ title: item.title.trim(), w: prepared.width, h: prepared.height });
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/admin/photos?' + qs);
       xhr.setRequestHeader('X-Requested-With', 'dashboard');
@@ -134,7 +153,7 @@
         else reject(new Error(data.error || 'Upload failed.'));
       };
       xhr.onerror = () => reject(new Error('Network error. Check your connection.'));
-      xhr.send(item.file);
+      xhr.send(prepared.blob);
     });
   }
 
@@ -287,6 +306,8 @@
       const res = await api('PUT', '/settings', {
         title: form.elements.title.value,
         subtitle: form.elements.subtitle.value,
+        watermark: form.elements.watermark.checked,
+        watermarkText: form.elements.watermarkText.value,
         visibility: form.elements.visibility.value,
         viewerPassword: form.elements.viewerPassword.value,
       });

@@ -27,11 +27,11 @@
     <section class="panel">
       <div class="panel-head">
         <h2>Upload photos</h2>
-        <p class="muted">JPG, PNG, WebP, GIF or AVIF, up to <span id="max-mb">25</span> MB each. Give each one a title, then upload.</p>
+        <p class="muted">JPG, PNG, WebP or AVIF. Give each one a title, then upload. Photos are resized to screen size on your computer first, so the full-size originals never leave it.</p>
       </div>
 
       <label id="dropzone" class="dropzone">
-        <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple>
+        <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
         <span class="dz-icon" aria-hidden="true">+</span>
         <span class="dz-text"><strong>Choose photos</strong> or drop them here</span>
       </label>
@@ -81,6 +81,18 @@
         <label id="viewer-pw-label">Viewer password
           <input type="password" name="viewerPassword" autocomplete="new-password" minlength="4">
           <small id="viewer-pw-hint" class="muted"></small>
+        </label>
+
+        <fieldset class="visibility">
+          <legend>Protection</legend>
+          <label class="choice">
+            <input type="checkbox" name="watermark">
+            <span><strong>Watermark every photo</strong><small>A faint repeated line of text across each photo, so any screenshot that does get taken is marked.</small></span>
+          </label>
+        </fieldset>
+        <label>Watermark text
+          <input type="text" name="watermarkText" maxlength="80">
+          <small class="muted hint">Leave empty to use the gallery name followed by “Confidential”.</small>
         </label>
 
         <div class="settings-actions">
