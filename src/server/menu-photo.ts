@@ -22,7 +22,13 @@ const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
 /** What Claude is given: photos (JPEG, base64), a PDF (base64), or the text of a web page. */
 export type MenuPart = { kind: "image"; data: string } | { kind: "pdf"; data: string } | { kind: "text"; data: string; url: string };
-const MODEL = "claude-opus-5-5";
+/**
+ * Which Claude model reads menus: MENU_AI_MODEL in the hosting settings, "haiku" (default: cheapest,
+ * a cent or two per menu) or "opus" (most accurate on hard photos, ~10–40 cents per menu).
+ */
+export function menuModel(setting = process.env.MENU_AI_MODEL): "claude-haiku-5-5" | "claude-opus-5-5" {
+  return setting?.trim().toLowerCase() === "opus" ? "claude-opus-5-5" : "claude-haiku-5-5";
+}
 
 /** Photos as Claude reads them best: upright JPEG, long side at most 1568 px. Anything that isn't an image is refused. */
 async function preparePhoto(buf: Buffer): Promise<string> {
@@ -47,17 +53,18 @@ function describe(parts: MenuPart[]) {
 
 export const askClaude: ReadMenu = async (parts) => {
   const client = new Anthropic();
+  const model = menuModel();
   let msg;
   try {
     msg = await client.beta.messages
       .stream({
-        model: MODEL,
+        model,
         max_tokens: 32000,
         // Reading a menu is careful copying, not hard reasoning: low effort is faster and cheaper.
         output_config: { effort: "low", format: { type: "json_schema", schema: MENU_PHOTO_SCHEMA } },
-        // If the model declines, the API retries on a fallback model inside the same call.
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        // On Opus, if the model declines, the API retries on a fallback model inside the same call
+        // (Haiku has no server-side fallback).
+        ...(model === "claude-opus-5-5" ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
         system: MENU_PHOTO_PROMPT,
         messages: [
           {

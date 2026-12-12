@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { prisma } from "@/server/db";
 import { looksLikeMenuText, menuFromPhotoReply, menuPdfLink, pageText, photoSku, type MenuPhotoReply } from "@/lib/menu-photo";
-import { commitPhotoImport, readMenuLink, readMenuPdf, readMenuPhotos, type MenuPart } from "@/server/menu-photo";
+import { commitPhotoImport, menuModel, readMenuLink, readMenuPdf, readMenuPhotos, type MenuPart } from "@/server/menu-photo";
 import { isPublicAddress } from "@/server/safe-fetch";
 import { makeRestaurant, resetDb } from "./helpers";
 
@@ -169,5 +169,15 @@ describe("importing a menu from a PDF or a link", () => {
       await expect(readMenuLink(f.restaurant.id, f.user.id, link, read), link).rejects.toThrow();
     }
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("menu AI model setting", () => {
+  it("uses Haiku unless the setting says opus", () => {
+    expect(menuModel(undefined)).toBe("claude-haiku-5-5");
+    expect(menuModel("")).toBe("claude-haiku-5-5");
+    expect(menuModel("haiku")).toBe("claude-haiku-5-5");
+    expect(menuModel(" Opus ")).toBe("claude-opus-5-5");
+    expect(menuModel("sonnet")).toBe("claude-haiku-5-5");
   });
 });
