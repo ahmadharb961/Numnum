@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { enqueue } from "./jobs";
 import { processImage } from "./media";
 import { attachImage, commitImport } from "./menu";
+import { dishesWithoutPhoto } from "./menu-photo";
 
 // Reads an Omega QR menu the way its own page does: open the page (Omega sets a session and an
 // anti-forgery cookie), then ask for the restaurant and its menu. Only Omega's own site is ever
@@ -143,7 +144,8 @@ export async function commitOmegaImport(restaurantId: string, userId: string, li
     .slice(0, MAX_PHOTOS_PER_IMPORT)
     .map((d) => ({ sku: d.sku, url: d.photoUrl as string }));
   if (photos.length) await enqueue("import_photos", { restaurantId, userId, photos });
-  return { ...res, photos: photos.length };
+  const noPhoto = await dishesWithoutPhoto(restaurantId, rows.map((r) => r.sku), photos.map((p) => p.sku));
+  return { ...res, photos: photos.length, noPhoto };
 }
 
 /** Background job: copy Omega's dish photos to numnum's storage, for dishes that have no photo yet. */

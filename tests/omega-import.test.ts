@@ -59,7 +59,7 @@ describe("importing an Omega QR menu", () => {
     expect(p.existingIds).toEqual([]);
 
     const r1 = await commitOmegaImport(f.restaurant.id, f.user.id, LINK, ["1", "3"]);
-    expect(r1).toMatchObject({ created: 2, updated: 0, photos: 1 });
+    expect(r1).toMatchObject({ created: 2, updated: 0, photos: 1, noPhoto: 1 });
     expect(enqueued).toEqual([{ type: "import_photos", payload: { restaurantId: f.restaurant.id, userId: f.user.id, photos: [{ sku: "omega-1", url: PIC }] } }]);
     const tab = await prisma.menuItem.findFirstOrThrow({ where: { restaurantId: f.restaurant.id, sku: "omega-1" }, include: { menuCategory: true } });
     expect(tab).toMatchObject({ name: "Tabbouleh", description: "Parsley", priceCents: 650, currency: "USD" });
