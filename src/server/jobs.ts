@@ -8,7 +8,7 @@ import { processVideoAsset } from "./media";
 // and are also picked up by `npm run worker` (recommended in production so
 // video processing never competes with web requests).
 
-type JobType = "process_video";
+type JobType = "process_video" | "import_photos";
 
 export async function enqueue(type: JobType, payload: Record<string, unknown>) {
   const job = await prisma.job.create({ data: { type, payload: payload as object } });
@@ -51,6 +51,12 @@ export async function runPendingJobs(max = 10): Promise<number> {
 }
 
 async function handle(type: JobType, payload: Record<string, string>) {
+  if (type === "import_photos") {
+    // Loaded on demand: omega-menu itself enqueues this job.
+    const { importOmegaPhotos } = await import("./omega-menu");
+    await importOmegaPhotos(payload as unknown as Parameters<typeof importOmegaPhotos>[0]);
+    return;
+  }
   if (type === "process_video") {
     const reel = await prisma.reel.findUniqueOrThrow({ where: { id: payload.reelId } });
     const out = await processVideoAsset(reel.videoAssetId);
