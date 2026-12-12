@@ -59,7 +59,7 @@ export const menuPhotoReply = z.object({
 });
 export type MenuPhotoReply = z.infer<typeof menuPhotoReply>;
 
-export const MENU_PHOTO_PROMPT = `You read photos of a restaurant's printed menu (Lebanon; Arabic and/or English) and list every dish and drink that has a price.
+export const MENU_PHOTO_PROMPT = `You read a restaurant's menu (Lebanon; Arabic and/or English) from photos of the printed menu, a PDF, or the text of its web page, and list every dish and drink that has a price.
 
 Rules:
 - Keep the menu's own sections, in order, with the section name as printed (English if printed in both languages).
@@ -69,7 +69,7 @@ Rules:
 - price: a plain number as printed, without currency or thousands separators ("450,000" is 450000, "6.5" is 6.5). Leave out anything without a readable price.
 - currency: "USD" when prices are in dollars ($, USD), "LBP" when in Lebanese pounds (L.L., LBP, ل.ل), "other" for any other currency, "unknown" when the menu doesn't say. currency_label: the currency as printed, or "" when not printed.
 - restaurant_name: the restaurant's name when printed, otherwise null.
-- The same menu may continue across several photos; a dish shown twice is listed once. Skip anything you can't read clearly rather than guessing.`;
+- The same menu may continue across several photos or pages; a dish shown twice is listed once. Ignore anything that isn't the menu (opening hours, addresses, reviews). Skip anything you can't read clearly rather than guessing.`;
 
 const clean = (s: string | null | undefined, max: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
@@ -135,3 +135,44 @@ export const photoImportDishes = z
   )
   .min(1, "Choose at least one dish to import")
   .max(2000);
+
+// ───── Menu web pages ─────
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/** The readable text of a web page (scripts, styles and tags removed), for Claude to read the menu from. */
+export function pageText(html: string, max = 60_000): string {
+  return html
+    .replace(/<(script|style|noscript|svg|template|iframe)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(br|\/p|\/div|\/li|\/tr|\/h\d|\/section|\/article)\b[^>]*>/gi, "\n")
+    .replace(/<\/t[dh]>/gi, " | ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+      if (e[0] === "#") {
+        const code = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : " ";
+      }
+      return ENTITIES[e.toLowerCase()] ?? m;
+    })
+    .replace(/[ \t\f\v ]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, max);
+}
+
+/** Pages that build their menu with scripts show almost no prices in their text. */
+export const looksLikeMenuText = (text: string) => (text.match(/\d+(?:[.,]\d+)?/g) ?? []).length >= 5 && text.length >= 150;
+
+/** A link on the page to the menu as a PDF ("Download our menu"), if there is one. */
+export function menuPdfLink(html: string, base: string): string | null {
+  const links = [...html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+\.pdf(?:\?[^"']*)?)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+  const pick = links.find((m) => /menu|carte|قائمة|منيو/i.test(m[1] + m[2])) ?? (links.length === 1 ? links[0] : undefined);
+  if (!pick) return null;
+  try {
+    return new URL(pick[1].replace(/&amp;/g, "&"), base).href;
+  } catch {
+    return null;
+  }
+}
