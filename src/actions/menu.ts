@@ -221,6 +221,32 @@ export async function commitCsvAction(fileName: string, text: string, mapping: C
   }
 }
 
+// ───── Import from an Omega QR menu ─────
+
+export async function previewOmegaAction(link: string) {
+  const ctx = await requireRestaurant("MANAGER");
+  try {
+    const { previewOmegaImport } = await import("@/server/omega-menu");
+    return { ok: true as const, data: await previewOmegaImport(ctx.restaurant.id, String(link).slice(0, 500)) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function importOmegaAction(link: string, dishIds: string[]) {
+  const ctx = await requireRestaurant("MANAGER");
+  try {
+    const { commitOmegaImport } = await import("@/server/omega-menu");
+    const ids = Array.isArray(dishIds) ? dishIds.slice(0, 2000).map(String) : [];
+    const res = await commitOmegaImport(ctx.restaurant.id, ctx.user.id, String(link).slice(0, 500), ids);
+    revalidatePath("/dashboard/menu");
+    revalidatePath(`/r/${ctx.restaurant.slug}`);
+    return { ok: true as const, data: res };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 // ───── Photos ─────
 
 export async function matchImagesAction(files: string[]) {

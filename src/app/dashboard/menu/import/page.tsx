@@ -3,6 +3,7 @@ import { requireRestaurant } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { DashPage } from "@/components/dashboard/page";
 import { CsvImporter } from "@/components/dashboard/csv-importer";
+import { OmegaImporter } from "@/components/dashboard/omega-importer";
 import { formatDateTime } from "@/lib/utils";
 import { getLocale, getT } from "@/i18n/server";
 
@@ -17,7 +18,9 @@ export default async function ImportPage() {
   const ctx = await requireRestaurant("MANAGER");
   const history = await prisma.menuImport.findMany({ where: { restaurantId: ctx.restaurant.id }, orderBy: { createdAt: "desc" }, take: 5 });
   return (
-    <DashPage title={t("Import menu from CSV")} description={t("Upload your whole menu at once. Re-upload anytime to update prices and descriptions — photos, reels and reviews are kept.")}>
+    <DashPage title={t("Import menu")} description={t("Bring your whole menu in at once. Import again anytime to update prices and descriptions — photos, reels and reviews are kept.")}>
+      <OmegaImporter />
+      <h2 className="mb-3 mt-8 font-bold">{t("Or upload a CSV file")}</h2>
       <CsvImporter currency={ctx.restaurant.currency} />
       {history.length > 0 && (
         <div className="card mt-6 p-4">
