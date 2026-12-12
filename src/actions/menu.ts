@@ -247,6 +247,31 @@ export async function importOmegaAction(link: string, dishIds: string[]) {
   }
 }
 
+export async function readMenuPhotosAction(form: FormData) {
+  const ctx = await requireRestaurant("MANAGER");
+  try {
+    const { readMenuPhotos } = await import("@/server/menu-photo");
+    const files = form.getAll("photos").filter((f): f is File => f instanceof File).slice(0, 20);
+    const bufs = await Promise.all(files.map(async (f) => Buffer.from(await f.arrayBuffer())));
+    return { ok: true as const, data: await readMenuPhotos(ctx.restaurant.id, ctx.user.id, bufs) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function importMenuPhotosAction(dishes: unknown) {
+  const ctx = await requireRestaurant("MANAGER");
+  try {
+    const { commitPhotoImport } = await import("@/server/menu-photo");
+    const res = await commitPhotoImport(ctx.restaurant.id, ctx.user.id, dishes);
+    revalidatePath("/dashboard/menu");
+    revalidatePath(`/r/${ctx.restaurant.slug}`);
+    return { ok: true as const, data: res };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 // ───── Photos ─────
 
 export async function matchImagesAction(files: string[]) {

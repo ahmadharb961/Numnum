@@ -25,6 +25,7 @@
     "seed": "npm run db:seed"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@capacitor/android": "^8.6.0",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.0",
