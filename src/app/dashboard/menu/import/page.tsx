@@ -20,9 +20,7 @@ export default async function ImportPage() {
   const history = await prisma.menuImport.findMany({ where: { restaurantId: ctx.restaurant.id }, orderBy: { createdAt: "desc" }, take: 5 });
   return (
     <DashPage title={t("Import menu")} description={t("Bring your whole menu in at once. Import again anytime to update prices and descriptions — photos, reels and reviews are kept.")}>
-      <MenuImporter photosAvailable={menuPhotoAvailable()} />
-      <h2 className="mb-3 mt-8 font-bold">{t("Or upload a CSV file")}</h2>
-      <CsvImporter currency={ctx.restaurant.currency} />
+      <MenuImporter photosAvailable={menuPhotoAvailable()} csv={<CsvImporter currency={ctx.restaurant.currency} />} />
       {history.length > 0 && (
         <div className="card mt-6 p-4">
           <h2 className="mb-2 font-bold">{t("Recent imports")}</h2>

@@ -259,11 +259,35 @@ export async function readMenuPhotosAction(form: FormData) {
   }
 }
 
-export async function importMenuPhotosAction(dishes: unknown) {
+export async function readMenuPdfAction(form: FormData) {
+  const ctx = await requireRestaurant("MANAGER");
+  try {
+    const { readMenuPdf } = await import("@/server/menu-photo");
+    const file = form.get("pdf");
+    if (!(file instanceof File)) return fail(new Error("Choose your menu PDF"));
+    return { ok: true as const, data: await readMenuPdf(ctx.restaurant.id, ctx.user.id, Buffer.from(await file.arrayBuffer())) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function readMenuLinkAction(link: string) {
+  const ctx = await requireRestaurant("MANAGER");
+  try {
+    const { readMenuLink } = await import("@/server/menu-photo");
+    return { ok: true as const, data: await readMenuLink(ctx.restaurant.id, ctx.user.id, String(link).slice(0, 2000)) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const IMPORT_LABELS = { photos: "Menu photos", pdf: "Menu PDF", link: "Menu link" } as const;
+
+export async function importMenuPhotosAction(dishes: unknown, from: keyof typeof IMPORT_LABELS = "photos") {
   const ctx = await requireRestaurant("MANAGER");
   try {
     const { commitPhotoImport } = await import("@/server/menu-photo");
-    const res = await commitPhotoImport(ctx.restaurant.id, ctx.user.id, dishes);
+    const res = await commitPhotoImport(ctx.restaurant.id, ctx.user.id, dishes, IMPORT_LABELS[from] ?? IMPORT_LABELS.photos);
     revalidatePath("/dashboard/menu");
     revalidatePath(`/r/${ctx.restaurant.slug}`);
     return { ok: true as const, data: res };

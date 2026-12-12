@@ -1,19 +1,22 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "@/components/link";
-import { Camera, CheckCircle2, ImageOff, ImagePlus, Link2, QrCode, X } from "lucide-react";
-import { previewOmegaAction, importOmegaAction, readMenuPhotosAction, importMenuPhotosAction } from "@/actions/menu";
+import { Camera, CheckCircle2, FileSpreadsheet, FileText, ImageOff, Link2, QrCode, X } from "lucide-react";
+import { previewOmegaAction, importOmegaAction, readMenuPhotosAction, readMenuPdfAction, readMenuLinkAction, importMenuPhotosAction } from "@/actions/menu";
 import { formatMoney, parseAmount } from "@/lib/money";
 import { omegaSlug } from "@/lib/omega-menu";
 import { MAX_MENU_PHOTOS } from "@/lib/menu-photo";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Alert, Badge } from "@/components/ui/misc";
 import { useT } from "@/i18n/client";
+import { cn } from "@/lib/utils";
 
 type Preview = Extract<Awaited<ReturnType<typeof previewOmegaAction>>, { ok: true }>["data"] & { currencyGuessed?: boolean };
 type Result = { created: number; updated: number; photos: number; noPhoto: number };
-type Source = "omega" | "photos";
+type Source = "omega" | "photos" | "pdf" | "link";
+type Method = "link" | "photos" | "pdf" | "csv";
+const MAX_PDF_MB = 20;
 type Edit = { name?: string; price?: string };
 
 /** Reads the link inside a photo of a QR code: the phone's own reader when it has one, jsQR otherwise. */
@@ -55,10 +58,12 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   }
 }
 
-export function MenuImporter({ photosAvailable }: { photosAvailable: boolean }) {
+export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolean; csv: ReactNode }) {
   const t = useT();
+  const [method, setMethod] = useState<Method>("link");
   const [link, setLink] = useState("");
   const [shots, setShots] = useState<{ file: File; url: string }[]>([]);
+  const [pdf, setPdf] = useState<File | null>(null);
   const [busy, setBusy] = useState<"scan" | "load" | "read" | "import" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<Source>("omega");
@@ -68,6 +73,13 @@ export function MenuImporter({ photosAvailable }: { photosAvailable: boolean }) 
   const [result, setResult] = useState<Result | null>(null);
   const qrInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  const pdfInput = useRef<HTMLInputElement>(null);
+
+  function choose(m: Method) {
+    setMethod(m);
+    setError(null);
+    setMenu(null);
+  }
 
   function show(src: Source, data: Preview) {
     setSource(src);
@@ -76,14 +88,25 @@ export function MenuImporter({ photosAvailable }: { photosAvailable: boolean }) 
     setKeep(new Set(data.sections.flatMap((s) => s.dishes.map((d) => d.id))));
   }
 
+  /** Omega links are read exactly; any other link is read by AI (when it's switched on). */
   async function loadLink(value = link) {
     setError(null);
-    if (!omegaSlug(value)) return setError(t("This isn't an Omega menu link. It should look like menu.omegasoftware.ca/your-restaurant"));
+    const v = value.trim();
+    if (!v) return;
     setBusy("load");
-    const res = await previewOmegaAction(value);
-    setBusy(null);
-    if (!res.ok) return setError(t(res.error));
-    show("omega", res.data);
+    try {
+      if (omegaSlug(v)) {
+        const res = await previewOmegaAction(v);
+        if (!res.ok) return setError(t(res.error));
+        return show("omega", res.data);
+      }
+      if (!photosAvailable) return setError(t("For now only Omega Software menu links can be read. Take photos of your menu or upload a CSV instead."));
+      const res = await readMenuLinkAction(v);
+      if (!res.ok) return setError(t(res.error));
+      show("link", res.data);
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function onQrPhoto(file: File) {
@@ -93,7 +116,7 @@ export function MenuImporter({ photosAvailable }: { photosAvailable: boolean }) 
     setBusy(null);
     if (!text) return setError(t("No QR code found in this photo. Hold the camera closer, straight on the code, and try again."));
     setLink(text);
-    if (!omegaSlug(text)) return setError(t("This QR code opens {link}, which isn't an Omega menu.", { link: text.slice(0, 120) }));
+    if (!/^https?:\/\//i.test(text.trim()) && !omegaSlug(text)) return setError(t("This QR code doesn't open a menu link."));
     await loadLink(text);
   }
 
@@ -121,6 +144,24 @@ export function MenuImporter({ photosAvailable }: { photosAvailable: boolean }) 
     }
   }
 
+  async function readPdf() {
+    if (!pdf) return;
+    setError(null);
+    if (pdf.size > MAX_PDF_MB * 1024 * 1024) return setError(t("The PDF is larger than 20 MB. Send only the menu pages, or take photos instead."));
+    setBusy("read");
+    try {
+      const form = new FormData();
+      form.append("pdf", pdf, "menu.pdf");
+      const res = await readMenuPdfAction(form);
+      if (!res.ok) return setError(t(res.error));
+      show("pdf", res.data);
+    } catch {
+      setError(t("The file couldn't be sent. Check your connection and try again."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function runImport() {
     if (!menu) return;
     setError(null);
@@ -140,7 +181,7 @@ export function MenuImporter({ photosAvailable }: { photosAvailable: boolean }) 
           dishes.push({ sku: d.sku, section: s.name, name, description: d.description, price });
         }
       setBusy("import");
-      res = await importMenuPhotosAction(dishes);
+      res = await importMenuPhotosAction(dishes, source);
     }
     setBusy(null);
     if (!res.ok) return setError(t(res.error));
@@ -183,6 +224,7 @@ export function MenuImporter({ photosAvailable }: { photosAvailable: boolean }) 
               setResult(null);
               setMenu(null);
               setShots([]);
+              setPdf(null);
             }}
           >
             {t("Import more")}
@@ -194,80 +236,143 @@ export function MenuImporter({ photosAvailable }: { photosAvailable: boolean }) 
 
   const dishes = menu?.sections.flatMap((s) => s.dishes) ?? [];
   const existing = new Set(menu?.existingIds ?? []);
-  const editable = source === "photos";
+  const editable = source !== "omega";
+  const methods: { id: Method; icon: typeof QrCode; label: string; hint: string }[] = [
+    { id: "link", icon: QrCode, label: t("QR code or link"), hint: t("Your online menu") },
+    { id: "photos", icon: Camera, label: t("Photos"), hint: t("Of your printed menu") },
+    { id: "pdf", icon: FileText, label: t("PDF file"), hint: t("Your menu as a PDF") },
+    { id: "csv", icon: FileSpreadsheet, label: t("CSV file"), hint: t("From a spreadsheet") },
+  ];
+  const aiOff = <p className="mt-1 text-sm text-ink-muted">{t("Coming soon: we'll read the dishes and prices for you.")}</p>;
   return (
     <div className="space-y-4">
-      <div className="card p-5" data-testid="omega-importer">
-        <div className="flex items-center gap-2 font-bold">
-          <QrCode className="h-5 w-5" /> {t("Import from your QR menu")}
+      <div className="card p-5">
+        <h2 className="font-bold">{t("How do you want to add your menu?")}</h2>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist">
+          {methods.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={method === m.id}
+              data-testid={`method-${m.id}`}
+              onClick={() => choose(m.id)}
+              className={cn("flex flex-col items-start gap-1 rounded-xl border p-3 text-start transition", method === m.id ? "border-brand-500 bg-brand-50" : "border-black/10 hover:bg-black/5")}
+            >
+              <m.icon className={cn("h-5 w-5", method === m.id ? "text-brand-600" : "text-ink-muted")} />
+              <span className="text-sm font-semibold">{m.label}</span>
+              <span className="text-xs text-ink-muted">{m.hint}</span>
+            </button>
+          ))}
         </div>
-        <p className="mt-1 text-sm text-ink-muted">{t("Scan the QR code your customers use, or paste its link. Dishes, prices, descriptions and photos come in automatically. Works with Omega Software menus.")}</p>
-        <form
-          className="mt-4 flex flex-col gap-2 sm:flex-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void loadLink();
-          }}
-        >
-          <div className="relative flex-1">
-            <Link2 className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <input className="input ps-9" value={link} onChange={(e) => setLink(e.target.value)} placeholder="menu.omegasoftware.ca/your-restaurant" inputMode="url" autoCapitalize="none" autoCorrect="off" data-testid="omega-link" />
-          </div>
-          <Button type="submit" loading={busy === "load"} disabled={!!busy || !link.trim()} data-testid="omega-load">
-            {t("Load menu")}
-          </Button>
-          <Button type="button" variant="secondary" loading={busy === "scan"} disabled={!!busy} onClick={() => qrInput.current?.click()}>
-            <Camera className="h-4 w-4" /> {t("Scan QR code")}
-          </Button>
-          <input
-            ref={qrInput}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) void onQrPhoto(f);
-            }}
-          />
-        </form>
-      </div>
 
-      <div className="card p-5" data-testid="photo-importer">
-        <div className="flex items-center gap-2 font-bold">
-          <ImagePlus className="h-5 w-5" /> {t("Or take photos of your printed menu")}
-        </div>
-        {photosAvailable ? (
-          <>
-            <p className="mt-1 text-sm text-ink-muted">{t("Take a clear photo of each page, straight on and in good light. We read the dishes and prices for you to check before anything is saved.")}</p>
-            {shots.length > 0 && (
-              <ul className="mt-3 flex flex-wrap gap-2">
-                {shots.map((s, i) => (
-                  <li key={s.url} className="relative">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={s.url} alt={t("Page {n}", { n: i + 1 })} className="h-20 w-16 rounded-lg object-cover" />
-                    <button type="button" aria-label={t("Remove")} className="absolute -end-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-full bg-ink text-white" onClick={() => setShots(shots.filter((x) => x !== s))}>
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <Button type="button" variant="secondary" disabled={!!busy || shots.length >= MAX_MENU_PHOTOS} onClick={() => photoInput.current?.click()}>
-                <Camera className="h-4 w-4" /> {shots.length ? t("Add another page") : t("Take photos")}
+        {method === "link" && (
+          <div className="mt-5" data-testid="omega-importer">
+            <p className="text-sm text-ink-muted">{t("Scan the QR code your customers use, or paste your menu's link. Omega Software menus come in exactly, with their photos.")}</p>
+            <form
+              className="mt-3 flex flex-col gap-2 sm:flex-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadLink();
+              }}
+            >
+              <div className="relative flex-1">
+                <Link2 className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                <input className="input ps-9" value={link} onChange={(e) => setLink(e.target.value)} placeholder={t("Your menu link")} inputMode="url" autoCapitalize="none" autoCorrect="off" data-testid="omega-link" />
+              </div>
+              <Button type="submit" loading={busy === "load"} disabled={!!busy || !link.trim()} data-testid="omega-load">
+                {t("Load menu")}
               </Button>
-              <Button type="button" loading={busy === "read"} disabled={!!busy || !shots.length} onClick={readPhotos} data-testid="photo-read">
-                {t("Read my menu")}
+              <Button type="button" variant="secondary" loading={busy === "scan"} disabled={!!busy} onClick={() => qrInput.current?.click()}>
+                <Camera className="h-4 w-4" /> {t("Scan QR code")}
               </Button>
-              <input ref={photoInput} type="file" accept="image/*" multiple className="hidden" data-testid="photo-input" onChange={(e) => (addShots(e.target.files), (e.target.value = ""))} />
-            </div>
-            {busy === "read" && <p className="mt-2 text-sm text-ink-muted">{t("Reading your menu… this takes about 30 seconds.")}</p>}
-          </>
-        ) : (
-          <p className="mt-1 text-sm text-ink-muted">{t("Coming soon: take photos of your printed menu and we'll read the dishes and prices for you.")}</p>
+              <input
+                ref={qrInput}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void onQrPhoto(f);
+                }}
+              />
+            </form>
+            {busy === "load" && !omegaSlug(link) && <p className="mt-2 text-sm text-ink-muted">{t("Reading your menu… this takes about 30 seconds.")}</p>}
+          </div>
         )}
+
+        {method === "photos" && (
+          <div className="mt-5" data-testid="photo-importer">
+            {photosAvailable ? (
+              <>
+                <p className="text-sm text-ink-muted">{t("Take a clear photo of each page, straight on and in good light. We read the dishes and prices for you to check before anything is saved.")}</p>
+                {shots.length > 0 && (
+                  <ul className="mt-3 flex flex-wrap gap-2">
+                    {shots.map((s, i) => (
+                      <li key={s.url} className="relative">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={s.url} alt={t("Page {n}", { n: i + 1 })} className="h-20 w-16 rounded-lg object-cover" />
+                        <button type="button" aria-label={t("Remove")} className="absolute -end-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-full bg-ink text-white" onClick={() => setShots(shots.filter((x) => x !== s))}>
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <Button type="button" variant="secondary" disabled={!!busy || shots.length >= MAX_MENU_PHOTOS} onClick={() => photoInput.current?.click()}>
+                    <Camera className="h-4 w-4" /> {shots.length ? t("Add another page") : t("Take photos")}
+                  </Button>
+                  <Button type="button" loading={busy === "read"} disabled={!!busy || !shots.length} onClick={readPhotos} data-testid="photo-read">
+                    {t("Read my menu")}
+                  </Button>
+                  <input ref={photoInput} type="file" accept="image/*" multiple className="hidden" data-testid="photo-input" onChange={(e) => (addShots(e.target.files), (e.target.value = ""))} />
+                </div>
+                {busy === "read" && <p className="mt-2 text-sm text-ink-muted">{t("Reading your menu… this takes about 30 seconds.")}</p>}
+              </>
+            ) : (
+              aiOff
+            )}
+          </div>
+        )}
+
+        {method === "pdf" && (
+          <div className="mt-5" data-testid="pdf-importer">
+            {photosAvailable ? (
+              <>
+                <p className="text-sm text-ink-muted">{t("Upload your menu as a PDF (up to 20 MB). We read the dishes and prices for you to check before anything is saved.")}</p>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Button type="button" variant="secondary" disabled={!!busy} onClick={() => pdfInput.current?.click()}>
+                    <FileText className="h-4 w-4" /> {pdf ? t("Choose another PDF") : t("Choose PDF")}
+                  </Button>
+                  {pdf && <span className="min-w-0 flex-1 truncate text-sm font-semibold">{pdf.name}</span>}
+                  <Button type="button" loading={busy === "read"} disabled={!!busy || !pdf} onClick={readPdf} data-testid="pdf-read">
+                    {t("Read my menu")}
+                  </Button>
+                  <input
+                    ref={pdfInput}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    className="hidden"
+                    data-testid="pdf-input"
+                    onChange={(e) => {
+                      setPdf(e.target.files?.[0] ?? null);
+                      setError(null);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+                {busy === "read" && <p className="mt-2 text-sm text-ink-muted">{t("Reading your menu… this takes about 30 seconds.")}</p>}
+              </>
+            ) : (
+              aiOff
+            )}
+          </div>
+        )}
+
+        {method === "csv" && <div className="mt-5">{csv}</div>}
       </div>
 
       {error && <Alert tone="red">{error}</Alert>}
