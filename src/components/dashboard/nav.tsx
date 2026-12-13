@@ -26,7 +26,7 @@ export function DashboardNav({ restaurantName, slug, role, memberships, currentI
       items: [
         { href: "/dashboard/menu", label: "Menu items", icon: LayoutGrid },
         { href: "/dashboard/customizations", label: "Customizations", icon: SlidersHorizontal, minRole: "MANAGER" },
-        { href: "/dashboard/menu/import", label: "CSV import", icon: Upload, minRole: "MANAGER" },
+        { href: "/dashboard/menu/import", label: "Import menu", icon: Upload, minRole: "MANAGER" },
         { href: "/dashboard/menu/photos", label: "Photos", icon: ImageIcon, minRole: "MANAGER" },
       ],
     },
