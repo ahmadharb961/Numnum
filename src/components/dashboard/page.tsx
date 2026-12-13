@@ -1,6 +1,11 @@
 "use client";
 
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import Link from "@/components/link";
 import { useT } from "@/i18n/client";
+import { FROM_NOTIFICATIONS } from "@/lib/notification-link";
 
 const tr = (t: (s: string) => string, n: React.ReactNode) => (typeof n === "string" ? t(n) : n);
 
@@ -8,6 +13,9 @@ export function DashPage({ title, description, actions, children }: { title: str
   const t = useT();
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-5 lg:px-8 lg:pt-8">
+      <Suspense>
+        <BackToNotifications />
+      </Suspense>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-black tracking-tight">{t(title)}</h1>
@@ -33,5 +41,16 @@ export function Section({ title, description, children, actions, id }: { title: 
       </div>
       {children}
     </section>
+  );
+}
+
+/** Pages opened from a notification get a way back to the list. */
+function BackToNotifications() {
+  const t = useT();
+  if (useSearchParams().get("from") !== FROM_NOTIFICATIONS) return null;
+  return (
+    <Link href="/dashboard/notifications" className="-ms-1 mb-2 inline-flex items-center gap-1 rounded-full px-1 py-1 text-sm font-semibold text-brand-600" data-testid="back-to-notifications">
+      <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> {t("Notifications")}
+    </Link>
   );
 }
