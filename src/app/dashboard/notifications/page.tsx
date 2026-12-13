@@ -5,6 +5,7 @@ import { prisma } from "@/server/db";
 import { DashPage } from "@/components/dashboard/page";
 import { MarkAllRead } from "@/components/dashboard/simple-actions";
 import { NotificationRow } from "@/components/dashboard/notification-row";
+import { fromNotifications } from "@/lib/notification-link";
 import { EmptyState } from "@/components/ui/misc";
 import { cn, formatDateTime } from "@/lib/utils";
 import { getLocale, getT } from "@/i18n/server";
@@ -26,7 +27,7 @@ export default async function NotificationsPage() {
           {items.map((n) => {
             return (
               <li key={n.id}>
-                <NotificationRow id={n.id} unread={!n.readAt} hasLink={!!n.link}>
+                <NotificationRow id={n.id} unread={!n.readAt} href={n.link ? fromNotifications(n.link) : null}>
                   <div className="min-w-0 flex-1">
                     {n.type === "BROADCAST" && <span className="mb-1 inline-block rounded-full bg-brand-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{t("Message from numnum")}</span>}
                     <div className="text-sm font-semibold">{n.type === "BROADCAST" ? n.title : showText(t, n.title)}</div>
