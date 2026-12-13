@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import Link from "@/components/link";
 import { useT } from "@/i18n/client";
 import { FROM_NOTIFICATIONS } from "@/lib/notification-link";
+import { takePendingNotificationRead } from "./notification-read";
 
 const tr = (t: (s: string) => string, n: React.ReactNode) => (typeof n === "string" ? t(n) : n);
 
@@ -47,7 +48,12 @@ export function Section({ title, description, children, actions, id }: { title: 
 /** Pages opened from a notification get a way back to the list. */
 function BackToNotifications() {
   const t = useT();
-  if (useSearchParams().get("from") !== FROM_NOTIFICATIONS) return null;
+  const router = useRouter();
+  const fromNotifications = useSearchParams().get("from") === FROM_NOTIFICATIONS;
+  useEffect(() => {
+    if (fromNotifications) void takePendingNotificationRead()?.then(() => router.refresh());
+  }, [fromNotifications, router]);
+  if (!fromNotifications) return null;
   return (
     <Link href="/dashboard/notifications" className="-ms-1 mb-2 inline-flex items-center gap-1 rounded-full px-1 py-1 text-sm font-semibold text-brand-600" data-testid="back-to-notifications">
       <ArrowLeft className="h-4 w-4 rtl:rotate-180" /> {t("Notifications")}
