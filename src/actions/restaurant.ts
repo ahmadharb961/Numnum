@@ -257,6 +257,18 @@ export async function markNotificationsReadAction(): Promise<ActionResult> {
 
 
 
+/** One notification opened: marked read (its dot and the bell count clear), and where to go. */
+export async function openNotificationAction(id: string): Promise<ActionResult<{ link: string | null }>> {
+  const ctx = await requireRestaurant("STAFF");
+  const n = await prisma.notification.findFirst({ where: { id: String(id), restaurantId: ctx.restaurant.id, audience: "RESTAURANT" }, select: { id: true, link: true, readAt: true } });
+  if (!n) return { ok: false, error: "Not found" };
+  if (!n.readAt) {
+    await prisma.notification.update({ where: { id: n.id }, data: { readAt: new Date() } });
+    revalidatePath("/dashboard", "layout");
+  }
+  return { ok: true, data: { link: n.link } };
+}
+
 /** Resends the email confirmation link (dashboard reminder). */
 export async function resendVerifyEmailAction(): Promise<ActionResult> {
   const ctx = await requireRestaurant();
