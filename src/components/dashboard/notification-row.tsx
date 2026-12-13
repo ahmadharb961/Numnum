@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 /**
- * A notification in the list. Tapping it opens its page straight away (the link is prefetched) and
+ * A notification in the list. Tapping it opens its page straight away (fully prefetched, like the sidebar) and
  * marks it read in the background; the dot goes at once, the bell's count follows a moment later.
  */
 export function NotificationRow({ id, unread, href, children }: { id: string; unread: boolean; href: string | null; children: ReactNode }) {
@@ -29,7 +29,7 @@ export function NotificationRow({ id, unread, href, children }: { id: string; un
     </>
   );
   return href ? (
-    <Link href={href} onClick={markRead} className={className} data-testid="notification-row" data-unread={!read}>
+    <Link href={href} prefetch onClick={markRead} className={className} data-testid="notification-row" data-unread={!read}>
       {body}
     </Link>
   ) : (
