@@ -244,7 +244,7 @@ export default async function RestaurantPage({ params }: { params: Promise<{ slu
           <BackButton fallback="/restaurants" className="grid h-11 w-11 place-items-center rounded-full bg-white/95 text-ink shadow-md backdrop-blur active:scale-90" />
           <div className="flex gap-2.5">
             <SaveToggle heart type="RESTAURANT" refId={r.id} initial={saved} className="grid h-11 w-11 place-items-center rounded-full bg-white/95 shadow-md backdrop-blur active:scale-90" />
-            <ShareButton title={r.displayName} message={t("{name} on numnum: watch their reels and order", { name: r.displayName })} path={`/r/${r.slug}`} className="grid h-11 w-11 place-items-center rounded-full bg-white/95 text-ink shadow-md backdrop-blur">
+            <ShareButton title={r.displayName} message={t("{name} on numnum: watch their reels and order", { name: r.displayName })} path={`/r/${r.slug}`} qr={{ name: r.displayName, logoUrl: r.logoUrl, slug: r.slug }} className="grid h-11 w-11 place-items-center rounded-full bg-white/95 text-ink shadow-md backdrop-blur">
               <Share2 className="h-5 w-5" />
             </ShareButton>
           </div>
