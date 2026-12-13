@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Grid3x3, Heart, Info, PlayCircle, Plus, Star, UtensilsCrossed, Check, UserPlus } from "lucide-react";
 import { formatMoney } from "@/lib/money";
 import { afterPercent } from "@/lib/deals";
-import { ShareSheet } from "./share-sheet";
+import { ShareSheet, type ShareQr } from "./share-sheet";
 import { setFollowing, useFollowState } from "./follow-store";
 import { cn, compactNumber } from "@/lib/utils";
 import { RatingPill, EmptyState } from "@/components/ui/misc";
@@ -195,14 +195,14 @@ export function ProfileTabs({ slug, sections, reels, orderingEnabled, about, rev
   );
 }
 
-export function ShareButton({ title, path, className, children, message }: { title: string; path: string; className?: string; children: React.ReactNode; message?: string }) {
+export function ShareButton({ title, path, className, children, message, qr }: { title: string; path: string; className?: string; children: React.ReactNode; message?: string; qr?: ShareQr }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button className={className} onClick={() => setOpen(true)} data-testid="share-open">
         {children}
       </button>
-      {open && <ShareSheet open onClose={() => setOpen(false)} title={title} message={message ?? title} path={path} />}
+      {open && <ShareSheet open onClose={() => setOpen(false)} title={title} message={message ?? title} path={path} qr={qr} />}
     </>
   );
 }
