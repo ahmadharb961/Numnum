@@ -109,6 +109,19 @@ body {
   .input {
     @apply block h-12 w-full rounded-xl border border-black/10 bg-white px-3.5 text-[16px] text-ink outline-none transition placeholder:text-ink-muted/70 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 disabled:bg-black/5;
   }
+  /* Dates: the picked date sits in the middle of its box (iOS draws it off-centre otherwise). */
+  input.input[type="date"] {
+    @apply appearance-none;
+  }
+  input.input[type="date"]::-webkit-date-and-time-value {
+    margin: 0;
+  }
+  .input-date {
+    @apply px-2 text-center;
+  }
+  .input-date::-webkit-date-and-time-value {
+    text-align: center;
+  }
   textarea.input {
     @apply h-auto min-h-[96px] py-3;
   }

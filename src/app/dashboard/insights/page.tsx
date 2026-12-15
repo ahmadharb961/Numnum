@@ -28,6 +28,10 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   const cur = ins.restaurant.currency;
   const qs = new URLSearchParams(Object.entries(sp).filter(([, v]) => v) as [string, string][]).toString();
   const isPreset = (d: number) => !sp.from && (Number(sp.days) || 30) === d;
+  const ymd = (d: Date) => d.toISOString().slice(0, 10);
+  const today = ymd(new Date());
+  const shownFrom = ymd(range.from);
+  const shownTo = ymd(new Date(range.to.getTime() - 86400_000)); // the range ends at the start of the next day
   return (
     <DashPage
       title={t("Insights")}
@@ -43,21 +47,26 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         </>
       }
     >
-      <form className="mb-5 flex flex-wrap items-end gap-2">
-        {[7, 30, 90].map((d) => (
-          <Link key={d} href={`/dashboard/insights?days=${d}`} className={cn("chip h-9 text-xs", isPreset(d) && "chip-active")}>
-            {t("{n} days", { n: d })}
-          </Link>
-        ))}
-        <label className="text-xs font-semibold text-ink-muted">
-          {t("From")}
-          <input type="date" name="from" defaultValue={sp.from} className="input mt-1 h-9 w-36" />
-        </label>
-        <label className="text-xs font-semibold text-ink-muted">
-          {t("To")}
-          <input type="date" name="to" defaultValue={sp.to} className="input mt-1 h-9 w-36" />
-        </label>
-        <button className="chip h-9 text-xs">{t("Apply")}</button>
+      <form className="mb-5 space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {[7, 30, 90].map((d) => (
+            <Link key={d} href={`/dashboard/insights?days=${d}`} className={cn("chip h-9 text-xs", isPreset(d) && "chip-active")}>
+              {t("{n} days", { n: d })}
+            </Link>
+          ))}
+        </div>
+        {/* From and To side by side, always showing the dates being looked at. */}
+        <div className="grid max-w-md grid-cols-[1fr_1fr_auto] items-end gap-2">
+          <label className="min-w-0 text-xs font-semibold text-ink-muted">
+            {t("From")}
+            <input type="date" name="from" defaultValue={shownFrom} max={today} className="input input-date mt-1 h-10 text-sm" key={`f${shownFrom}`} />
+          </label>
+          <label className="min-w-0 text-xs font-semibold text-ink-muted">
+            {t("To")}
+            <input type="date" name="to" defaultValue={shownTo} max={today} className="input input-date mt-1 h-10 text-sm" key={`t${shownTo}`} />
+          </label>
+          <button className={cn("chip h-10 text-xs", !isPreset(7) && !isPreset(30) && !isPreset(90) && "chip-active")}>{t("Apply")}</button>
+        </div>
       </form>
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
