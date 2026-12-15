@@ -7,6 +7,7 @@ import { DashPage, Section } from "@/components/dashboard/page";
 import { DailyChart } from "@/components/dashboard/daily-chart";
 import { StatCard, EmptyState, Badge } from "@/components/ui/misc";
 import { buttonClass } from "@/components/ui/button";
+import { DateField } from "@/components/ui/date-field";
 import { formatMoney } from "@/lib/money";
 import { STATUS_META } from "@/lib/order-status";
 import { cn, compactNumber, formatDateTime } from "@/lib/utils";
@@ -59,11 +60,11 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         <div className="grid max-w-md grid-cols-[1fr_1fr_auto] items-end gap-2">
           <label className="min-w-0 text-xs font-semibold text-ink-muted">
             {t("From")}
-            <input type="date" name="from" defaultValue={shownFrom} max={today} className="input input-date mt-1 h-10 text-sm" key={`f${shownFrom}`} />
+            <DateField name="from" defaultValue={shownFrom} max={today} key={`f${shownFrom}`} />
           </label>
           <label className="min-w-0 text-xs font-semibold text-ink-muted">
             {t("To")}
-            <input type="date" name="to" defaultValue={shownTo} max={today} className="input input-date mt-1 h-10 text-sm" key={`t${shownTo}`} />
+            <DateField name="to" defaultValue={shownTo} max={today} key={`t${shownTo}`} />
           </label>
           <button className={cn("chip h-10 text-xs", !isPreset(7) && !isPreset(30) && !isPreset(90) && "chip-active")}>{t("Apply")}</button>
         </div>
