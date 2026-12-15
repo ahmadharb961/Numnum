@@ -116,12 +116,6 @@ body {
   input.input[type="date"]::-webkit-date-and-time-value {
     margin: 0;
   }
-  .input-date {
-    @apply px-2 text-center;
-  }
-  .input-date::-webkit-date-and-time-value {
-    text-align: center;
-  }
   textarea.input {
     @apply h-auto min-h-[96px] py-3;
   }
