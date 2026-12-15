@@ -55,7 +55,7 @@ describe("website menu import", () => {
   let price = "7.50";
   const page = (url: string, body: string, contentType = "text/html"): FetchedPage => ({ url, contentType, body: Buffer.from(body) });
   const fakeShop = async (url: string): Promise<FetchedPage> => {
-    if (url === "https://smash.test/") return page(url, '<html><title>Smash Shop</title><link href="https://cdn.shopify.com/x.css"></html>');
+    if (url === "https://smash.test/") return page(url, '<html><title>Smash Shop</title><link href="/cdn/shop/t/1/x.css"></html>');
     if (url.startsWith("https://smash.test/products.json")) return page(url, JSON.stringify(url.includes("page=1") ? { products: [{ ...SHOP_PRODUCTS.products[0], variants: [{ price }] }, SHOP_PRODUCTS.products[1]] } : { products: [] }), "application/json");
     if (url === "https://smash.test/cart.js") return page(url, JSON.stringify({ currency: "USD" }), "application/json");
     throw new Error(`unexpected ${url}`);

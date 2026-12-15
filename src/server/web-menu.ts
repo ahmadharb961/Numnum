@@ -58,7 +58,9 @@ export async function fetchWebMenu(link: string, fetchPage: Fetch = safeFetch): 
   const html = page.contentType.includes("html") ? page.body.toString("utf8") : "";
   const name = siteName(html) || host;
 
-  if (/cdn\.shopify\.com|Shopify\.theme|myshopify\.com/i.test(html) || host.endsWith(".myshopify.com")) {
+  // Shopify themes don't always show it in the page (newer ones load images from /cdn/shop/ on the
+  // store's own domain), so every site gets one /products.json try: it's a 404 on anything else.
+  {
     // A collection link (/collections/menu) imports just that collection.
     const collection = url.pathname.match(/^\/collections\/([^/?#]+)/)?.[1];
     const base = collection ? `${origin}/collections/${collection}/products.json` : `${origin}/products.json`;
