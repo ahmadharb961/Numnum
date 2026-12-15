@@ -108,6 +108,66 @@ export function parseShopify(pages: unknown[], host: string, storeName: string, 
   return { slug: "", source: "shopify", host, restaurantName: storeName, ...currencyOf(currency), sections: group(dishes) };
 }
 
+/** A Shopify product's /products/<handle>.js answer (prices in cents) → the /products.json shape. */
+export function shopifyJsProduct(raw: unknown): unknown {
+  const p = raw as { id?: unknown; title?: unknown; description?: unknown; type?: unknown; variants?: { price?: unknown }[]; featured_image?: unknown; images?: unknown[] };
+  if (!p || typeof p !== "object" || p.id == null) return null;
+  return {
+    id: p.id,
+    title: p.title,
+    body_html: p.description,
+    product_type: p.type,
+    variants: (p.variants ?? []).map((v) => ({ price: Number(v?.price) / 100 })),
+    images: [{ src: p.featured_image ?? p.images?.[0] }],
+  };
+}
+
+/** Product page links from a Shopify product sitemap (sitemap_products_N.xml). */
+export function sitemapProductLinks(xml: string, origin: string): string[] {
+  const out: string[] = [];
+  for (const [, loc] of xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
+    const href = loc.replace(/&amp;/g, "&");
+    if (href.startsWith(`${origin}/products/`) && !out.includes(href)) out.push(href);
+  }
+  return out;
+}
+
+/** One XML element's text: CDATA as is, otherwise with the XML entities decoded. */
+function xmlText(xml: string, tag: string): string {
+  const m = xml.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "i"));
+  if (!m) return "";
+  const cdata = m[1].match(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/);
+  if (cdata) return cdata[1];
+  return m[1].replace(/&(lt|gt|quot|apos|#39|amp);/g, (_, e: string) => ENTITIES[e] ?? "&");
+}
+
+/**
+ * Shopify's Atom feed (/collections/all.atom, 25 products a page) → the menu. Used when a store
+ * refuses /products.json (bot protection on shared server addresses). Same SKUs as the JSON feed.
+ */
+export function parseShopifyAtom(pages: string[], host: string, storeName: string): WebMenu {
+  const dishes: (OmegaDish | null)[] = [];
+  let code: string | null = null;
+  for (const xml of pages) {
+    for (const [, entry] of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/gi)) {
+      const id = xmlText(entry, "id").match(/\/products\/(\d+)/)?.[1] ?? "";
+      const prices: number[] = [];
+      for (const [, cur, amount] of entry.matchAll(/<s:price(?:\s+currency="([^"]*)")?[^>]*>([^<]*)<\/s:price>/gi)) {
+        const n = Number(amount.trim());
+        if (n > 0) prices.push(n);
+        if (cur) code ??= cur;
+      }
+      // The summary is a small table: the photo and "Vendor / Type / Price", then the description.
+      const summary = xmlText(entry, "summary");
+      const photo = summary.match(/<img[^>]+src="([^"]+)"/i)?.[1];
+      const description = summary.match(/<td[^>]*colspan="2"[^>]*>([\s\S]*?)<\/td>/i)?.[1] ?? (/<table/i.test(summary) ? "" : summary);
+      const name = htmlToText(xmlText(entry, "title"), 120);
+      dishes.push(dish("shopify", id, htmlToText(xmlText(entry, "s:type"), 60), name, description, prices.length ? Math.min(...prices) : 0, photo));
+    }
+  }
+  return { slug: "", source: "shopify", host, restaurantName: storeName, ...currencyOf(code), sections: group(dishes) };
+}
+
 // ───── WooCommerce (Store API: /wp-json/wc/store/v1/products) ─────
 
 export function parseWooCommerce(pages: unknown[], host: string, storeName: string): WebMenu {

@@ -1,7 +1,7 @@
 import "server-only";
 import Papa from "papaparse";
 import { autoMapColumns } from "@/lib/csv-import";
-import { parseJsonLd, parseShopify, parseWooCommerce, siteName, type WebMenu } from "@/lib/web-menu";
+import { parseJsonLd, parseShopify, parseShopifyAtom, shopifyJsProduct, sitemapProductLinks, parseWooCommerce, siteName, type WebMenu } from "@/lib/web-menu";
 import { prisma } from "./db";
 import { enqueue } from "./jobs";
 import { commitImport } from "./menu";
@@ -21,6 +21,7 @@ export class NoWebMenu extends WebMenuError {}
 
 const MAX_SHOPIFY_PAGES = 8; // 250 products each
 const MAX_WOO_PAGES = 20; // 100 products each
+const MAX_SITEMAP_PRODUCTS = 300;
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 
 type Fetch = (url: string, opts?: { maxBytes?: number; timeoutMs?: number }) => Promise<FetchedPage>;
@@ -32,6 +33,43 @@ function normalize(link: string): URL {
   } catch {
     throw new WebMenuError("This isn't a valid link");
   }
+}
+
+async function text(fetchPage: Fetch, url: string): Promise<string | null> {
+  try {
+    return (await fetchPage(url, { maxBytes: 5 * 1024 * 1024 })).body.toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** Every product of a Shopify store, read one by one (/products/<handle>.js) from its product sitemap. */
+async function shopifyFromSitemap(fetchPage: Fetch, origin: string): Promise<unknown[]> {
+  const index = await text(fetchPage, `${origin}/sitemap.xml`);
+  if (!index) return [];
+  const maps = [...index.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)]
+    .map((m) => m[1].replace(/&amp;/g, "&"))
+    .filter((u) => u.startsWith(`${origin}/sitemap_products_`))
+    .slice(0, 5);
+  const links: string[] = [];
+  for (const map of maps) {
+    const xml = await text(fetchPage, map);
+    if (xml) for (const l of sitemapProductLinks(xml, origin)) if (links.length < MAX_SITEMAP_PRODUCTS && !links.includes(l)) links.push(l);
+  }
+  const products: unknown[] = [];
+  let next = 0;
+  let failures = 0;
+  const worker = async () => {
+    while (next < links.length && failures < 5) {
+      const link = links[next++];
+      const p = shopifyJsProduct(await json(fetchPage, `${link.split(/[?#]/)[0]}.js`));
+      if (p) products.push(p);
+      else failures++;
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  // A store that starts refusing part-way would give a menu with dishes silently missing.
+  return failures >= 5 ? [] : products;
 }
 
 /** Fetches and parses JSON. On failure returns null and, when the site answered, its HTTP status. */
@@ -79,8 +117,29 @@ export async function fetchWebMenu(link: string, fetchPage: Fetch = safeFetch): 
       const menu = parseShopify(pages, host, name, typeof cart?.currency === "string" ? cart.currency : null);
       if (menu.sections.length) return menu;
     }
-    // A Shopify store that refuses its product list (e.g. bot protection) gets a clear answer.
+    // Some stores refuse /products.json to shared server addresses (HTTP 429). Their Atom feed
+    // carries the same products, 25 a page.
     const isShopify = /cdn\.shopify\.com|\/cdn\/shop\/|Shopify\.theme|myshopify\.com/i.test(html) || host.endsWith(".myshopify.com");
+    if (!pages.length && (isShopify || (failed.status && failed.status !== 404))) {
+      // First every product through the product sitemap and each product's own .js answer…
+      if (!collection) {
+        const products = await shopifyFromSitemap(fetchPage, origin);
+        if (products.length) {
+          const cart = (await json(fetchPage, `${origin}/cart.js`)) as { currency?: unknown } | null;
+          const menu = parseShopify([{ products }], host, name, typeof cart?.currency === "string" ? cart.currency : null);
+          if (menu.sections.length) return menu;
+        }
+      }
+      // …otherwise the Atom feed (only the newest 25 products of the store or collection).
+      const atomBase = collection ? `${origin}/collections/${collection}.atom` : `${origin}/collections/all.atom`;
+      const feeds: string[] = [];
+      const xml = await text(fetchPage, atomBase);
+      if (xml && /<entry>/i.test(xml)) feeds.push(xml);
+      if (feeds.length) {
+        const menu = parseShopifyAtom(feeds, host, name);
+        if (menu.sections.length) return menu;
+      }
+    }
     if (!pages.length && isShopify && failed.status && failed.status !== 404) {
       throw new WebMenuError(`This Shopify store didn't let us read its products (it answered ${failed.status}). Try again in a few minutes, or use photos, a PDF or a CSV file.`);
     }

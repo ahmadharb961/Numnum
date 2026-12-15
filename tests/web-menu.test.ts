@@ -100,6 +100,45 @@ describe("website menu import", () => {
     await expect(fetchWebMenu("smash.test", blocking)).rejects.toThrow(/answered 429/);
   });
 
+  it("falls back to the Atom feed when /products.json is refused", async () => {
+    const atom = `<?xml version="1.0"?><feed xmlns:s="http://jadedpixel.com/-/spec/shopify"><title>Smash Shop</title>
+      <entry><id>https://smash.test/products/101</id><title>Double Smash</title><s:type>Burgers</s:type>
+        <summary type="html"><![CDATA[<table><tr><td><img width="200" src="https://cdn.shopify.com/s/files/smash.jpg"></td><td><strong>Price: </strong>7.50</td></tr>
+        <tr><td colspan="2"><p>Two smashed patties.</p><p>Ingredients: beef, cheddar</p></td></tr></table>]]></summary>
+        <s:variant><id>https://smash.test/products/101</id><title>Small</title><s:price currency="USD">7.50</s:price></s:variant>
+        <s:variant><id>https://smash.test/products/101</id><title>Large</title><s:price currency="USD">9.50</s:price></s:variant></entry>
+      <entry><id>https://smash.test/products/102</id><title>Fries &amp; Dip</title><s:type>Sides</s:type>
+        <summary type="html">&lt;p&gt;Crispy.&lt;/p&gt;</summary><s:variant><s:price currency="USD">3.00</s:price></s:variant></entry></feed>`;
+    const blocking = async (url: string) => {
+      if (url.includes("products.json")) throw new SafeFetchError("refused", 429);
+      if (url === "https://smash.test/collections/all.atom") return page(url, atom, "application/atom+xml");
+      return fakeShop(url);
+    };
+    const menu = await fetchWebMenu("smash.test", blocking);
+    expect(menu).toMatchObject({ source: "shopify", currency: "USD" });
+    expect(menu.sections.map((s) => s.name)).toEqual(["Burgers", "Sides"]);
+    expect(menu.sections[0].dishes[0]).toMatchObject({ sku: "shop-101", name: "Double Smash", price: 7.5, description: "Two smashed patties.", ingredients: "beef, cheddar", photoUrl: "https://cdn.shopify.com/s/files/smash.jpg" });
+    expect(menu.sections[1].dishes[0]).toMatchObject({ sku: "shop-102", name: "Fries & Dip", price: 3, description: "Crispy." });
+  });
+
+  it("reads every product through the sitemap when /products.json is refused", async () => {
+    const js = (id: number, title: string, type: string, cents: number) => JSON.stringify({ id, title, type, description: "<p>Tasty.</p>", variants: [{ price: cents }], featured_image: "//cdn.shopify.com/s/files/x.jpg" });
+    const blocking = async (url: string) => {
+      if (url.includes("products.json")) throw new SafeFetchError("refused", 429);
+      if (url === "https://smash.test/sitemap.xml") return page(url, "<sitemapindex><sitemap><loc>https://smash.test/sitemap_products_1.xml?from=1&amp;to=9</loc></sitemap></sitemapindex>", "application/xml");
+      if (url === "https://smash.test/sitemap_products_1.xml?from=1&to=9") return page(url, "<urlset><url><loc>https://smash.test/</loc></url><url><loc>https://smash.test/products/smash</loc></url><url><loc>https://smash.test/products/fries</loc></url></urlset>", "application/xml");
+      if (url === "https://smash.test/products/smash.js") return page(url, js(101, "Double Smash", "Burgers", 750), "text/javascript");
+      if (url === "https://smash.test/products/fries.js") return page(url, js(102, "Fries", "Sides", 300), "text/javascript");
+      return fakeShop(url);
+    };
+    const menu = await fetchWebMenu("smash.test", blocking);
+    expect(menu.currency).toBe("USD");
+    expect(menu.sections.flatMap((s) => s.dishes.map((d) => [d.sku, d.price, d.photoUrl]))).toEqual([
+      ["shop-101", 7.5, "https://cdn.shopify.com/s/files/x.jpg"],
+      ["shop-102", 3, "https://cdn.shopify.com/s/files/x.jpg"],
+    ]);
+  });
+
   it("refuses a menu in another currency", async () => {
     const { restaurant, user: owner } = await makeRestaurant();
     const aed = async (url: string) => (url.endsWith("cart.js") ? page(url, JSON.stringify({ currency: "AED" }), "application/json") : fakeShop(url));
