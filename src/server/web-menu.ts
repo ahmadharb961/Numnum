@@ -34,11 +34,13 @@ function normalize(link: string): URL {
   }
 }
 
-async function json(fetchPage: Fetch, url: string): Promise<unknown | null> {
+/** Fetches and parses JSON. On failure returns null and, when the site answered, its HTTP status. */
+async function json(fetchPage: Fetch, url: string, failed?: { status?: number }): Promise<unknown | null> {
   try {
     const page = await fetchPage(url, { maxBytes: 10 * 1024 * 1024 });
     return JSON.parse(page.body.toString("utf8"));
-  } catch {
+  } catch (e) {
+    if (failed && e instanceof SafeFetchError) failed.status = e.status;
     return null;
   }
 }
@@ -65,8 +67,9 @@ export async function fetchWebMenu(link: string, fetchPage: Fetch = safeFetch): 
     const collection = url.pathname.match(/^\/collections\/([^/?#]+)/)?.[1];
     const base = collection ? `${origin}/collections/${collection}/products.json` : `${origin}/products.json`;
     const pages: unknown[] = [];
+    const failed: { status?: number } = {};
     for (let n = 1; n <= MAX_SHOPIFY_PAGES; n++) {
-      const data = (await json(fetchPage, `${base}?limit=250&page=${n}`)) as { products?: unknown[] } | null;
+      const data = (await json(fetchPage, `${base}?limit=250&page=${n}`, n === 1 ? failed : undefined)) as { products?: unknown[] } | null;
       if (!data?.products?.length) break;
       pages.push(data);
       if (data.products.length < 250) break;
@@ -75,6 +78,11 @@ export async function fetchWebMenu(link: string, fetchPage: Fetch = safeFetch): 
       const cart = (await json(fetchPage, `${origin}/cart.js`)) as { currency?: unknown } | null;
       const menu = parseShopify(pages, host, name, typeof cart?.currency === "string" ? cart.currency : null);
       if (menu.sections.length) return menu;
+    }
+    // A Shopify store that refuses its product list (e.g. bot protection) gets a clear answer.
+    const isShopify = /cdn\.shopify\.com|\/cdn\/shop\/|Shopify\.theme|myshopify\.com/i.test(html) || host.endsWith(".myshopify.com");
+    if (!pages.length && isShopify && failed.status && failed.status !== 404) {
+      throw new WebMenuError(`This Shopify store didn't let us read its products (it answered ${failed.status}). Try again in a few minutes, or use photos, a PDF or a CSV file.`);
     }
   }
 
