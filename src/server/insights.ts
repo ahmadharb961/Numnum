@@ -7,8 +7,12 @@ export type InsightsRange = { from: Date; to: Date; label: string };
 /** Parses ?days=7|30|90 or ?from=YYYY-MM-DD&to=YYYY-MM-DD (Beirut-agnostic UTC days). */
 export function parseRange(sp: { days?: string; from?: string; to?: string }): InsightsRange {
   const day = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
-  const f = day(sp.from), t = day(sp.to);
-  if (f && t && f <= t && t.getTime() - f.getTime() <= 366 * 86400_000) return { from: f, to: new Date(t.getTime() + 86400_000), label: `${sp.from} → ${sp.to}` };
+  let f = day(sp.from), t = day(sp.to);
+  if (f && t && f > t) [f, t] = [t, f]; // picked the other way round
+  if (f && t && t.getTime() - f.getTime() <= 366 * 86400_000) {
+    const label = `${f.toISOString().slice(0, 10)} → ${t.toISOString().slice(0, 10)}`;
+    return { from: f, to: new Date(t.getTime() + 86400_000), label };
+  }
   const days = [7, 30, 90].includes(Number(sp.days)) ? Number(sp.days) : 30;
   const end = new Date();
   end.setUTCHours(24, 0, 0, 0);

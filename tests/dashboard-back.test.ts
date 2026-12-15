@@ -13,3 +13,16 @@ describe("dashboard Back fallback", () => {
     expect(parentPath("/dashboard/menu/import")).toBe("/dashboard/menu");
   });
 });
+
+describe("insights date range", async () => {
+  const { parseRange } = await import("@/server/insights");
+  it("accepts dates picked the wrong way round", () => {
+    const r = parseRange({ from: "2026-12-10", to: "2026-12-01" });
+    expect(r.from.toISOString().slice(0, 10)).toBe("2026-12-01");
+    expect(r.to.toISOString().slice(0, 10)).toBe("2026-12-11");
+  });
+  it("shows the last 30 days by default", () => {
+    const r = parseRange({});
+    expect(Math.round((r.to.getTime() - r.from.getTime()) / 86400_000)).toBe(30);
+  });
+});
