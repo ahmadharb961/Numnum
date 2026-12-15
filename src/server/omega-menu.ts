@@ -87,7 +87,7 @@ export async function fetchOmegaPhoto(url: string): Promise<Buffer | null> {
 
 // ───── Import into numnum ─────
 
-const MAX_PHOTOS_PER_IMPORT = 400;
+export const MAX_PHOTOS_PER_IMPORT = 400;
 
 export type OmegaPreview = OmegaMenu & {
   /** The restaurant's numnum currency; the menu can only be imported when it matches. */
@@ -150,11 +150,16 @@ export async function commitOmegaImport(restaurantId: string, userId: string, li
 
 /** Background job: copy Omega's dish photos to numnum's storage, for dishes that have no photo yet. */
 export async function importOmegaPhotos(payload: { restaurantId: string; userId?: string; photos: { sku: string; url: string }[] }) {
+  return copyDishPhotos(payload, fetchOmegaPhoto);
+}
+
+/** Copies each dish's photo (fetched with `fetchPhoto`) to numnum's storage, only for dishes that have none yet. */
+export async function copyDishPhotos(payload: { restaurantId: string; userId?: string; photos: { sku: string; url: string }[] }, fetchPhoto: (url: string) => Promise<Buffer | null>) {
   let added = 0;
   for (const p of (payload.photos ?? []).slice(0, MAX_PHOTOS_PER_IMPORT)) {
     const item = await prisma.menuItem.findFirst({ where: { restaurantId: payload.restaurantId, sku: p.sku }, select: { id: true, _count: { select: { images: true } } } });
     if (!item || item._count.images > 0) continue;
-    const buf = await fetchOmegaPhoto(p.url);
+    const buf = await fetchPhoto(p.url);
     if (!buf) continue;
     try {
       const asset = await processImage(buf, { restaurantId: payload.restaurantId, originalName: `${p.sku}.jpg`, uploadedById: payload.userId });
@@ -162,7 +167,7 @@ export async function importOmegaPhotos(payload: { restaurantId: string; userId?
       added++;
     } catch (e) {
       // One bad photo never stops the others.
-      console.warn("[omega-photos]", p.sku, (e as Error).message);
+      console.warn("[menu-photos]", p.sku, (e as Error).message);
     }
   }
   return added;

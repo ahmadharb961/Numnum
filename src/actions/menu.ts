@@ -271,6 +271,34 @@ export async function readMenuPdfAction(form: FormData) {
   }
 }
 
+// ───── Import from the restaurant's website (Shopify, WooCommerce, schema.org menu) ─────
+
+export async function previewWebAction(link: string) {
+  const ctx = await requireRestaurant("MANAGER");
+  try {
+    const { previewWebImport } = await import("@/server/web-menu");
+    return { ok: true as const, data: await previewWebImport(ctx.restaurant.id, String(link).slice(0, 2000)) };
+  } catch (e) {
+    const { NoWebMenu } = await import("@/server/web-menu");
+    // No exact menu on the site: the screen can try reading the page with AI instead.
+    return { ...fail(e), notFound: e instanceof NoWebMenu };
+  }
+}
+
+export async function importWebAction(link: string, dishIds: string[]) {
+  const ctx = await requireRestaurant("MANAGER");
+  try {
+    const { commitWebImport } = await import("@/server/web-menu");
+    const ids = Array.isArray(dishIds) ? dishIds.slice(0, 5000).map(String) : [];
+    const res = await commitWebImport(ctx.restaurant.id, ctx.user.id, String(link).slice(0, 2000), ids);
+    revalidatePath("/dashboard/menu");
+    revalidatePath(`/r/${ctx.restaurant.slug}`);
+    return { ok: true as const, data: res };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function readMenuLinkAction(link: string) {
   const ctx = await requireRestaurant("MANAGER");
   try {

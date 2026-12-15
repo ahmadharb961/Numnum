@@ -52,9 +52,14 @@ export async function runPendingJobs(max = 10): Promise<number> {
 
 async function handle(type: JobType, payload: Record<string, string>) {
   if (type === "import_photos") {
-    // Loaded on demand: omega-menu itself enqueues this job.
-    const { importOmegaPhotos } = await import("./omega-menu");
-    await importOmegaPhotos(payload as unknown as Parameters<typeof importOmegaPhotos>[0]);
+    // Loaded on demand: these modules enqueue this job themselves.
+    if ((payload as { source?: string }).source === "web") {
+      const { importWebPhotos } = await import("./web-menu");
+      await importWebPhotos(payload as unknown as Parameters<typeof importWebPhotos>[0]);
+    } else {
+      const { importOmegaPhotos } = await import("./omega-menu");
+      await importOmegaPhotos(payload as unknown as Parameters<typeof importOmegaPhotos>[0]);
+    }
     return;
   }
   if (type === "process_video") {
