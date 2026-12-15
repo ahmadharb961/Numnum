@@ -8,7 +8,12 @@ import net from "node:net";
 // only http(s) on the standard ports, and the address is checked at the moment of connecting (so a
 // name that resolves to a private address, or a redirect to one, is refused). Size and time capped.
 
-export class SafeFetchError extends Error {}
+export class SafeFetchError extends Error {
+  /** The site's HTTP status, when it answered with an error. */
+  constructor(message: string, readonly status?: number) {
+    super(message);
+  }
+}
 
 const blocked = new net.BlockList();
 for (const [addr, bits] of [
@@ -91,7 +96,7 @@ export async function safeFetch(link: string, { maxBytes = 20 * 1024 * 1024, tim
       url = new URL(res.location, url);
       continue;
     }
-    if (res.status !== 200) throw new SafeFetchError("This link couldn't be opened. Check it and try again.");
+    if (res.status !== 200) throw new SafeFetchError("This link couldn't be opened. Check it and try again.", res.status);
     return { url: url.href, contentType: res.contentType, body: res.body };
   }
   throw new SafeFetchError("This link redirects too many times");

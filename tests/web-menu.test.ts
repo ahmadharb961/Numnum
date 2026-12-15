@@ -6,7 +6,7 @@ vi.mock("@/server/jobs", () => ({ enqueue: async (type: string, payload: Record<
 import { htmlToText, parseJsonLd, parseShopify, parseWooCommerce, splitIngredients } from "@/lib/web-menu";
 import { prisma } from "@/server/db";
 import { commitWebImport, fetchWebMenu, NoWebMenu, previewWebImport } from "@/server/web-menu";
-import type { FetchedPage } from "@/server/safe-fetch";
+import { SafeFetchError, type FetchedPage } from "@/server/safe-fetch";
 import { makeRestaurant, resetDb } from "./helpers";
 
 const SHOP_PRODUCTS = {
@@ -90,6 +90,14 @@ describe("website menu import", () => {
   it("says when a site has no menu it can read exactly", async () => {
     const plain = async (url: string) => page(url, "<html><title>Just a page</title><p>Welcome</p></html>");
     await expect(fetchWebMenu("https://plain.test/", plain)).rejects.toBeInstanceOf(NoWebMenu);
+  });
+
+  it("says so when a Shopify store refuses its product list", async () => {
+    const blocking = async (url: string) => {
+      if (url.includes("products.json")) throw new SafeFetchError("refused", 429);
+      return fakeShop(url);
+    };
+    await expect(fetchWebMenu("smash.test", blocking)).rejects.toThrow(/answered 429/);
   });
 
   it("refuses a menu in another currency", async () => {
