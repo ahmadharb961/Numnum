@@ -555,4 +555,12 @@ export const AR6: Record<string, string> = {
   "On delivery bags and boxes": "على أكياس وعلب التوصيل",
   "In your Instagram story and bio link": "في ستوري إنستغرام ورابط البايو",
   "On your door and menu board": "على الباب ولوحة القائمة",
+  "Ingredients: {list}": "المكونات: {list}",
+  "Shopify, WooCommerce or your site": "Shopify أو WooCommerce أو موقعك",
+  "Paste your website or online store link. Shopify and WooCommerce stores come in exactly: dishes, prices, descriptions, ingredients and photos.": "الصق رابط موقعك أو متجرك الإلكتروني. متاجر Shopify وWooCommerce تُنقل كما هي: الأطباق والأسعار والوصف والمكونات والصور.",
+  "yourrestaurant.com": "yourrestaurant.com",
+  "Reading your website… this can take up to a minute.": "نقرأ موقعك… قد يستغرق ذلك حتى دقيقة.",
+  "We couldn't find the menu on this website. Take photos of your menu, upload its PDF, or use a CSV file instead.": "لم نجد القائمة على هذا الموقع. صوّر قائمتك أو ارفع ملف PDF أو استخدم ملف CSV بدلاً من ذلك.",
+  "None of the chosen dishes are on this website anymore. Load the menu again.": "لم تعد الأطباق المختارة موجودة على هذا الموقع. حمّل القائمة مرة أخرى.",
+  "This website doesn't list its menu in a way we can read exactly.": "هذا الموقع لا يعرض قائمته بطريقة يمكننا قراءتها بدقة.",
 };

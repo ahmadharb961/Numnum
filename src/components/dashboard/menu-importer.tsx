@@ -2,8 +2,8 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import Link from "@/components/link";
-import { Camera, CheckCircle2, FileSpreadsheet, FileText, ImageOff, Link2, QrCode, X } from "lucide-react";
-import { previewOmegaAction, importOmegaAction, readMenuPhotosAction, readMenuPdfAction, readMenuLinkAction, importMenuPhotosAction } from "@/actions/menu";
+import { Camera, CheckCircle2, FileSpreadsheet, FileText, Globe, ImageOff, Link2, QrCode, X } from "lucide-react";
+import { previewOmegaAction, importOmegaAction, readMenuPhotosAction, readMenuPdfAction, readMenuLinkAction, importMenuPhotosAction, previewWebAction, importWebAction } from "@/actions/menu";
 import { formatMoney, parseAmount } from "@/lib/money";
 import { omegaSlug } from "@/lib/omega-menu";
 import { MAX_MENU_PHOTOS } from "@/lib/menu-photo";
@@ -14,8 +14,8 @@ import { cn } from "@/lib/utils";
 
 type Preview = Extract<Awaited<ReturnType<typeof previewOmegaAction>>, { ok: true }>["data"] & { currencyGuessed?: boolean };
 type Result = { created: number; updated: number; photos: number; noPhoto: number };
-type Source = "omega" | "photos" | "pdf" | "link";
-type Method = "link" | "photos" | "pdf" | "csv";
+type Source = "omega" | "web" | "photos" | "pdf" | "link";
+type Method = "link" | "website" | "photos" | "pdf" | "csv";
 const MAX_PDF_MB = 20;
 type Edit = { name?: string; price?: string };
 
@@ -88,7 +88,7 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
     setKeep(new Set(data.sections.flatMap((s) => s.dishes.map((d) => d.id))));
   }
 
-  /** Omega links are read exactly; any other link is read by AI (when it's switched on). */
+  /** Omega links and online stores are read exactly; any other page is read by AI (when it's switched on). */
   async function loadLink(value = link) {
     setError(null);
     const v = value.trim();
@@ -100,7 +100,11 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
         if (!res.ok) return setError(t(res.error));
         return show("omega", res.data);
       }
-      if (!photosAvailable) return setError(t("For now only Omega Software menu links can be read. Take photos of your menu or upload a CSV instead."));
+      // A website (Shopify, WooCommerce or a menu published as data) comes in exactly, with photos.
+      const web = await previewWebAction(v);
+      if (web.ok) return show("web", web.data);
+      if (!("notFound" in web && web.notFound)) return setError(t(web.error));
+      if (!photosAvailable) return setError(t("We couldn't find the menu on this website. Take photos of your menu, upload its PDF, or use a CSV file instead."));
       const res = await readMenuLinkAction(v);
       if (!res.ok) return setError(t(res.error));
       show("link", res.data);
@@ -166,9 +170,9 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
     if (!menu) return;
     setError(null);
     let res;
-    if (source === "omega") {
+    if (source === "omega" || source === "web") {
       setBusy("import");
-      res = await importOmegaAction(link, [...keep]);
+      res = source === "omega" ? await importOmegaAction(link, [...keep]) : await importWebAction(link, [...keep]);
     } else {
       const dishes = [];
       for (const s of menu.sections)
@@ -236,9 +240,10 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
 
   const dishes = menu?.sections.flatMap((s) => s.dishes) ?? [];
   const existing = new Set(menu?.existingIds ?? []);
-  const editable = source !== "omega";
+  const editable = source !== "omega" && source !== "web";
   const methods: { id: Method; icon: typeof QrCode; label: string; hint: string }[] = [
     { id: "link", icon: QrCode, label: t("QR code or link"), hint: t("Your online menu") },
+    { id: "website", icon: Globe, label: t("Website"), hint: t("Shopify, WooCommerce or your site") },
     { id: "photos", icon: Camera, label: t("Photos"), hint: t("Of your printed menu") },
     { id: "pdf", icon: FileText, label: t("PDF file"), hint: t("Your menu as a PDF") },
     { id: "csv", icon: FileSpreadsheet, label: t("CSV file"), hint: t("From a spreadsheet") },
@@ -248,7 +253,7 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
     <div className="space-y-4">
       <div className="card p-5">
         <h2 className="font-bold">{t("How do you want to add your menu?")}</h2>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" role="tablist">
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5" role="tablist">
           {methods.map((m) => (
             <button
               key={m.id}
@@ -299,7 +304,29 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
                 }}
               />
             </form>
-            {busy === "load" && !omegaSlug(link) && <p className="mt-2 text-sm text-ink-muted">{t("Reading your menu… this takes about 30 seconds.")}</p>}
+            {busy === "load" && !omegaSlug(link) && photosAvailable && <p className="mt-2 text-sm text-ink-muted">{t("Reading your menu… this takes about 30 seconds.")}</p>}
+          </div>
+        )}
+
+        {method === "website" && (
+          <div className="mt-5" data-testid="website-importer">
+            <p className="text-sm text-ink-muted">{t("Paste your website or online store link. Shopify and WooCommerce stores come in exactly: dishes, prices, descriptions, ingredients and photos.")}</p>
+            <form
+              className="mt-3 flex flex-col gap-2 sm:flex-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadLink();
+              }}
+            >
+              <div className="relative flex-1">
+                <Globe className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                <input className="input ps-9" value={link} onChange={(e) => setLink(e.target.value)} placeholder={t("yourrestaurant.com")} inputMode="url" autoCapitalize="none" autoCorrect="off" data-testid="website-link" />
+              </div>
+              <Button type="submit" loading={busy === "load"} disabled={!!busy || !link.trim()} data-testid="website-load">
+                {t("Load menu")}
+              </Button>
+            </form>
+            {busy === "load" && <p className="mt-2 text-sm text-ink-muted">{t("Reading your website… this can take up to a minute.")}</p>}
           </div>
         )}
 
@@ -442,6 +469,7 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
                               </span>
                             )}
                             {!editable && d.description && <span className="mt-0.5 line-clamp-1 block text-ink-muted">{d.description}</span>}
+                            {d.ingredients && <span className="mt-0.5 line-clamp-1 block text-xs text-ink-muted">{t("Ingredients: {list}", { list: d.ingredients })}</span>}
                           </span>
                           {existing.has(d.id) && <Badge tone="blue">{t("Update")}</Badge>}
                           {!editable && <span className="shrink-0 font-semibold">{menu.currency ? formatMoney(parseAmount(d.price, menu.currency) ?? 0, menu.currency) : `${d.price} ${menu.currencyLabel}`}</span>}

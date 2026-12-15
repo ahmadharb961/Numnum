@@ -45,7 +45,7 @@ function getOnce(url: URL, maxBytes: number, timeoutMs: number): Promise<{ statu
     const mod = url.protocol === "https:" ? https : http;
     const req = mod.get(
       url,
-      { lookup: safeLookup, timeout: timeoutMs, headers: { "user-agent": "Mozilla/5.0 (compatible; numnum-menu-import/1.0; +https://numnum.me)", accept: "text/html,application/pdf,image/*;q=0.9,*/*;q=0.5" } },
+      { lookup: safeLookup, timeout: timeoutMs, headers: { "user-agent": "Mozilla/5.0 (compatible; numnum-menu-import/1.0; +https://numnum.me)", accept: "text/html,application/json,application/pdf,image/*;q=0.9,*/*;q=0.5" } },
       (res) => {
         const status = res.statusCode ?? 0;
         if (status >= 300 && status < 400) {

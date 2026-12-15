@@ -12,6 +12,8 @@ export type OmegaDish = {
   name: string;
   nameAr: string | null;
   description: string | null;
+  /** Only websites give this separately (an "Ingredients:" line); Omega and photos don't. */
+  ingredients?: string | null;
   price: number;
   photoUrl: string | null;
 };
