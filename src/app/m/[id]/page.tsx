@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
+import { BackButton } from "@/components/back-button";
 import { prisma } from "@/server/db";
 import { getCurrentUser } from "@/server/auth";
 import { canSeeBroadcast, messagePath } from "@/server/broadcast";
@@ -39,9 +40,7 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
   return (
     <main className="min-h-dvh bg-cream pb-10">
       <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-black/5 bg-white/95 px-4 backdrop-blur" style={{ paddingTop: "var(--safe-top)", height: "calc(3.5rem + var(--safe-top))" }}>
-        <Link href={back} className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5" aria-label={t("Back")}>
-          <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
-        </Link>
+        <BackButton fallback={back} />
         <span className="font-bold">{t("Message from numnum")}</span>
       </header>
       <article className="mx-auto max-w-xl px-4 pt-5" data-testid="broadcast-message">
