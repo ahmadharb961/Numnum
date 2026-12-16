@@ -1236,7 +1236,7 @@ function openRestaurant(e: React.MouseEvent, slug: string, panel: () => void, ro
   }
   if (previousPage() === `/r/${slug}`) {
     e.preventDefault();
-    router.back();
+    goBack(router, `/r/${slug}`);
   }
 }
 

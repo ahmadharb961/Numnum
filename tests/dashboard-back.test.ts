@@ -26,3 +26,13 @@ describe("insights date range", async () => {
     expect(Math.round((r.to.getTime() - r.from.getTime()) / 86400_000)).toBe(30);
   });
 });
+
+describe("the way back never loops", () => {
+  it("cuts the path back when a page already on it is opened again", async () => {
+    const { nextPath } = await import("@/components/back-button");
+    let p = ["/dashboard"];
+    for (const page of ["/dashboard/notifications", "/m/1", "/dashboard/notifications", "/m/1", "/dashboard/notifications"]) p = nextPath(p, page);
+    expect(p).toEqual(["/dashboard", "/dashboard/notifications"]);
+    expect(nextPath(p, "/dashboard/reviews")).toEqual(["/dashboard", "/dashboard/notifications", "/dashboard/reviews"]);
+  });
+});

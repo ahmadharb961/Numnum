@@ -5,32 +5,43 @@ import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { useT } from "@/i18n/client";
 
-// The numnum pages behind the current one in this tab, like the phone's own back stack: a new
-// page is pushed, going back pops it. Back buttons use it to return to where the person came from
-// (never stacking another copy of a page), and to fall back to a sensible page when there's
-// nothing to go back to (opened from a shared link, a notification, the app's start).
-const KEY = "nn_stack";
+// Two records of this tab's numnum pages, kept in step with navigation:
+// - RAW: the browser's own history, in order (a page is pushed, going back pops it).
+// - PATH: the way back, without loops. Coming back to a page already on it (a link to the list
+//   you came from, the app's own "All notifications" button) cuts the path back to that page,
+//   so Back never bounces between two pages.
+// Back goes to the page before this one on PATH: with the browser's back when that is also the
+// browser's previous page (keeps scroll position), otherwise by opening it. With nothing before,
+// it opens the screen's fallback (opened from a shared link, a notification, the app's start).
+const RAW = "nn_raw";
+const PATH = "nn_stack";
 const MAX = 50;
 let popAt = 0; // when the browser last went back/forward (set just before the new page renders)
 let started = false;
 
-function read(): string[] {
+function read(key: string): string[] {
   try {
-    const s = JSON.parse(sessionStorage.getItem(KEY) ?? "[]");
+    const s = JSON.parse(sessionStorage.getItem(key) ?? "[]");
     return Array.isArray(s) ? s.filter((x) => typeof x === "string") : [];
   } catch {
     return [];
   }
 }
-function write(s: string[]) {
+function write(key: string, s: string[]) {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(s.slice(-MAX)));
+    sessionStorage.setItem(key, JSON.stringify(s.slice(-MAX)));
   } catch {
     // storage unavailable (private mode): back buttons fall back to their default page
   }
 }
 
-/** Keeps the stack in step with navigation. Mounted once, in the root layout. */
+/** The path after arriving on `pathname`: cut back to it if it's already there, else added. */
+export function nextPath(path: string[], pathname: string): string[] {
+  const i = path.lastIndexOf(pathname);
+  return i >= 0 ? path.slice(0, i + 1) : [...path, pathname];
+}
+
+/** Keeps both records in step with navigation. Mounted once, in the root layout. */
 export function NavHistory() {
   const pathname = usePathname();
   useEffect(() => {
@@ -39,35 +50,41 @@ export function NavHistory() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   useEffect(() => {
-    let s = read();
-    const top = s[s.length - 1];
+    let raw = read(RAW);
+    let path = read(PATH);
+    const top = raw[raw.length - 1];
     if (!started) {
       started = true;
-      // A fresh tab or app start begins here; a reload of the same page keeps its stack.
-      if (top !== pathname) s = [pathname];
-    } else if (top === pathname) {
-      // same page (e.g. only the query changed)
-    } else if (Date.now() - popAt < 2000 && s[s.length - 2] === pathname) {
-      s.pop(); // went back
-    } else {
-      s.push(pathname);
+      // A fresh tab or app start begins here; a reload of the same page keeps its records.
+      if (top !== pathname) {
+        raw = [pathname];
+        path = [pathname];
+      }
+    } else if (top !== pathname) {
+      if (Date.now() - popAt < 2000 && raw[raw.length - 2] === pathname) raw.pop(); // browser back
+      else raw.push(pathname);
+      path = nextPath(path, pathname);
     }
     popAt = 0;
-    write(s);
+    write(RAW, raw);
+    write(PATH, path);
   }, [pathname]);
   return null;
 }
 
-/** The numnum page before this one in the tab, if any. */
+/** The numnum page before this one on the way back, if any. */
 export function previousPage(): string | null {
-  const s = read();
+  const s = read(PATH);
   return s.length > 1 ? s[s.length - 2] : null;
 }
 
 /** Back to the previous numnum page, or to `fallback` when there's none. */
 export function goBack(router: { back: () => void; push: (href: string) => void }, fallback = "/") {
-  if (previousPage()) router.back();
-  else router.push(fallback);
+  const prev = previousPage();
+  if (!prev) return router.push(fallback);
+  const raw = read(RAW);
+  if (raw[raw.length - 2] === prev) router.back();
+  else router.push(prev);
 }
 
 export function BackButton({ fallback = "/", className = "-ms-2 grid h-10 w-10 place-items-center rounded-full hover:bg-black/5" }: { fallback?: string; className?: string }) {
