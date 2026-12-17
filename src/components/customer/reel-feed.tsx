@@ -17,6 +17,7 @@ import { HlsVideo } from "@/components/hls-video";
 import { reportWatch } from "@/lib/watch-report";
 import { goBack, previousPage } from "@/components/back-button";
 import { pooledVideo, primeKeptVideos, stashVideo, unlockPooledVideos, warmVideo } from "./video-pool";
+import { useReelTiming } from "@/lib/reel-timing";
 import { markFeedReady, registerFeed, whenFeedReady } from "@/lib/feed-ready";
 import { LocationChip } from "./location-picker";
 import { formatKm } from "@/lib/geo";
@@ -708,6 +709,7 @@ const ReelSlide = memo(function ReelSlide({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [paused, setPaused] = useState(false);
+  useReelTiming(active, videoEl, reel.id);
   const [buffering, setBuffering] = useState(false);
   // The loading circle only shows for a real wait, not a split-second one while a reel starts.
   const spinTimer = useRef<number | null>(null);
