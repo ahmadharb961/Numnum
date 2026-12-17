@@ -51,6 +51,7 @@ function requestKey(sp: URLSearchParams, q: string, type: Tab, page = 1) {
 
 // Background loads in flight: a tap on something already loading waits for it instead of asking twice.
 const inflight = new Map<string, Promise<ExploreResult>>();
+const WARM_CATEGORIES = 6;
 
 async function fetchResult(key: string, signal?: AbortSignal) {
   const hit = cached(key);
@@ -107,31 +108,37 @@ export function ExploreResults({ initial, categories }: { initial: ExploreResult
   useEffect(() => {
     setMore([]);
     setError(null);
+    // Warm the other tabs (3 small requests) so switching is instant. Shared, not cancelled: a tap
+    // on a tab that is still loading waits for this load instead of asking again.
+    const warmTabs = () => setTimeout(() => {
+      for (const t of TABS) if (t !== type) void fetchResult(requestKey(sp, q, t)).catch(() => {});
+    }, 250);
     const hit = cached(key);
     if (hit) {
       setData(hit);
       setLoading(false);
-      return;
+      const timer = warmTabs();
+      return () => clearTimeout(timer);
     }
     const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setLoading(true);
     fetchResult(key, ctl.signal)
       .then((v) => {
         if (ctl.signal.aborted) return; // (a shared background load can finish after this was left)
         setData(v);
         setLoading(false);
-        // Warm the other tabs so switching is instant.
-        setTimeout(() => {
-          if (ctl.signal.aborted) return;
-          for (const t of TABS) if (t !== type) void fetchResult(requestKey(sp, q, t), ctl.signal).catch(() => {});
-        }, 250);
+        timer = warmTabs();
       })
       .catch((e) => {
         if (ctl.signal.aborted) return;
         setError((e as Error).message);
         setLoading(false);
       });
-    return () => ctl.abort();
+    return () => {
+      ctl.abort();
+      clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -145,20 +152,27 @@ export function ExploreResults({ initial, categories }: { initial: ExploreResult
     }
   });
 
-  // Every category's results load quietly in the background (current tab and filters), so tapping a
-  // category chip shows them at once instead of waiting for the server.
+  // The first categories' dishes load quietly in the background, two at a time, so tapping one of
+  // those chips shows them at once. Only on the dishes tab and only a few: on a phone connection,
+  // loading every category for every tab queued the results the person was waiting for behind them.
   const filters = requestKey(sp, "", type);
   useEffect(() => {
-    if (q) return;
-    const timer = setTimeout(() => {
-      for (const slug of [null, ...categories.map((c) => c.slug)]) {
-        const next = new URLSearchParams(filters);
-        if (slug) next.set("category", slug);
-        else next.delete("category");
-        void fetchResult(requestKey(next, "", type)).catch(() => {});
-      }
-    }, 600);
-    return () => clearTimeout(timer);
+    if (q || type !== "dishes") return;
+    let stopped = false;
+    const keys = [null, ...categories.slice(0, WARM_CATEGORIES).map((c) => c.slug)].map((slug) => {
+      const next = new URLSearchParams(filters);
+      if (slug) next.set("category", slug);
+      else next.delete("category");
+      return requestKey(next, "", type);
+    });
+    const worker = async () => {
+      while (!stopped && keys.length) await fetchResult(keys.shift()!).catch(() => {});
+    };
+    const timer = setTimeout(() => void Promise.all([worker(), worker()]), 1500);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [filters, q, type, categories]);
 
   // "Busy" covers typing that hasn't been sent yet, so the spinner shows from the first letter.
