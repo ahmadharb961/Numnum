@@ -105,6 +105,31 @@ export function playbackUrls(code: string, uid: string) {
   return { hls: `${base}/manifest/video.m3u8`, poster: `${base}/thumbnails/thumbnail.jpg?time=1s&height=960` };
 }
 
+export type Mp4Status = "ready" | "inprogress" | "error" | "unavailable";
+
+/**
+ * The single-file MP4 copy of a video (Cloudflare "downloads"). Asks Cloudflare to make it when it
+ * doesn't exist yet; making it again is harmless. Nothing plays these copies yet: they're for the
+ * playback test page.
+ */
+export async function ensureMp4Download(uid: string): Promise<{ status: Mp4Status; percent: number }> {
+  if (!streamConfigured()) return { status: "unavailable", percent: 0 };
+  type Downloads = { result?: { default?: { status?: string; percentComplete?: number } } };
+  const read = (d: Downloads) => {
+    const def = d.result?.default;
+    const status: Mp4Status = def?.status === "ready" ? "ready" : def?.status === "error" ? "error" : "inprogress";
+    return { status, percent: Math.round(def?.percentComplete ?? 0) };
+  };
+  const res = await fetch(`${api()}/${uid}/downloads`, { headers: auth(), cache: "no-store" });
+  if (res.ok) {
+    const got = (await res.json()) as Downloads;
+    if (got.result?.default) return read(got);
+  }
+  const made = await fetch(`${api()}/${uid}/downloads`, { method: "POST", headers: auth(), cache: "no-store" });
+  if (!made.ok) return { status: "error", percent: 0 };
+  return read((await made.json()) as Downloads);
+}
+
 export const isStreamKey = (storageKey: string) => storageKey.startsWith("stream:");
 export const streamUidOf = (storageKey: string) => (isStreamKey(storageKey) ? storageKey.slice(7) : null);
 
