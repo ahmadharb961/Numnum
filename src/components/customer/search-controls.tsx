@@ -109,7 +109,10 @@ export function SearchControls({ facets, locationLabel }: { facets: Facets; loca
         </div>
         <div className="flex gap-2">
           <label className="relative flex-1">
-            {busy ? <Loader2 className="pointer-events-none absolute start-3.5 top-1/2 h-5 w-5 -translate-y-1/2 animate-spin text-brand-500" aria-label={t("Searching")} /> : <Search className="pointer-events-none absolute start-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted" />}
+            {/* The holder centers the icon; the icon itself only spins (a spin replaces any position shift on it). */}
+            <span className="pointer-events-none absolute inset-y-0 start-3.5 grid place-items-center">
+              {busy ? <Loader2 className="h-5 w-5 animate-spin text-brand-500" aria-label={t("Searching")} /> : <Search className="h-5 w-5 text-ink-muted" />}
+            </span>
             <input
               value={q}
               onChange={(e) => type_(e.target.value)}
