@@ -13,7 +13,7 @@ const START_LIMIT_MS = 20_000; // counted as "didn't start" after this
 const WALL_LIMIT_MS = 35_000; // one reel never takes longer than this
 const TICK_MS = 250;
 const FREEZE_MIN_MS = 500; // a stop shorter than this isn't counted as a freeze
-const NEW_AHEAD_SEC = 6; // New: the next reel loads only once the reel on screen has this much ready
+const NEW_AHEAD_SEC = 2; // New: the next reel loads once the reel on screen is playing with this much ready
 
 const LABEL: Record<Mode, string> = { today: "Today", new: "New" };
 
@@ -21,11 +21,11 @@ const LABEL: Record<Mode, string> = { today: "Today", new: "New" };
  * How each way starts and loads ahead:
  * - Today (the app now): starts around 480p; the next reel loads at once, the one after as soon as
  *   the next has its first seconds; the reel you left stays loaded.
- * - New: starts lighter (360p); only the next reel loads, and only once the reel on screen has
- *   several seconds ready; reels you've left stop loading.
+ * - New: same start; only the next reel loads, once the reel on screen is playing with a couple
+ *   of seconds ready; reels you've left stop loading.
  */
-const START_HINT: Record<Mode, number> = { today: 1.5, new: 0.8 };
-const START_MAX_HEIGHT: Record<Mode, number> = { today: 540, new: 360 };
+const START_HINT: Record<Mode, number> = { today: 1.5, new: 1.5 };
+const START_MAX_HEIGHT: Record<Mode, number> = { today: 540, new: 540 };
 
 const sec = (ms: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
