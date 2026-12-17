@@ -157,7 +157,9 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
 
   // the next reel starts buffering once it becomes the preload target
   useEffect(() => {
+    // Stops too when it's no longer a preload target (the reel on screen needs the connection).
     if (eager) hlsRef.current?.startLoad();
+    else hlsRef.current?.stopLoad();
   }, [eager]);
 
   if (element) return <div ref={hostRef} className="absolute inset-0" />;

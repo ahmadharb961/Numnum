@@ -112,6 +112,13 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
   // state changed (smooth on cheaper phones) instead of every reel in the list.
   const actions = useRef<SlideActions>(null as unknown as SlideActions);
   const markBuffered = useCallback((id: string) => setBuffered((b) => (b.has(id) ? b : new Set(b).add(id))), []);
+  // The reel on screen comes first: until its picture is moving (and whenever it freezes), no other
+  // reel loads, so it gets the whole connection. Measured on real phones in Lebanon (~5 Mbps):
+  // reels left waiting while others loaded took 3–20 s or never started.
+  const [activePlaying, setActivePlaying] = useState(false);
+  const activePlayingRef = useRef(false);
+  activePlayingRef.current = activePlaying;
+  useEffect(() => setActivePlaying(false), [active]);
   usePreconnect(initial[startIndex]?.videoUrl ?? initial[0]?.videoUrl);
   // Back on the home feed: straight to the reel you were on (before the first paint), and on
   // leaving, remember where you are and keep that reel's video loaded for your return.
@@ -406,7 +413,9 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
       const other = tabs.current[tabRef.current === "following" ? "foryou" : "following"];
       const reel = other?.reels[other.index];
       // (not when it's the very reel playing now: it's already loaded)
-      if (reel && reel.videoUrl !== latest.current.reels[latest.current.active]?.videoUrl) warmTimer = window.setTimeout(() => warmVideo(reel.videoUrl), 2500);
+      if (!reel || reel.videoUrl === latest.current.reels[latest.current.active]?.videoUrl) return;
+      const warmWhenFree = () => (activePlayingRef.current ? warmVideo(reel.videoUrl) : (warmTimer = window.setTimeout(warmWhenFree, 2000)));
+      warmTimer = window.setTimeout(warmWhenFree, 2500);
     };
     const cancel = whenFeedReady(() => {
       if (tabs.current.following) return warmOther();
@@ -581,10 +590,11 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
             // The previous reel and the next two have a player; the current one and the next two
             // download ahead, so a swipe (even a quick double swipe) lands on a reel that's ready.
             near={i === active || (started && i >= active - 1 && i <= active + 2)}
-            preloadFull={i === active || (started && (i === active + 1 || (i === active + 2 && (!reels[active + 1] || buffered.has(reels[active + 1].id)))))}
+            preloadFull={i === active || (started && activePlaying && (i === active + 1 || (i === active + 2 && (!reels[active + 1] || buffered.has(reels[active + 1].id)))))}
             showImages={started || i === active}
             deepBuffer={i === active && (!reels[active + 1] || buffered.has(reels[active + 1].id))}
             onBuffered={markBuffered}
+            onPlayingChange={i === active ? setActivePlaying : undefined}
             peek={i === incoming && i !== active}
             muted={muted}
             minViewMs={minViewMs}
@@ -658,6 +668,7 @@ const ReelSlide = memo(function ReelSlide({
   preloadFull,
   deepBuffer,
   onBuffered,
+  onPlayingChange,
   peek,
   showImages,
   muted,
@@ -672,6 +683,8 @@ const ReelSlide = memo(function ReelSlide({
   /** The reel on screen may buffer further ahead (once the next reel has its first seconds). */
   deepBuffer: boolean;
   onBuffered: (id: string) => void;
+  /** The reel on screen reports whether its picture is moving (false while waiting or frozen). */
+  onPlayingChange?: (playing: boolean) => void;
   /** Sliding in (20–60% on screen): plays silently so it's already moving when the swipe ends. */
   peek: boolean;
   /** Cover and logo load (all but the first reel wait until it plays). */
@@ -859,6 +872,26 @@ const ReelSlide = memo(function ReelSlide({
       v.currentTime = 0;
     }
   }, [peek, active, paused, mounted, near]);
+
+  // While on screen: tell the feed whether the picture is moving, so other reels wait while it isn't.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!onPlayingChange) return;
+    if (!v || failed) return void onPlayingChange(true); // nothing to wait for
+    let last = v.currentTime;
+    const moving = () => {
+      if (v.currentTime === last) return;
+      last = v.currentTime;
+      onPlayingChange(true);
+    };
+    const stuck = () => onPlayingChange(false);
+    v.addEventListener("timeupdate", moving);
+    v.addEventListener("waiting", stuck);
+    return () => {
+      v.removeEventListener("timeupdate", moving);
+      v.removeEventListener("waiting", stuck);
+    };
+  }, [onPlayingChange, videoEl, failed]);
 
   // Tell the feed once this reel has its first ~2 s, so the next one in the queue can start loading.
   useEffect(() => {
