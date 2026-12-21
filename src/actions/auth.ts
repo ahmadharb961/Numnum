@@ -133,7 +133,7 @@ export async function registerRestaurantAction(_: FormState, form: FormData): Pr
   void (verified ? sendRestaurantWelcome(result.restaurant.id) : sendVerifyEmail(result.user.id)).catch((e) => console.error("[email] restaurant signup", e));
   if (!session) await createSession(result.user.id, (await headers()).get("user-agent"));
   (await cookies()).set(RESTAURANT_COOKIE, result.restaurant.id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
-  redirect("/dashboard?welcome=1");
+  redirect("/dashboard/setup/info");
 }
 
 export async function updateCustomerProfileAction(_: FormState, form: FormData): Promise<FormState> {

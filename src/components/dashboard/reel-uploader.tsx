@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, Field } from "@/components/ui/misc";
 import { useT } from "@/i18n/client";
 
-export function ReelUploader({ items, defaultItemId, canPublish, stream }: { items: { id: string; label: string; sku: string }[]; defaultItemId?: string; canPublish: boolean; stream: boolean }) {
+export function ReelUploader({ items, defaultItemId, canPublish, stream, afterSave }: { items: { id: string; label: string; sku: string }[]; defaultItemId?: string; canPublish: boolean; stream: boolean; /** Where to go once saved (default: the new reel's page). */ afterSave?: string }) {
   const t = useT();
   const router = useRouter();
   const [video, setVideo] = useState<File | null>(null);
@@ -78,7 +78,7 @@ export function ReelUploader({ items, defaultItemId, canPublish, stream }: { ite
     const res = await createReelAction({ videoAssetId: assetId, menuItemId: itemId, caption, posterAssetId: poster?.id, publish });
     setSaving(false);
     if (!res.ok) return setError(res.error);
-    router.push(`/dashboard/reels/${res.data}`);
+    router.push(afterSave ?? `/dashboard/reels/${res.data}`);
   }
 
   return (

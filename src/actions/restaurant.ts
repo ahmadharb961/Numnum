@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 import { z } from "zod";
 import { prisma } from "@/server/db";
@@ -13,6 +14,7 @@ import { parseAmount } from "@/lib/money";
 import { DAYS, isValidTime, type OpeningHours } from "@/lib/hours";
 import { isValidLatLng, MAX_ZONE_KM, normalizeZones, type DeliveryZone } from "@/lib/geo";
 import { uniqueSlug } from "@/server/restaurants";
+import { isSetupHref } from "@/lib/setup-steps";
 import type { FormState } from "./auth";
 import type { ActionResult } from "./menu";
 
@@ -79,6 +81,35 @@ export async function saveProfileAction(_: FormState, form: FormData): Promise<F
   return { ok: true, message: "Business details saved" };
 }
 
+const setupInfoSchema = z.object({
+  phone: z.string().trim().min(1, "Enter the number customers can call about orders"),
+  address: z.string().trim().min(3, "Enter your street address").max(200),
+  area: z.string().trim().max(80).optional(),
+  city: z.string().trim().max(80).optional(),
+  description: z.string().trim().min(10, "Write a sentence or two about your food").max(600),
+  logoUrl: z.string().optional(),
+});
+
+/** Guided setup, step 1: only the fields on that screen are saved (the rest of the profile is kept). */
+export async function saveSetupInfoAction(_: FormState, form: FormData): Promise<FormState> {
+  const ctx = await requireRestaurant("MANAGER");
+  const parsed = setupInfoSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fieldErrors: Object.fromEntries(parsed.error.issues.map((i) => [i.path[0], i.message])) };
+  const d = parsed.data;
+  const p = normalizePhone(d.phone);
+  if (!p.ok) return { fieldErrors: { phone: p.error } };
+  const logo = d.logoUrl ? await prisma.mediaAsset.findFirst({ where: { restaurantId: ctx.restaurant.id, url: d.logoUrl }, select: { url: true } }) : null;
+  if (!logo && !ctx.restaurant.logoUrl) return { fieldErrors: { logoUrl: "Add your logo" } };
+  await prisma.restaurant.update({
+    where: { id: ctx.restaurant.id },
+    data: { phone: p.e164, address: d.address, area: d.area || null, city: d.city || null, description: d.description, logoUrl: logo?.url ?? undefined },
+  });
+  revalidatePath("/dashboard", "layout");
+  const next = form.get("next");
+  if (isSetupHref(next)) redirect(next);
+  return { ok: true, message: "Saved" };
+}
+
 export async function saveOrderingAction(_: FormState, form: FormData): Promise<FormState> {
   const ctx = await requireRestaurant("OWNER");
   const r = ctx.restaurant;
@@ -131,7 +162,10 @@ export async function saveOrderingAction(_: FormState, form: FormData): Promise<
       orderingEnabled: r.agreementAcceptedAt ? form.get("orderingEnabled") === "on" : false,
     },
   });
-  revalidatePath("/dashboard/settings");
+  revalidatePath("/dashboard", "layout");
+  // From the guided setup: on to the next step.
+  const next = form.get("next");
+  if (isSetupHref(next)) redirect(next);
   return { ok: true, message: "Ordering settings saved" };
 }
 
