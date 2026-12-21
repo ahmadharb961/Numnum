@@ -2,7 +2,7 @@
 
 import { useActionState, useRef, useState, useTransition } from "react";
 import { ImagePlus, Plus, Trash2 } from "lucide-react";
-import { saveHoursAction, saveOrderingAction, saveProfileAction } from "@/actions/restaurant";
+import { saveHoursAction, saveOrderingAction, saveProfileAction, saveSetupInfoAction } from "@/actions/restaurant";
 import type { FormState } from "@/actions/auth";
 import { uploadFile } from "./upload";
 import { MapPicker, type Pin } from "@/components/map-picker";
@@ -134,9 +134,54 @@ export function ProfileForm({ r }: { r: Record<string, string> }) {
   );
 }
 
+/** Guided setup, step 1: just what a new restaurant still needs (logo, phone, address, description). */
+export function SetupInfoForm({ r, next }: { r: { logoUrl: string; phone: string; address: string; area: string; city: string; description: string }; next: string }) {
+  const t = useT();
+  const [state, action, pending] = useActionState<FormState, FormData>(saveSetupInfoAction, undefined);
+  // React resets the form after a failed save; keep what was typed so nothing is lost.
+  const [sent, setSent] = useState<FormData | null>(null);
+  const v = (k: keyof typeof r) => (sent?.get(k) as string | null) ?? r[k];
+  const fe = state?.fieldErrors ?? {};
+  return (
+    <form
+      action={(fd) => {
+        setSent(fd);
+        action(fd);
+      }}
+      className="space-y-4"
+    >
+      <input type="hidden" name="next" value={next} />
+      <div className="max-w-[140px]">
+        <ImageField name="logoUrl" label={t("Logo")} initial={r.logoUrl} aspect="aspect-square" crop={{ aspect: 1, outputWidth: 600, title: t("Adjust your logo") }} />
+        {fe.logoUrl && <p className="mt-1 text-xs font-semibold text-red-600">{t(fe.logoUrl)}</p>}
+      </div>
+      <Field label="Restaurant phone (customers call this about orders)" error={fe.phone}>
+        <input name="phone" className="input" type="tel" inputMode="tel" defaultValue={v("phone")} placeholder="70 123 456" required />
+      </Field>
+      <Field label="Street address" error={fe.address}>
+        <input name="address" className="input" defaultValue={v("address")} placeholder={t("Bliss Street, next to the pharmacy")} required />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Area / neighborhood" error={fe.area}>
+          <input name="area" className="input" defaultValue={v("area")} placeholder={t("Hamra")} />
+        </Field>
+        <Field label="City" error={fe.city}>
+          <input name="city" className="input" defaultValue={v("city")} placeholder={t("Beirut")} />
+        </Field>
+      </div>
+      <Field label="About your restaurant" hint="One or two sentences: what you're known for." error={fe.description}>
+        <textarea name="description" className="input" maxLength={600} rows={3} defaultValue={v("description")} placeholder={t("Fresh manakish baked to order since 1998. Try our zaatar with labneh.")} required />
+      </Field>
+      <Button type="submit" size="lg" className="w-full" loading={pending}>
+        {t("Save and continue")}
+      </Button>
+    </form>
+  );
+}
+
 type ZoneRow = { maxKm: string; fee: string };
 
-export function OrderingForm({ r, currencies, agreementAccepted }: { r: { avgPrepMinutes: string; deliveryEnabled: boolean; pickupEnabled: boolean; minOrder: string; currency: string; orderingEnabled: boolean; latitude: number | null; longitude: number | null; zones: ZoneRow[] }; currencies: string[]; agreementAccepted: boolean }) {
+export function OrderingForm({ r, currencies, agreementAccepted, next, submitLabel }: { next?: string; submitLabel?: string; r: { avgPrepMinutes: string; deliveryEnabled: boolean; pickupEnabled: boolean; minOrder: string; currency: string; orderingEnabled: boolean; latitude: number | null; longitude: number | null; zones: ZoneRow[] }; currencies: string[]; agreementAccepted: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState<FormState, FormData>(saveOrderingAction, undefined);
   const fe = state?.fieldErrors ?? {};
@@ -158,6 +203,7 @@ export function OrderingForm({ r, currencies, agreementAccepted }: { r: { avgPre
   };
   return (
     <form action={action} className="space-y-4">
+      {next && <input type="hidden" name="next" value={next} />}
       {state?.ok && <Alert tone="green">{state.message}</Alert>}
       {state?.error && <Alert tone="red">{state.error}</Alert>}
       <label className="flex items-center gap-3 rounded-xl bg-cream p-3 text-sm font-semibold">
@@ -261,7 +307,7 @@ export function OrderingForm({ r, currencies, agreementAccepted }: { r: { avgPre
         </div>
       )}
       <Button type="submit" loading={pending}>
-        {t("Save ordering settings")}
+        {t(submitLabel ?? "Save ordering settings")}
       </Button>
     </form>
   );

@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "./db";
 import { slugify } from "@/lib/slug";
 import { normalizeZones } from "@/lib/geo";
+import { setupHref } from "@/lib/setup-steps";
 
 export async function uniqueSlug(name: string, excludeId?: string) {
   const base = slugify(name);
@@ -25,16 +26,17 @@ export async function onboardingChecklist(restaurantId: string): Promise<Checkli
   ]);
   // Deleted while its dashboard was loading: no checklist rather than an error page.
   if (!r) return [];
+  // In the order of the guided setup (/dashboard/setup): the first reel before going live.
   return [
-    { key: "info", label: "Restaurant information", done: !!(r.displayName && r.address && r.description && r.logoUrl), href: "/dashboard/settings" },
-    { key: "phone", label: "Restaurant phone for order questions", done: !!r.phone, href: "/dashboard/settings" },
-    { key: "location", label: "Pin your restaurant on the map", done: r.latitude != null && r.longitude != null, href: "/dashboard/settings#ordering" },
-    { key: "fulfillment", label: "Delivery zones & pickup", done: (r.deliveryEnabled && normalizeZones(r.deliveryZones).length > 0) || (!r.deliveryEnabled && r.pickupEnabled), href: "/dashboard/settings#ordering" },
-    { key: "menu", label: "Upload your menu", done: r._count.menuItems > 0, href: "/dashboard/menu/import" },
-    { key: "photos", label: "Add menu photos", done: r._count.menuItems > 0 && withPhotos >= Math.ceil(r._count.menuItems / 2), href: "/dashboard/menu/photos" },
-    { key: "agreement", label: "Accept the commission agreement", done: !!r.agreementAcceptedAt, href: "/dashboard/agreement" },
-    { key: "publish", label: "Publish your profile", done: r.status === "ACTIVE" || r.status === "PENDING_APPROVAL", href: "/dashboard/publish" },
-    { key: "reels", label: "Upload your first reel", done: r._count.reels > 0, href: "/dashboard/reels/new" },
+    { key: "info", label: "Restaurant information", done: !!(r.displayName && r.address && r.description && r.logoUrl), href: setupHref("info") },
+    { key: "phone", label: "Restaurant phone for order questions", done: !!r.phone, href: setupHref("info") },
+    { key: "location", label: "Pin your restaurant on the map", done: r.latitude != null && r.longitude != null, href: setupHref("delivery") },
+    { key: "fulfillment", label: "Delivery zones & pickup", done: (r.deliveryEnabled && normalizeZones(r.deliveryZones).length > 0) || (!r.deliveryEnabled && r.pickupEnabled), href: setupHref("delivery") },
+    { key: "menu", label: "Upload your menu", done: r._count.menuItems > 0, href: setupHref("menu") },
+    { key: "photos", label: "Add menu photos", done: r._count.menuItems > 0 && withPhotos >= Math.ceil(r._count.menuItems / 2), href: setupHref("photos") },
+    { key: "reels", label: "Upload your first reel", done: r._count.reels > 0, href: setupHref("reel") },
+    { key: "agreement", label: "Accept the commission agreement", done: !!r.agreementAcceptedAt, href: setupHref("live") },
+    { key: "publish", label: "Publish your profile", done: r.status === "ACTIVE" || r.status === "PENDING_APPROVAL", href: setupHref("live") },
   ];
 }
 
