@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { buildVoiceLines, orderLinesPrompt, type VoiceMenuItem } from "@/lib/voice-order";
+
+const opt = (id: string, name: string, priceDeltaCents = 0, available = true) => ({ id, name, priceDeltaCents, available });
+const menu: VoiceMenuItem[] = [
+  {
+    id: "zaatar",
+    name: "Zaatar Manousheh",
+    description: "Thyme and olive oil",
+    priceCents: 150,
+    groups: [
+      { id: "size", name: "Size", type: "SINGLE", required: true, minSelect: 1, maxSelect: 1, options: [opt("s-small", "Small"), opt("s-large", "Large", 50)] },
+      { id: "add", name: "Add-ons", type: "MULTIPLE", required: false, minSelect: 0, maxSelect: 2, options: [opt("a-veg", "Vegetables (khodra)", 25), opt("a-cheese", "Cheese", 75), opt("a-gone", "Labneh", 50, false)] },
+    ],
+  },
+  { id: "pepsi", name: "Pepsi", description: null, priceCents: 100, groups: [] },
+];
+
+describe("voice order lines", () => {
+  it("shows the menu with short ids for dishes and options", () => {
+    const p = orderLinesPrompt("Manousheh Corner", menu);
+    expect(p).toContain("d1: Zaatar Manousheh $1.50");
+    expect(p).toContain("d1g2o1=Vegetables (khodra) (+$0.25)");
+    expect(p).not.toContain("Labneh"); // unavailable options aren't offered
+  });
+
+  it("builds priced cart lines and picks a required size the customer didn't say", () => {
+    const r = buildVoiceLines({ lines: [{ dish: "d1", quantity: 2, options: ["d1g2o1"], note: null }, { dish: "d2", quantity: 1, options: [], note: null }], missing: ["Diet Pepsi"] }, menu);
+    expect(r.lines).toHaveLength(2);
+    expect(r.lines[0]).toMatchObject({ menuItemId: "zaatar", quantity: 2, unitBaseCents: 150, unitOptionsCents: 25, selections: { size: ["s-small"], add: ["a-veg"] } });
+    expect(r.lines[0].summary).toEqual(["Small", "Vegetables (khodra)"]);
+    expect(r.picked).toEqual(["Zaatar Manousheh: Size Small"]);
+    expect(r.missing).toEqual(["Diet Pepsi"]);
+  });
+
+  it("ignores made-up dishes and options, unavailable options and silly quantities", () => {
+    const r = buildVoiceLines({ lines: [{ dish: "d9", quantity: 1, options: [] }, { dish: "d1", quantity: 500, options: ["d1g1o2", "d1g2o3", "x"], note: " well done " }] }, menu);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0]).toMatchObject({ quantity: 50, selections: { size: ["s-large"] }, unitOptionsCents: 50, note: "well done" });
+    expect(r.picked).toEqual([]);
+  });
+});

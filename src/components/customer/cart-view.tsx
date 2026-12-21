@@ -15,8 +15,9 @@ import { useEffect } from "react";
 import { useT } from "@/i18n/client";
 import { GroupPanel, StartGroupButton } from "./group-panel";
 import { useGroup } from "./group-store";
+import { AiOrderButton, VoiceOrderNotice } from "./ai-order";
 
-export function CartView() {
+export function CartView({ voice = null }: { voice?: { transcribe: boolean } | null }) {
   const t = useT();
   const { cart, ready, subtotalCents, updateQty, remove, clear } = useCart();
   const router = useRouter();
@@ -60,9 +61,19 @@ export function CartView() {
           <Spinner className="text-brand-500" />
         </div>
       ) : !cart || !cart.lines.length ? (
-        group ? null : <EmptyState icon={<ShoppingBag />} title={t("Your cart is empty")} body={t("Find something delicious in the reels and tap Order.")} action={<Link href="/" className="chip chip-active">{t("Watch reels")}</Link>} />
+        group ? null : (
+          <>
+            {voice && (
+              <div className="container-app pt-2">
+                <AiOrderButton transcribe={voice.transcribe} />
+              </div>
+            )}
+            <EmptyState icon={<ShoppingBag />} title={t("Your cart is empty")} body={t("Find something delicious in the reels and tap Order.")} action={<Link href="/" className="chip chip-active">{t("Watch reels")}</Link>} />
+          </>
+        )
       ) : (
         <div className="container-app">
+          <VoiceOrderNotice />
           <ul className="space-y-2.5">
             {cart.lines.map((l) => (
               <li key={l.key} className="card flex gap-3 p-3">

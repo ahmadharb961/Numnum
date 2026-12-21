@@ -1,0 +1,75 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import { prisma } from "./db";
+import { LIVE_DISH } from "./dish-visibility";
+import { getMainImages } from "./menu";
+import { SmartSearchError, smartSearchConfigured } from "./smart-search";
+import { MAX_SMART_TEXT } from "@/lib/smart-search";
+import { buildVoiceLines, ORDER_LINES_SCHEMA, orderLinesPrompt, PICK_RESTAURANT_SCHEMA, pickRestaurantPrompt, type VoiceMenuItem, type VoiceRestaurant } from "@/lib/voice-order";
+import { isOpenAt, type OpeningHours } from "@/lib/hours";
+
+async function ask(system: string, text: string, schema: Record<string, unknown>): Promise<unknown> {
+  try {
+    const msg = await new Anthropic().messages.create({
+      model: "claude-haiku-5-5",
+      max_tokens: 4000,
+      output_config: { effort: "low", format: { type: "json_schema", schema } },
+      system,
+      messages: [{ role: "user", content: text }],
+    });
+    const block = msg.content.find((b) => b.type === "text");
+    if (msg.stop_reason === "refusal" || !block || block.type !== "text") throw new SmartSearchError("Try saying it another way");
+    return JSON.parse(block.text);
+  } catch (e) {
+    if (e instanceof SmartSearchError) throw e;
+    if (e instanceof Anthropic.RateLimitError) throw new SmartSearchError("Voice ordering is busy. Try again in a moment.");
+    console.error("[voice-order]", e);
+    throw new SmartSearchError("Voice ordering isn't available right now. Try again in a minute.");
+  }
+}
+
+/**
+ * "a zaatar man2ousheh from Manousheh Corner with khodra and a Diet Pepsi" → the restaurant and cart
+ * lines (never an order: the customer checks the cart and places it). Two short steps: find the
+ * restaurant among those taking orders, then match the dishes and options on its real menu.
+ */
+export async function voiceOrder(text: string, blockedIds: string[] = []) {
+  const said = text.trim().slice(0, MAX_SMART_TEXT);
+  if (!said) throw new SmartSearchError("Say what you'd like to order");
+  if (!smartSearchConfigured()) throw new SmartSearchError("Voice ordering isn't set up yet");
+
+  const open = await prisma.restaurant.findMany({
+    where: { status: "ACTIVE", orderingEnabled: true, agreementAcceptedAt: { not: null }, ...(blockedIds.length ? { id: { notIn: blockedIds } } : {}) },
+    select: { id: true, displayName: true, cuisine: true, area: true, slug: true, currency: true, openingHours: true },
+    orderBy: { displayName: "asc" },
+    take: 300,
+  });
+  const list: VoiceRestaurant[] = open.map((r) => ({ id: r.id, name: r.displayName, cuisine: r.cuisine, area: r.area }));
+  const pick = (await ask(pickRestaurantPrompt(list), said, PICK_RESTAURANT_SCHEMA)) as { restaurant?: unknown };
+  const r = open.find((x) => x.id === pick.restaurant);
+  if (!r) throw new SmartSearchError("Say which restaurant to order from, for example “from Manousheh Corner”.");
+  if (isOpenAt(r.openingHours as OpeningHours) === false) throw new SmartSearchError(`${r.displayName} is closed right now`);
+
+  const items = await prisma.menuItem.findMany({
+    where: { restaurantId: r.id, ...LIVE_DISH, available: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    take: 400,
+    include: { customizations: { orderBy: { sortOrder: "asc" }, include: { group: { include: { options: { orderBy: { sortOrder: "asc" } } } } } } },
+  });
+  const menu: VoiceMenuItem[] = items.map((m) => ({
+    id: m.id,
+    name: m.name,
+    description: m.description,
+    priceCents: m.priceCents,
+    groups: m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) })),
+  }));
+  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu), said, ORDER_LINES_SCHEMA), menu);
+  if (!result.lines.length) throw new SmartSearchError(result.missing.length ? `${r.displayName} doesn't have ${result.missing.join(", ")}.` : `I couldn't find those dishes at ${r.displayName}. Try again.`);
+  const images = await getMainImages(result.lines.map((l) => l.menuItemId));
+  return {
+    restaurant: { id: r.id, slug: r.slug, name: r.displayName, currency: r.currency },
+    lines: result.lines.map((l) => ({ ...l, imageUrl: images.get(l.menuItemId)?.thumbUrl ?? null, reelId: null })),
+    missing: result.missing,
+    picked: result.picked,
+  };
+}
