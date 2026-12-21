@@ -10,6 +10,8 @@ export class SmartSearchError extends Error {
 
 /** True when the AI key is in the hosting settings (the mic button hides otherwise). */
 export const smartSearchConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
+/** Server speech-to-text needs a Cloudflare token allowed to use Workers AI (CLOUDFLARE_AI_API_TOKEN). */
+export const transcribeConfigured = () => Boolean(process.env.CLOUDFLARE_AI_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID);
 
 /** "a chicken burger under $6 in Beirut" → { type: dishes, category: burgers, q: chicken, maxPrice: 6, area: Beirut }. */
 export async function understandSearch(text: string): Promise<SmartFilters> {
@@ -49,7 +51,7 @@ export async function transcribe(audio: ArrayBuffer): Promise<string> {
   if (!audio.byteLength) throw new SmartSearchError("Nothing was recorded. Try again.");
   if (audio.byteLength > MAX_AUDIO_BYTES) throw new SmartSearchError("That was too long. Keep it short.");
   const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const token = process.env.CLOUDFLARE_AI_API_TOKEN || process.env.CLOUDFLARE_STREAM_API_TOKEN;
+  const token = process.env.CLOUDFLARE_AI_API_TOKEN;
   if (!account || !token) throw new SmartSearchError("Voice search isn't set up yet");
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/openai/whisper-large-v3-turbo`, {
     method: "POST",
