@@ -4,6 +4,8 @@ import { getBlocks } from "@/server/blocks";
 import { browseRestaurants, facets } from "@/server/search";
 import { offersCount } from "@/server/offers";
 import { Flame } from "lucide-react";
+import { AiOrderButton } from "@/components/customer/ai-order";
+import { smartSearchConfigured, transcribeConfigured } from "@/server/smart-search";
 import { customerLocation } from "@/server/location";
 import { quoteDelivery } from "@/lib/geo";
 import { LocationChip } from "@/components/customer/location-picker";
@@ -44,8 +46,11 @@ export default async function RestaurantsPage({ searchParams }: { searchParams: 
         </div>
       }
       banner={
-        offers > 0 ? (
-          // NumOffers comes first: restaurants with offers and deals right now.
+        <div className="space-y-3">
+          {/* Order by voice: AI fills the cart, the customer checks it and places the order. */}
+          {smartSearchConfigured() && <AiOrderButton transcribe={transcribeConfigured()} />}
+          {offers > 0 && (
+            // NumOffers: restaurants with offers and deals right now.
           <Link href="/offers" prefetch className="card flex items-center gap-3 bg-gradient-to-r from-brand-600 to-brand-500 p-4 text-white active:scale-[0.99]" data-testid="numoffers-banner">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20">
               <Flame className="h-6 w-6" />
@@ -56,7 +61,8 @@ export default async function RestaurantsPage({ searchParams }: { searchParams: 
             </span>
             <span className="text-xl font-black rtl:-scale-x-100">›</span>
           </Link>
-        ) : null
+          )}
+        </div>
       }
       footer={
         <Link href="/business" className="text-sm font-semibold text-brand-600">
