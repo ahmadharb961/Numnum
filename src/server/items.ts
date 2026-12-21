@@ -4,12 +4,13 @@ import { dealForDish, percentForDish } from "@/lib/deals";
 import { placeLabel } from "@/lib/utils";
 import { getCurrentUser } from "./auth";
 import { prisma } from "./db";
+import { LIVE_DISH } from "@/server/dish-visibility";
 
 export async function getPublicItem(id: string) {
   // Everything at once: the dish, its reviews (leaving out people the visitor blocked) and the star counts.
   const [item, reviews, dist, dealMap] = await Promise.all([
     prisma.menuItem.findFirst({
-      where: { id, archived: false, restaurant: { status: "ACTIVE" } },
+      where: { id, ...LIVE_DISH, restaurant: { status: "ACTIVE" } },
       include: {
         restaurant: { select: { id: true, slug: true, displayName: true, logoUrl: true, currency: true, verificationStatus: true, orderingEnabled: true, area: true, city: true } },
         images: { orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }], include: { asset: { select: { url: true, thumbUrl: true, width: true, height: true } } } },

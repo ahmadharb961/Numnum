@@ -3,6 +3,7 @@ import { prisma } from "./db";
 import { allLiveDeals } from "./deals";
 import { quoteDelivery, type LatLng } from "@/lib/geo";
 import { dealPrice, type DealLike } from "@/lib/deals";
+import { LIVE_DISH } from "@/server/dish-visibility";
 
 // NumOffers: every restaurant running an offer or deal right now, with the dishes it makes cheaper.
 
@@ -56,9 +57,9 @@ export async function offerRestaurants(blockedIds: string[], loc: LatLng | null)
   const dishIds = [...new Set(restaurants.flatMap((r) => (byRestaurant.get(r.id) ?? []).map((d) => d.menuItemId).filter((x): x is string => !!x)))];
   const dishSelect = { id: true, restaurantId: true, name: true, priceCents: true, currency: true, images: { orderBy: [{ isMain: "desc" as const }, { sortOrder: "asc" as const }], take: 1, select: { asset: { select: { url: true, thumbUrl: true } } } } };
   const [onDeal, popular] = await Promise.all([
-    dishIds.length ? prisma.menuItem.findMany({ where: { id: { in: dishIds }, archived: false, available: true }, select: dishSelect }) : Promise.resolve([]),
+    dishIds.length ? prisma.menuItem.findMany({ where: { id: { in: dishIds }, ...LIVE_DISH, available: true }, select: dishSelect }) : Promise.resolve([]),
     prisma.menuItem.findMany({
-      where: { restaurantId: { in: restaurants.map((r) => r.id) }, archived: false, available: true },
+      where: { restaurantId: { in: restaurants.map((r) => r.id) }, ...LIVE_DISH, available: true },
       orderBy: [{ ratingCount: "desc" }, { viewCount: "desc" }],
       select: dishSelect,
       take: restaurants.length * 12,

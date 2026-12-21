@@ -13,8 +13,8 @@ import { normalizePhone } from "@/lib/phone";
 import { parseAmount } from "@/lib/money";
 import { DAYS, isValidTime, type OpeningHours } from "@/lib/hours";
 import { isValidLatLng, MAX_ZONE_KM, normalizeZones, type DeliveryZone } from "@/lib/geo";
-import { uniqueSlug } from "@/server/restaurants";
-import { isSetupHref } from "@/lib/setup-steps";
+import { onboardingChecklist, uniqueSlug } from "@/server/restaurants";
+import { isSetupHref, PUBLISH_REQUIRED } from "@/lib/setup-steps";
 import type { FormState } from "./auth";
 import type { ActionResult } from "./menu";
 
@@ -84,10 +84,11 @@ export async function saveProfileAction(_: FormState, form: FormData): Promise<F
 const setupInfoSchema = z.object({
   phone: z.string().trim().min(1, "Enter the number customers can call about orders"),
   address: z.string().trim().min(3, "Enter your street address").max(200),
-  area: z.string().trim().max(80).optional(),
-  city: z.string().trim().max(80).optional(),
+  area: z.string().trim().min(2, "Enter your area").max(80),
+  city: z.string().trim().min(2, "Enter your city").max(80),
   description: z.string().trim().min(10, "Write a sentence or two about your food").max(600),
   logoUrl: z.string().optional(),
+  coverUrl: z.string().optional(),
 });
 
 /** Guided setup, step 1: only the fields on that screen are saved (the rest of the profile is kept). */
@@ -98,11 +99,16 @@ export async function saveSetupInfoAction(_: FormState, form: FormData): Promise
   const d = parsed.data;
   const p = normalizePhone(d.phone);
   if (!p.ok) return { fieldErrors: { phone: p.error } };
-  const logo = d.logoUrl ? await prisma.mediaAsset.findFirst({ where: { restaurantId: ctx.restaurant.id, url: d.logoUrl }, select: { url: true } }) : null;
-  if (!logo && !ctx.restaurant.logoUrl) return { fieldErrors: { logoUrl: "Add your logo" } };
+  // Only images this restaurant uploaded; otherwise keep what it already has.
+  const own = (url?: string) => (url ? prisma.mediaAsset.findFirst({ where: { restaurantId: ctx.restaurant.id, url }, select: { url: true } }) : null);
+  const [logo, cover] = await Promise.all([own(d.logoUrl), own(d.coverUrl)]);
+  const missing: Record<string, string> = {};
+  if (!logo && !ctx.restaurant.logoUrl) missing.logoUrl = "Add your logo";
+  if (!cover && !ctx.restaurant.coverUrl) missing.coverUrl = "Add a banner photo";
+  if (Object.keys(missing).length) return { fieldErrors: missing };
   await prisma.restaurant.update({
     where: { id: ctx.restaurant.id },
-    data: { phone: p.e164, address: d.address, area: d.area || null, city: d.city || null, description: d.description, logoUrl: logo?.url ?? undefined },
+    data: { phone: p.e164, address: d.address, area: d.area || null, city: d.city || null, description: d.description, logoUrl: logo?.url ?? undefined, coverUrl: cover?.url ?? undefined },
   });
   revalidatePath("/dashboard", "layout");
   const next = form.get("next");
@@ -145,6 +151,7 @@ export async function saveOrderingAction(_: FormState, form: FormData): Promise<
   }
   const sorted = normalizeZones(zones);
   if (new Set(sorted.map((z) => z.maxKm)).size !== sorted.length) return { fieldErrors: { zones: "Each zone needs a different distance" } };
+  if (isSetupHref(form.get("next")) && !hasPin && r.latitude == null) return { fieldErrors: { location: "Pin your restaurant on the map so drivers and customers can find it" } };
   if (deliveryEnabled && !hasPin) return { fieldErrors: { location: "Pin your restaurant on the map — delivery distance is measured from it" } };
   if (deliveryEnabled && !sorted.length) return { fieldErrors: { zones: "Add at least one delivery zone (e.g. up to 5 km)" } };
 
@@ -194,9 +201,8 @@ export async function publishProfileAction(): Promise<ActionResult> {
   const ctx = await requireRestaurant("OWNER");
   const r = ctx.restaurant;
   const s = await getSettings();
-  const items = await prisma.menuItem.count({ where: { restaurantId: r.id, archived: false } });
-  const missing = [!r.displayName && "restaurant name", !r.phone && "restaurant phone", !items && "at least one menu item", !r.agreementAcceptedAt && "commission agreement"].filter(Boolean);
-  if (missing.length) return { ok: false, error: `Before publishing, add: ${missing.join(", ")}` };
+  const missing = (await onboardingChecklist(r.id)).filter((c) => PUBLISH_REQUIRED.includes(c.key) && !c.done).map((c) => c.label);
+  if (missing.length) return { ok: false, error: `Before publishing, finish: ${missing.join(", ")}` };
   if (r.status === "ACTIVE") return { ok: true, message: "Already live" };
   if (r.status === "SUSPENDED") return { ok: false, error: "Your account is suspended. Contact support." };
   const next = s.requireRestaurantApproval ? "PENDING_APPROVAL" : "ACTIVE";

@@ -4,6 +4,7 @@ import { dealText, percentForDish, type DealLike } from "@/lib/deals";
 import { cache } from "react";
 import { getCurrentUser } from "./auth";
 import { prisma } from "./db";
+import { LIVE_DISH } from "@/server/dish-visibility";
 
 /**
  * The public restaurant page: loaded once per request (page + metadata). Every query starts at once
@@ -16,11 +17,11 @@ export const getPublicRestaurant = cache(async function getPublicRestaurant(key:
       where,
       include: {
         menuCategories: { orderBy: { sortOrder: "asc" } },
-        _count: { select: { menuItems: { where: { archived: false } }, reels: { where: { visibility: "PUBLISHED", status: "READY", creatorId: null } } } },
+        _count: { select: { menuItems: { where: { ...LIVE_DISH } }, reels: { where: { visibility: "PUBLISHED", status: "READY", creatorId: null } } } },
       },
     }),
     prisma.menuItem.findMany({
-      where: { restaurant: where, archived: false },
+      where: { restaurant: where, ...LIVE_DISH },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: {
         id: true, name: true, description: true, priceCents: true, currency: true, ratingAvg: true, ratingCount: true, available: true, menuCategoryId: true, dietaryLabels: true,
@@ -28,7 +29,7 @@ export const getPublicRestaurant = cache(async function getPublicRestaurant(key:
       },
     }),
     prisma.reel.findMany({
-      where: { restaurant: where, visibility: "PUBLISHED", status: "READY", menuItem: { archived: false }, creatorId: null },
+      where: { restaurant: where, visibility: "PUBLISHED", status: "READY", menuItem: { ...LIVE_DISH }, creatorId: null },
       orderBy: { publishedAt: "desc" },
       select: { id: true, posterUrl: true, viewCount: true, menuItem: { select: { name: true } } },
     }),

@@ -30,6 +30,7 @@ export async function makeRestaurant(overrides: Partial<{ name: string; currency
   });
   const burger = await prisma.menuItem.create({ data: { restaurantId: r.id, sku: "BRG001", name: "Double Smash Burger", priceCents: r.currency === "LBP" ? 671250 : 750, currency: r.currency } });
   const fries = await prisma.menuItem.create({ data: { restaurantId: r.id, sku: "SD001", name: "French Fries", priceCents: r.currency === "LBP" ? 268500 : 300, currency: r.currency } });
+  await givePhotos(r.id);
   const extras = await prisma.customizationGroup.create({
     data: { restaurantId: r.id, name: "Extras", type: "MULTIPLE", maxSelect: 3, options: { create: [{ name: "Extra cheese", priceDeltaCents: r.currency === "LBP" ? 89500 : 100 }, { name: "Bacon", priceDeltaCents: 150 }] } },
     include: { options: true },
@@ -59,4 +60,13 @@ let u = 0;
 export async function makeCustomer() {
   u++;
   return prisma.user.create({ data: { email: `customer${u}-${Date.now()}@test.dev`, passwordHash: "x", name: `Customer ${u}`, roles: { create: { role: "CUSTOMER" } } } });
+}
+
+/** Customers only see dishes with a photo: give every dish of a restaurant one. */
+export async function givePhotos(restaurantId: string) {
+  const items = await prisma.menuItem.findMany({ where: { restaurantId, images: { none: {} } }, select: { id: true, sku: true } });
+  for (const it of items) {
+    const asset = await prisma.mediaAsset.create({ data: { restaurantId, kind: "IMAGE", storageKey: `test/${it.id}.jpg`, url: `https://example.com/${it.sku}.jpg`, mimeType: "image/jpeg", sizeBytes: 1000 } });
+    await prisma.menuItemImage.create({ data: { menuItemId: it.id, assetId: asset.id, isMain: true } });
+  }
 }

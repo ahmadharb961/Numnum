@@ -4,6 +4,7 @@ import { prisma } from "./db";
 import { unstable_cache } from "next/cache";
 import { getMainImages } from "./menu";
 import { attachDeals, publicReelWhere, reelCardSelect, toPublicReel } from "./feed";
+import { LIVE_DISH } from "@/server/dish-visibility";
 
 export type SearchParams = {
   q?: string;
@@ -86,7 +87,7 @@ export function rankByMatch<T extends { name: string; description: string | null
 }
 
 function itemWhere(p: SearchParams): Prisma.MenuItemWhereInput {
-  const and: Prisma.MenuItemWhereInput[] = [{ archived: false, restaurant: restaurantWhere(p) }];
+  const and: Prisma.MenuItemWhereInput[] = [{ ...LIVE_DISH, restaurant: restaurantWhere(p) }];
   if (p.q) {
     and.push({
       OR: queryVariants(p.q).flatMap((q) => [
@@ -148,14 +149,14 @@ export async function searchRestaurants(p: SearchParams) {
         { cuisine: { contains: q, mode: "insensitive" } },
         { area: { contains: q, mode: "insensitive" } },
         { description: { contains: q, mode: "insensitive" } },
-        { menuItems: { some: { archived: false, OR: [{ name: { contains: q, mode: "insensitive" } }, { foodCategory: { name: { contains: q, mode: "insensitive" } } }] } } },
+        { menuItems: { some: { ...LIVE_DISH, OR: [{ name: { contains: q, mode: "insensitive" } }, { foodCategory: { name: { contains: q, mode: "insensitive" } } }] } } },
       ] satisfies Prisma.RestaurantWhereInput[]),
     });
   }
-  if (p.category) (where.AND as Prisma.RestaurantWhereInput[]).push({ menuItems: { some: { archived: false, foodCategory: { slug: p.category } } } });
+  if (p.category) (where.AND as Prisma.RestaurantWhereInput[]).push({ menuItems: { some: { ...LIVE_DISH, foodCategory: { slug: p.category } } } });
   return prisma.restaurant.findMany({
     where,
-    select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, avgPrepMinutes: true, latitude: true, longitude: true, deliveryZones: true, _count: { select: { menuItems: { where: { archived: false } } } } },
+    select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, avgPrepMinutes: true, latitude: true, longitude: true, deliveryZones: true, _count: { select: { menuItems: { where: { ...LIVE_DISH } } } } },
     orderBy: [{ verificationStatus: "asc" }, { ratingCount: "desc" }, { totalReelViews: "desc" }],
     skip: ((p.page ?? 1) - 1) * PAGE,
     take: PAGE,
@@ -170,12 +171,12 @@ export async function browseRestaurants(blockedIds: string[]) {
   const [rows, served] = await Promise.all([
     prisma.restaurant.findMany({
       where: restaurantWhere({ blockedIds }),
-      select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, avgPrepMinutes: true, latitude: true, longitude: true, deliveryZones: true, _count: { select: { menuItems: { where: { archived: false } } } } },
+      select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, avgPrepMinutes: true, latitude: true, longitude: true, deliveryZones: true, _count: { select: { menuItems: { where: { ...LIVE_DISH } } } } },
       orderBy: [{ verificationStatus: "asc" }, { ratingCount: "desc" }, { totalReelViews: "desc" }],
       take: 500,
     }),
     prisma.menuItem.findMany({
-      where: { archived: false, foodCategoryId: { not: null }, restaurant: { status: "ACTIVE" } },
+      where: { ...LIVE_DISH, foodCategoryId: { not: null }, restaurant: { status: "ACTIVE" } },
       select: { restaurantId: true, foodCategory: { select: { slug: true } } },
       distinct: ["restaurantId", "foodCategoryId"],
     }),

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Alert } from "@/components/ui/misc";
 import Link from "@/components/link";
 import { Plus, Upload, Image as ImageIcon } from "lucide-react";
 import { requireRestaurant, canAccess } from "@/server/auth";
@@ -24,6 +25,7 @@ export default async function MenuPage({ searchParams }: { searchParams: Promise
     prisma.menuItem.findMany({ where: { restaurantId: r.id, archived: showArchived }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, sku: true, name: true, priceCents: true, currency: true, available: true, menuCategoryId: true, ratingAvg: true, ratingCount: true, _count: { select: { images: true, reels: true, customizations: true } } } }),
   ]);
   const images = await getMainImages(items.map((i) => i.id));
+  const drafts = items.filter((i) => i._count.images === 0).length;
   const manager = canAccess(ctx.staffRole, "MANAGER");
   return (
     <DashPage
@@ -45,6 +47,14 @@ export default async function MenuPage({ searchParams }: { searchParams: Promise
         )
       }
     >
+      {!showArchived && drafts > 0 && (
+        <Alert tone="amber" className="mb-4">
+          {t(drafts === 1 ? "1 dish has no photo, so customers can't see it yet." : "{n} dishes have no photo, so customers can't see them yet.", { n: drafts })}{" "}
+          <Link href="/dashboard/menu/photos" className="font-semibold underline">
+            {t("Add photos")}
+          </Link>
+        </Alert>
+      )}
       <MenuManager
         manager={manager}
         showArchived={showArchived}
