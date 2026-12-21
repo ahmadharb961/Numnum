@@ -156,7 +156,7 @@ export async function searchRestaurants(p: SearchParams) {
   if (p.category) (where.AND as Prisma.RestaurantWhereInput[]).push({ menuItems: { some: { ...LIVE_DISH, foodCategory: { slug: p.category } } } });
   return prisma.restaurant.findMany({
     where,
-    select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, avgPrepMinutes: true, latitude: true, longitude: true, deliveryZones: true, _count: { select: { menuItems: { where: { ...LIVE_DISH } } } } },
+    select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, orderingEnabled: true, avgPrepMinutes: true, latitude: true, longitude: true, deliveryZones: true, _count: { select: { menuItems: { where: { ...LIVE_DISH } } } } },
     orderBy: [{ verificationStatus: "asc" }, { ratingCount: "desc" }, { totalReelViews: "desc" }],
     skip: ((p.page ?? 1) - 1) * PAGE,
     take: PAGE,
@@ -171,7 +171,7 @@ export async function browseRestaurants(blockedIds: string[]) {
   const [rows, served] = await Promise.all([
     prisma.restaurant.findMany({
       where: restaurantWhere({ blockedIds }),
-      select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, avgPrepMinutes: true, latitude: true, longitude: true, deliveryZones: true, _count: { select: { menuItems: { where: { ...LIVE_DISH } } } } },
+      select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, orderingEnabled: true, avgPrepMinutes: true, latitude: true, longitude: true, deliveryZones: true, _count: { select: { menuItems: { where: { ...LIVE_DISH } } } } },
       orderBy: [{ verificationStatus: "asc" }, { ratingCount: "desc" }, { totalReelViews: "desc" }],
       take: 500,
     }),

@@ -58,6 +58,8 @@ export default async function RestaurantPage({ params }: { params: Promise<{ slu
   const dq = loc ? quoteDelivery(r, loc) : null;
   const hours = (r.openingHours ?? {}) as OpeningHours;
   const open = isOpenAt(hours);
+  // Offline from the dashboard counts as closed, so customers see it straight away.
+  const closed = !r.orderingEnabled || open === false;
   const social = (r.socialLinks ?? {}) as Record<string, string>;
   const mapsHref = r.mapsUrl || (r.latitude && r.longitude ? `https://maps.google.com/?q=${r.latitude},${r.longitude}` : r.address ? `https://maps.google.com/?q=${encodeURIComponent(`${r.displayName} ${r.address}`)}` : null);
 
@@ -289,10 +291,15 @@ export default async function RestaurantPage({ params }: { params: Promise<{ slu
                 <MapPin className="h-4 w-4" /> {placeLabel(r.area, r.city)}
               </span>
             )}
-            {open === false && <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-xs font-bold">{t("Closed now")}</span>}
+            {closed && <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-extrabold text-white">{t("Closed now")}</span>}
           </div>
         )}
         {r.description && <p className="mt-2 line-clamp-2 text-[15px] text-ink-soft">{r.description}</p>}
+        {closed && (
+          <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" data-testid="restaurant-closed">
+            <b>{t("Closed now")}</b> · {t("{name} isn't taking orders right now. You can still browse the menu.", { name: r.displayName })}
+          </div>
+        )}
 
         {/* Stats */}
         <div className="mt-4 grid grid-cols-5 divide-x divide-brand-100 rounded-2xl bg-brand-50/70 py-3.5 ring-1 ring-brand-100 rtl:divide-x-reverse" data-testid="restaurant-stats">

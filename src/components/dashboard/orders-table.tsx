@@ -357,7 +357,7 @@ function Progress({ status, delivery, t }: { status: OrderStatusKey; delivery: b
       {steps.map((label, i) => (
         <li key={i} className="relative flex flex-1 flex-col items-center gap-1 text-center" aria-current={i === at ? "step" : undefined}>
           {i > 0 && <span className={cn("absolute end-1/2 top-3.5 h-0.5 w-full -translate-y-1/2", i <= at ? "bg-blue-600" : "bg-black/10")} aria-hidden />}
-          <span className={cn("relative grid h-7 w-7 place-items-center rounded-full border-2", i <= at ? "border-blue-600 bg-blue-600 text-white" : "border-black/20 bg-white")}>
+          <span className={cn("relative z-10 grid h-7 w-7 place-items-center rounded-full border-2", i <= at ? "border-blue-600 bg-blue-600 text-white" : "border-black/20 bg-white")}>
             {i <= at && <Check className="h-4 w-4" strokeWidth={3} />}
           </span>
           <span className={cn("text-xs leading-tight", i === at ? "font-bold text-blue-700" : i < at ? "text-ink-soft" : "text-ink-muted")}>{label}</span>
@@ -388,9 +388,10 @@ function NextSteps({ order: o, delivery, t, pending, act, onFail }: { order: Ord
       <button type="button" onClick={onFail} className="block w-full py-1 text-center text-sm font-bold text-red-600">
         {delivery ? t("Canceled / not delivered") : t("Canceled / not picked up")}
       </button>
-      <button type="button" disabled={pending} onClick={() => act(o.id, next.a)} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 px-4 text-lg font-extrabold text-white shadow-lg shadow-brand-500/25 transition active:scale-[0.98] disabled:opacity-60" data-testid="order-next-step">
-        <span className="flex-1 text-center">{next.label}</span>
-        <ArrowRight className="h-6 w-6 shrink-0 rtl:rotate-180" />
+      <button type="button" disabled={pending} onClick={() => act(o.id, next.a)} className="relative flex h-14 w-full items-center justify-center rounded-2xl bg-brand-500 px-12 text-lg font-extrabold text-white shadow-lg shadow-brand-500/25 transition active:scale-[0.98] disabled:opacity-60" data-testid="order-next-step">
+        {/* The arrow sits on the edge so the label stays exactly centred. */}
+        <span className="text-center">{next.label}</span>
+        <ArrowRight className="absolute end-5 top-1/2 h-6 w-6 -translate-y-1/2 rtl:rotate-180" />
       </button>
     </>
   );

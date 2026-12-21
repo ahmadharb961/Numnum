@@ -73,12 +73,14 @@ export function DishCard({ item }: { item: { id: string; name: string; descripti
   );
 }
 
-export function RestaurantCard({ r, delivery }: { delivery?: { km: number | null; deliverable: boolean; feeCents: number | null } | null; r: { slug: string; displayName: string; logoUrl: string | null; coverUrl: string | null; cuisine: string | null; area: string | null; city: string | null; verificationStatus: string; ratingAvg: number; ratingCount: number; deliveryEnabled: boolean; pickupEnabled: boolean; openingHours: unknown; avgPrepMinutes?: number | null; _count?: { menuItems: number } } }) {
+export function RestaurantCard({ r, delivery }: { delivery?: { km: number | null; deliverable: boolean; feeCents: number | null } | null; r: { slug: string; displayName: string; logoUrl: string | null; coverUrl: string | null; cuisine: string | null; area: string | null; city: string | null; verificationStatus: string; ratingAvg: number; ratingCount: number; deliveryEnabled: boolean; pickupEnabled: boolean; openingHours: unknown; orderingEnabled?: boolean; avgPrepMinutes?: number | null; _count?: { menuItems: number } } }) {
   const t = useT();
   const locale = useLocale();
   // Worked out after hydration: the server and the browser may disagree at opening/closing time.
   const now = useNow();
   const open = now == null ? null : isOpenAt(r.openingHours as OpeningHours, new Date(now));
+  // Switched offline from the dashboard, or outside opening hours: clearly closed.
+  const closed = r.orderingEnabled === false || open === false;
   const prep = r.avgPrepMinutes ?? null;
   return (
     <Link href={`/r/${r.slug}`} prefetch className="card block overflow-hidden active:scale-[0.99]">
@@ -87,7 +89,11 @@ export function RestaurantCard({ r, delivery }: { delivery?: { km: number | null
           // eslint-disable-next-line @next/next/no-img-element
           <img src={r.coverUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
         )}
-        {open !== null && <Badge tone={open ? "green" : "gray"} className="absolute end-3 top-3 bg-white/95 shadow-sm">{open ? t("Open now") : t("Closed")}</Badge>}
+        {closed ? (
+          <span className="absolute end-3 top-3 rounded-full bg-red-600 px-3 py-1 text-xs font-extrabold text-white shadow-md" data-testid="closed-badge">{t("Closed now")}</span>
+        ) : (
+          open && <Badge tone="green" className="absolute end-3 top-3 bg-white/95 shadow-sm">{t("Open now")}</Badge>
+        )}
         <div className="absolute bottom-3 start-3 h-16 w-16 overflow-hidden rounded-2xl border-[3px] border-white bg-white shadow-lg">
           {r.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
