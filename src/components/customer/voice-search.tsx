@@ -42,7 +42,7 @@ async function postJson<T>(url: string, body: BodyInit, type: string): Promise<T
  * The short recording is transcribed on the server (Arabic, English or both), or by the browser where
  * recording isn't possible; then AI turns the sentence into filters (see lib/smart-search).
  */
-export function VoiceSearch({ onFilters }: { onFilters: (f: SmartFilters, said: string) => void }) {
+export function VoiceSearch({ onFilters, transcribe }: { onFilters: (f: SmartFilters, said: string) => void; transcribe: boolean }) {
   const t = useT();
   const locale = useLocale();
   const [phase, setPhase] = useState<"idle" | "listening" | "thinking">("idle");
@@ -140,7 +140,8 @@ export function VoiceSearch({ onFilters }: { onFilters: (f: SmartFilters, said: 
     setPhase("listening");
     // Recording + Whisper first: it hears Arabic, English or a mix of both without being told which.
     // The browser's recognizer (one language at a time) is only the fallback.
-    if (typeof MediaRecorder !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function") return void recordAndTranscribe();
+    const canRecord = transcribe && typeof MediaRecorder !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function";
+    if (canRecord) return void recordAndTranscribe();
     const Ctor = browserRecognition();
     if (Ctor) return listenInBrowser(Ctor);
     setPhase("idle");

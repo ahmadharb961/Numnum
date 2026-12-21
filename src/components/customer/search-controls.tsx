@@ -33,7 +33,7 @@ export function rememberSearch(q: string) {
   } catch {}
 }
 
-export function SearchControls({ facets, locationLabel, voice = false }: { facets: Facets; locationLabel: string | null; voice?: boolean }) {
+export function SearchControls({ facets, locationLabel, voice = null }: { facets: Facets; locationLabel: string | null; voice?: { transcribe: boolean } | null }) {
   const t = useT();
   const locale = useLocale();
   const pathname = usePathname();
@@ -152,7 +152,7 @@ export function SearchControls({ facets, locationLabel, voice = false }: { facet
               </button>
             )}
           </label>
-          {voice && <VoiceSearch onFilters={applyVoice} />}
+          {voice && <VoiceSearch onFilters={applyVoice} transcribe={voice.transcribe} />}
           <button onClick={() => setOpen(true)} className="relative grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-black/10 bg-white" aria-label={t("Filters")}>
             <SlidersHorizontal className="h-5 w-5" />
             {activeFilters > 0 && <span className="absolute -end-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-brand-500 text-[10px] font-bold text-white">{activeFilters}</span>}
