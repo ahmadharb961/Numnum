@@ -64,9 +64,11 @@ export function orderLinesPrompt(restaurant: string, menu: VoiceMenuItem[]) {
 Turn what they say into order lines using ONLY this menu:
 ${rows.join("\n")}
 
-For each thing they want: dish = its id (d1, d2…), quantity (default 1), options = ids of the options they asked for (e.g. "with khodra" → the vegetables option of that dish). Only pick options they said; leave out required ones they didn't mention. note = a short special request that no option covers (e.g. "well done"), else null.
+For each thing they want: dish = its id (d1, d2…), quantity (default 1), options = ids of the options they asked for (e.g. "with khodra" → the vegetables option of that dish, if it has one). Only pick options they said; leave out required ones they didn't mention.
+note = in English, every extra or change they asked for on that dish that no option covers, e.g. "with vegetables (khodra)", "well done", "extra toum". Never drop a request: if there is no option for it, it goes in the note. Else null.
+If they name a kind of food rather than a dish (e.g. "pizza", "a burger"), pick the one dish on the menu that fits best.
 A drink or side they name is its own line if it is a dish on the menu.
-missing = what they asked for that this menu doesn't have, in their words (e.g. "Diet Pepsi"). Never invent dishes.`;
+missing = drinks or dishes they asked for that this menu doesn't have at all, in their words (e.g. "Diet Pepsi"). Never put something in missing that you added as a line. Never invent dishes.`;
 }
 
 type Raw = { lines?: { dish?: unknown; quantity?: unknown; options?: unknown; note?: unknown }[]; missing?: unknown };
@@ -104,5 +106,5 @@ export function buildVoiceLines(raw: unknown, menu: VoiceMenuItem[]): VoiceOrder
     const note = typeof l.note === "string" && l.note.trim() ? l.note.trim().slice(0, 200) : null;
     lines.push({ menuItemId: m.id, name: m.name, unitBaseCents: m.priceCents, unitOptionsCents: v.unitOptionsCents, quantity, selections, summary: v.chosen.map((c) => c.optionName), note });
   }
-  return { lines, missing, picked };
+  return { lines, missing: [...new Set(missing)], picked: [...new Set(picked)] };
 }
