@@ -2,6 +2,7 @@ import { prisma } from "@/server/db";
 import { loadCustomerOrder } from "@/server/order-view";
 import { getMainImages } from "@/server/menu";
 import { errorResponse, json } from "@/server/http";
+import { LIVE_DISH } from "@/server/dish-visibility";
 
 /**
  * Rebuilds cart lines from a past order using today's menu: unavailable items and
@@ -14,7 +15,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ ref: str
     const o = r.order;
     const restaurant = await prisma.restaurant.findUniqueOrThrow({ where: { id: o.restaurantId }, select: { id: true, slug: true, displayName: true, currency: true, status: true } });
     if (restaurant.status !== "ACTIVE") return json({ error: "This restaurant isn't available right now" }, 400);
-    const items = await prisma.menuItem.findMany({ where: { id: { in: o.items.map((i) => i.menuItemId).filter(Boolean) as string[] }, archived: false, available: true }, include: { customizations: { include: { group: { include: { options: true } } } } } });
+    const items = await prisma.menuItem.findMany({ where: { id: { in: o.items.map((i) => i.menuItemId).filter(Boolean) as string[] }, ...LIVE_DISH, available: true }, include: { customizations: { include: { group: { include: { options: true } } } } } });
     const images = await getMainImages(items.map((i) => i.id));
     const lines = [];
     let skipped = 0;

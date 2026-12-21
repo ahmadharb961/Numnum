@@ -99,14 +99,15 @@ export async function priceCart(restaurantId: string, items: OrderInput["items"]
   const ids = Array.from(new Set(items.map((i) => i.menuItemId)));
   const menuItems = await client.menuItem.findMany({
     where: { id: { in: ids }, restaurantId },
-    include: { customizations: { orderBy: { sortOrder: "asc" }, include: { group: { include: { options: { orderBy: { sortOrder: "asc" } } } } } } },
+    include: { _count: { select: { images: true } }, customizations: { orderBy: { sortOrder: "asc" }, include: { group: { include: { options: { orderBy: { sortOrder: "asc" } } } } } } },
   });
   const byId = new Map(menuItems.map((m) => [m.id, m]));
   const fieldErrors: Record<string, string> = {};
   const lines: PricedLine[] = [];
   items.forEach((it, idx) => {
     const m = byId.get(it.menuItemId);
-    if (!m || m.archived) {
+    // A dish without a photo is a draft: not on the menu for customers.
+    if (!m || m.archived || !m._count.images) {
       fieldErrors[`items.${idx}`] = "This item is no longer on the menu";
       return;
     }

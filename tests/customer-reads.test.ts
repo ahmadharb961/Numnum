@@ -56,12 +56,14 @@ describe("what a customer sees, after merging the queries", () => {
     const [me, rude] = [await makeCustomer(), await makeCustomer()];
     await prisma.restaurantReview.create({ data: { restaurantId: f.restaurant.id, userId: rude.id, rating: 1, body: "rude" } });
     await prisma.userBlock.create({ data: { userId: me.id, blockedUserId: rude.id } });
+    await prisma.menuItemImage.deleteMany({ where: { menuItemId: { in: [f.burger.id, f.fries.id] } } });
     const photo = await prisma.mediaAsset.create({ data: { kind: "IMAGE", url: "https://imagedelivery.net/h/p/orig", thumbUrl: "https://imagedelivery.net/h/p_t/orig", storageKey: "cf", mimeType: "image/webp", sizeBytes: 1, restaurantId: f.restaurant.id } });
     await prisma.menuItemImage.create({ data: { menuItemId: f.burger.id, assetId: photo.id, isMain: true } });
     const bySlug = await getPublicRestaurant(f.restaurant.slug);
     const items = bySlug!.sections.flatMap((s) => s.items);
     expect(items.find((i) => i.id === f.burger.id)?.image).toEqual({ url: photo.url, thumbUrl: photo.thumbUrl });
-    expect(items.find((i) => i.id === f.fries.id)?.image).toBeNull();
+    // A dish without a photo is a draft: not on the public menu.
+    expect(items.find((i) => i.id === f.fries.id)).toBeUndefined();
     expect(bySlug!.reviews).toHaveLength(1);
     asViewer(me);
     const byId = await getPublicRestaurant(f.restaurant.id, "id");

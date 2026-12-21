@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Plus } from "lucide-react";
 import Link from "@/components/link";
 import { requireRestaurant, canAccess } from "@/server/auth";
 import { prisma } from "@/server/db";
@@ -19,7 +19,7 @@ import { Alert } from "@/components/ui/misc";
 import { formatMoney, minorDigits } from "@/lib/money";
 import { formatPhone } from "@/lib/phone";
 import { normalizeZones } from "@/lib/geo";
-import { SETUP_STEPS, setupHref, type SetupStepKey } from "@/lib/setup-steps";
+import { PUBLISH_REQUIRED, SETUP_STEPS, setupHref, type SetupStepKey } from "@/lib/setup-steps";
 import { getT } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -102,7 +102,7 @@ async function OwnerOnly() {
 }
 
 function InfoStep({ r, next }: { r: R; next: string }) {
-  return <SetupInfoForm next={next} r={{ logoUrl: r.logoUrl ?? "", phone: r.phone ? formatPhone(r.phone) : "", address: r.address ?? "", area: r.area ?? "", city: r.city ?? "", description: r.description ?? "" }} />;
+  return <SetupInfoForm next={next} r={{ logoUrl: r.logoUrl ?? "", coverUrl: r.coverUrl ?? "", phone: r.phone ? formatPhone(r.phone) : "", address: r.address ?? "", area: r.area ?? "", city: r.city ?? "", description: r.description ?? "" }} />;
 }
 
 async function DeliveryStep({ r, next }: { r: R; next: string }) {
@@ -131,6 +131,14 @@ async function MenuStep({ restaurantId, currency }: { restaurantId: string; curr
         </Alert>
       )}
       <MenuImporter photosAvailable={menuPhotoAvailable()} csv={<CsvImporter currency={currency} />} />
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-black/[0.03] p-3 text-sm">
+        <span>{t("Prefer to add dishes one by one?")}</span>
+        <Link href="/dashboard/menu/items/new" className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3 font-bold hover:bg-black/5">
+          <Plus className="h-4 w-4" />
+          {t("Add a dish")}
+        </Link>
+      </div>
+      <p className="mt-3 text-xs text-ink-muted">{t("Every dish needs a photo. Dishes without one stay as drafts that customers can't see.")}</p>
     </>
   );
 }
@@ -181,8 +189,8 @@ async function ReelStep({ restaurantId, live, restricted, next }: { restaurantId
 async function LiveStep({ r, checklist }: { r: R; checklist: Awaited<ReturnType<typeof onboardingChecklist>> }) {
   const t = await getT();
   const s = await getSettings();
-  const required = checklist.filter((x) => ["phone", "menu", "agreement"].includes(x.key));
-  const missing = required.filter((x) => !x.done && x.key !== "agreement");
+  // Everything the flow needs, except the agreement, which is section 1 just above.
+  const missing = checklist.filter((x) => PUBLISH_REQUIRED.includes(x.key) && x.key !== "agreement" && !x.done);
   const accepted = !!r.agreementAcceptedAt && r.agreementVersion === s.agreementVersion;
   return (
     <div className="space-y-6">

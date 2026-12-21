@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Alert } from "@/components/ui/misc";
 import Link from "@/components/link";
 import { notFound } from "next/navigation";
 import { requireRestaurant } from "@/server/auth";
@@ -48,6 +49,11 @@ export default async function EditItemPage({ params, searchParams }: { params: P
         </>
       }
     >
+      {item.images.length === 0 && (
+        <Alert tone="amber" className="mb-4">
+          {t("Draft: customers can't see or order this dish until you add a photo.")}
+        </Alert>
+      )}
       <Section title={t("Photos")} description={t("The main photo is shown on menus. Tap the star to change it.")}>
         <ItemPhotos itemId={item.id} photos={item.images.map((i) => ({ id: i.id, url: i.asset.url, thumbUrl: i.asset.thumbUrl, isMain: i.isMain }))} />
       </Section>

@@ -135,7 +135,7 @@ export function ProfileForm({ r }: { r: Record<string, string> }) {
 }
 
 /** Guided setup, step 1: just what a new restaurant still needs (logo, phone, address, description). */
-export function SetupInfoForm({ r, next }: { r: { logoUrl: string; phone: string; address: string; area: string; city: string; description: string }; next: string }) {
+export function SetupInfoForm({ r, next }: { r: { logoUrl: string; coverUrl: string; phone: string; address: string; area: string; city: string; description: string }; next: string }) {
   const t = useT();
   const [state, action, pending] = useActionState<FormState, FormData>(saveSetupInfoAction, undefined);
   // React resets the form after a failed save; keep what was typed so nothing is lost.
@@ -155,6 +155,11 @@ export function SetupInfoForm({ r, next }: { r: { logoUrl: string; phone: string
         <ImageField name="logoUrl" label={t("Logo")} initial={r.logoUrl} aspect="aspect-square" crop={{ aspect: 1, outputWidth: 600, title: t("Adjust your logo") }} />
         {fe.logoUrl && <p className="mt-1 text-xs font-semibold text-red-600">{t(fe.logoUrl)}</p>}
       </div>
+      <div>
+        <ImageField name="coverUrl" label={t("Banner photo")} initial={r.coverUrl} aspect="aspect-[16/9] max-w-sm" crop={{ aspect: 16 / 9, outputWidth: 1600, title: t("Adjust your banner photo"), guide: { aspect: 3.1, label: t("Visible on wide screens") } }} />
+        <p className="mt-1 text-xs text-ink-muted">{t("The big photo at the top of your profile: your best dish or your place.")}</p>
+        {fe.coverUrl && <p className="mt-1 text-xs font-semibold text-red-600">{t(fe.coverUrl)}</p>}
+      </div>
       <Field label="Restaurant phone (customers call this about orders)" error={fe.phone}>
         <input name="phone" className="input" type="tel" inputMode="tel" defaultValue={v("phone")} placeholder="70 123 456" required />
       </Field>
@@ -163,10 +168,10 @@ export function SetupInfoForm({ r, next }: { r: { logoUrl: string; phone: string
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Area / neighborhood" error={fe.area}>
-          <input name="area" className="input" defaultValue={v("area")} placeholder={t("Hamra")} />
+          <input name="area" className="input" defaultValue={v("area")} placeholder={t("Hamra")} required />
         </Field>
         <Field label="City" error={fe.city}>
-          <input name="city" className="input" defaultValue={v("city")} placeholder={t("Beirut")} />
+          <input name="city" className="input" defaultValue={v("city")} placeholder={t("Beirut")} required />
         </Field>
       </div>
       <Field label="About your restaurant" hint="One or two sentences: what you're known for." error={fe.description}>

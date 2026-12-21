@@ -8,6 +8,7 @@ import { getSettings } from "./settings";
 import { rankReels } from "@/lib/ranking";
 import { quoteDelivery, type LatLng } from "@/lib/geo";
 import { isOpenAt, type OpeningHours } from "@/lib/hours";
+import { LIVE_DISH } from "@/server/dish-visibility";
 
 export const reelCardSelect = {
   id: true,
@@ -36,7 +37,7 @@ export const publicReelWhere: Prisma.ReelWhereInput = {
   visibility: "PUBLISHED",
   status: "READY",
   restaurant: { status: "ACTIVE" },
-  menuItem: { archived: false },
+  menuItem: { ...LIVE_DISH },
   AND: [creatorReelOk],
 };
 

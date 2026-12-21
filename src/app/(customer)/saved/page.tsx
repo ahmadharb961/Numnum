@@ -15,6 +15,7 @@ import { STATUS_META } from "@/lib/order-status";
 import { MapPin, Receipt, UserRound } from "lucide-react";
 import { getT } from "@/i18n/server";
 import { BackButton } from "@/components/back-button";
+import { LIVE_DISH } from "@/server/dish-visibility";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -50,7 +51,7 @@ export default async function SavedPage() {
   const ids = (t: string) => saved.filter((s) => s.type === t).map((s) => s.refId);
   const [reels, items, restaurants] = await Promise.all([
     prisma.reel.findMany({ where: { ...publicReelWhere, id: { in: ids("REEL") } }, select: { id: true, posterUrl: true, viewCount: true } }),
-    prisma.menuItem.findMany({ where: { id: { in: ids("ITEM") }, archived: false }, include: { restaurant: { select: { slug: true, displayName: true, verificationStatus: true } } } }),
+    prisma.menuItem.findMany({ where: { id: { in: ids("ITEM") }, ...LIVE_DISH }, include: { restaurant: { select: { slug: true, displayName: true, verificationStatus: true } } } }),
     prisma.restaurant.findMany({ where: { id: { in: ids("RESTAURANT") }, status: "ACTIVE" }, include: { _count: { select: { menuItems: true } } } }),
   ]);
   const images = await getMainImages(items.map((i) => i.id));

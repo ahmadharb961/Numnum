@@ -212,7 +212,7 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
         {result.noPhoto > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800" data-testid="no-photo-notice">
             <ImageOff className="h-5 w-5 shrink-0" />
-            <span className="flex-1">{t("{n} dishes have no photo yet. Dishes with a photo get ordered much more.", { n: result.noPhoto })}</span>
+            <span className="flex-1">{t("{n} dishes have no photo, so they are saved as drafts and not published. Add a photo to each one to show it to customers.", { n: result.noPhoto })}</span>
             <Link href="/dashboard/menu/photos" className={buttonClass("primary", "sm")}>
               {t("Add photos")}
             </Link>

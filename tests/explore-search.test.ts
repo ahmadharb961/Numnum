@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { exploreSearch } from "@/server/explore-search";
 import { refreshAllSearchText, refreshSearchText } from "@/server/search-text";
-import { makeRestaurant, resetDb } from "./helpers";
+import { makeRestaurant, resetDb, givePhotos } from "./helpers";
 
 const search = (q: string, extra: Record<string, unknown> = {}) => exploreSearch({ q, page: 1, ...extra, ...({ _: Math.random() } as object) }, null);
 const names = (r: Awaited<ReturnType<typeof search>>) => (r.dishes ?? []).map((d) => d.name);
@@ -19,6 +19,7 @@ beforeEach(async () => {
       { restaurantId: f.restaurant.id, sku: "DS1", name: "Tiramisu", description: "Our pizza chef's dessert", priceCents: 600, currency: "USD" },
     ],
   });
+  await givePhotos(f.restaurant.id);
   await refreshAllSearchText();
 });
 

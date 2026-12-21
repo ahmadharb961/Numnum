@@ -10,6 +10,9 @@ export const SETUP_STEPS = [
   { key: "live", title: "Go live", why: "Accept the commission agreement and publish your restaurant.", covers: ["agreement", "publish"] },
 ] as const;
 
+/** Checklist items a restaurant must finish before it can publish (photos of every dish and a reel are recommended, not required). */
+export const PUBLISH_REQUIRED: readonly string[] = ["info", "phone", "location", "fulfillment", "menu", "agreement"];
+
 export type SetupStepKey = (typeof SETUP_STEPS)[number]["key"];
 
 export const setupHref = (key: SetupStepKey) => `/dashboard/setup/${key}`;

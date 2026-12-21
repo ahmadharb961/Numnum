@@ -14,6 +14,7 @@ import { deleteStreamVideo, isStreamKey, streamUidOf, syncStreamReels } from "./
 import { encodeText } from "@/lib/notification-text";
 import { tFor } from "@/i18n/server";
 import { creatorSearchFields } from "./search-text";
+import { LIVE_DISH } from "@/server/dish-visibility";
 
 // Food creators (bloggers): apply → an admin approves (welcome email) → they post reels tagging a
 // restaurant's dish → the restaurant accepts (the reel goes live with the normal Order button) or
@@ -291,7 +292,7 @@ export async function createCreatorReel(userId: string, raw: unknown) {
   if (today >= DAILY_REELS) throw new CreatorError("You've posted the most reels for today. Come back tomorrow.");
   const [asset, item] = await Promise.all([
     prisma.mediaAsset.findFirst({ where: { id: input.videoAssetId, uploadedById: userId, restaurantId: null, kind: "VIDEO" } }),
-    prisma.menuItem.findFirst({ where: { id: input.menuItemId, archived: false, restaurant: { status: "ACTIVE" } }, select: { id: true, restaurantId: true } }),
+    prisma.menuItem.findFirst({ where: { id: input.menuItemId, ...LIVE_DISH, restaurant: { status: "ACTIVE" } }, select: { id: true, restaurantId: true } }),
   ]);
   if (!asset || asset.storageKey === "stream:pending") throw new CreatorError("The video upload didn't finish. Please upload it again.");
   if (!item) throw new CreatorError("Choose the dish in your reel", "menuItemId");
@@ -374,7 +375,7 @@ export async function retagReel(userId: string, reelId: string, menuItemId: stri
   const r = await prisma.reel.findFirst({ where: { id: reelId, creatorId: c.id } });
   if (!r) throw new CreatorError("Reel not found");
   if (r.tagStatus === "PENDING" || r.tagStatus === "ACCEPTED") throw new CreatorError("This reel is already tagged");
-  const item = await prisma.menuItem.findFirst({ where: { id: menuItemId, archived: false, restaurant: { status: "ACTIVE" } }, select: { id: true, restaurantId: true } });
+  const item = await prisma.menuItem.findFirst({ where: { id: menuItemId, ...LIVE_DISH, restaurant: { status: "ACTIVE" } }, select: { id: true, restaurantId: true } });
   if (!item) throw new CreatorError("Choose the dish in your reel", "menuItemId");
   if (await prisma.restaurantCreatorBlock.findUnique({ where: { restaurantId_creatorId: { restaurantId: item.restaurantId, creatorId: c.id } } })) throw new CreatorError("This restaurant doesn't accept tags from you", "menuItemId");
   if (await worksAt(userId, item.restaurantId)) throw new CreatorError(OWN_RESTAURANT, "menuItemId");
@@ -539,7 +540,7 @@ export async function restaurantsForCreator(userId: string) {
   const c = await prisma.creator.findUnique({ where: { userId }, select: { id: true } });
   if (!c) return [];
   const rows = await prisma.restaurant.findMany({
-    where: { status: "ACTIVE", menuItems: { some: { archived: false } }, creatorBlocks: { none: { creatorId: c.id } }, staff: { none: { userId } } },
+    where: { status: "ACTIVE", menuItems: { some: { ...LIVE_DISH } }, creatorBlocks: { none: { creatorId: c.id } }, staff: { none: { userId } } },
     select: {
       id: true,
       slug: true,
@@ -551,7 +552,7 @@ export async function restaurantsForCreator(userId: string) {
       latitude: true,
       longitude: true,
       verificationStatus: true,
-      _count: { select: { menuItems: { where: { archived: false } }, reels: { where: { creatorId: { not: null }, tagStatus: "ACCEPTED" } } } },
+      _count: { select: { menuItems: { where: { ...LIVE_DISH } }, reels: { where: { creatorId: { not: null }, tagStatus: "ACCEPTED" } } } },
     },
     orderBy: [{ totalReelViews: "desc" }, { displayName: "asc" }],
     take: 500,
@@ -569,7 +570,7 @@ export async function dishesToTag(userId: string, q: string) {
   if (!c || term.length < 2) return [];
   const items = await prisma.menuItem.findMany({
     where: {
-      archived: false,
+      ...LIVE_DISH,
       restaurant: { status: "ACTIVE", creatorBlocks: { none: { creatorId: c.id } } },
       OR: [{ name: { contains: term, mode: "insensitive" } }, { restaurant: { displayName: { contains: term, mode: "insensitive" } } }],
     },

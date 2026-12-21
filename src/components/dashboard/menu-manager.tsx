@@ -135,7 +135,7 @@ export function MenuManager({ items, categories, manager, showArchived }: { item
                     </span>
                   )}
                   {i._count.customizations > 0 && <span>{t("{n} options", { n: i._count.customizations })}</span>}
-                  {i._count.images === 0 && <Badge tone="amber">{t("No photo")}</Badge>}
+                  {i._count.images === 0 && <Badge tone="amber">{t("Draft: add a photo")}</Badge>}
                 </div>
               </div>
               {showArchived ? (
