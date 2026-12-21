@@ -1160,6 +1160,7 @@ const ReelSlide = memo(function ReelSlide({
         <Link prefetch={false} href={`/r/${reel.restaurant.slug}`} onClick={(e) => openRestaurant(e, reel.restaurant.slug, onRestaurant, router)} className="flex items-center gap-1.5 text-[15px] font-bold text-shadow">
           {reel.restaurant.name}
           {reel.restaurant.verified && <VerifiedBadge />}
+          {!reel.restaurant.orderingEnabled && <span className="ms-1 shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide" data-testid="reel-closed">{t("Closed now")}</span>}
         </Link>
         {reel.restaurant.location && (
           <div className="mt-0.5 flex items-center gap-1 text-xs text-white/80 text-shadow">
@@ -1199,7 +1200,7 @@ const ReelSlide = memo(function ReelSlide({
           </button>
         ) : (
           <button onClick={onOpen} className="mt-3 flex h-12 w-full items-center justify-center rounded-2xl bg-white/15 text-sm font-bold backdrop-blur">
-            {reel.item.available ? t("View dish") : t("Currently unavailable")}
+            {!reel.restaurant.orderingEnabled ? `${t("Closed now")} · ${t("View dish")}` : reel.item.available ? t("View dish") : t("Currently unavailable")}
           </button>
         )}
       </div>

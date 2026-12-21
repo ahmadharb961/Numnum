@@ -10,7 +10,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const { restaurant: x, sections } = data;
     return json({
       description: x.description,
-      openNow: isOpenAt(x.openingHours as OpeningHours),
+      openNow: x.orderingEnabled ? isOpenAt(x.openingHours as OpeningHours) : false,
       reelCount: x._count.reels,
       sections: sections.map((s) => ({ id: s.id, name: s.name, items: s.items.map((i) => ({ id: i.id, name: i.name, priceCents: i.priceCents, currency: i.currency, available: i.available, image: i.image?.thumbUrl ?? i.image?.url ?? null })) })),
     });

@@ -636,4 +636,5 @@ export const AR6: Record<string, string> = {
   "Your restaurant isn't live yet": "مطعمك غير منشور بعد",
   "You're online. Customers can order.": "أنت متصل. يمكن للزبائن الطلب.",
   "You're offline. No new orders until you go online.": "أنت غير متصل. لا طلبات جديدة حتى تعود متصلاً.",
+  "{name} isn't taking orders right now. You can still browse the menu.": "{name} لا يستقبل الطلبات الآن. يمكنك تصفح القائمة.",
 };

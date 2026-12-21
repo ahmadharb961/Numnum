@@ -25,6 +25,7 @@ export type OfferRestaurant = {
   deliveryEnabled: boolean;
   pickupEnabled: boolean;
   openingHours: unknown;
+  orderingEnabled: boolean;
   avgPrepMinutes: number | null;
   currency: string;
   deals: Pick<DealLike, "kind" | "percent" | "amountCents" | "minSubtotalCents" | "menuItemId">[];
@@ -51,7 +52,7 @@ export async function offerRestaurants(blockedIds: string[], loc: LatLng | null)
   if (!ids.length) return [];
   const restaurants = await prisma.restaurant.findMany({
     where: { id: { in: ids }, status: "ACTIVE" },
-    select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, avgPrepMinutes: true, currency: true, latitude: true, longitude: true, deliveryZones: true },
+    select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, verificationStatus: true, ratingAvg: true, ratingCount: true, deliveryEnabled: true, pickupEnabled: true, openingHours: true, orderingEnabled: true, avgPrepMinutes: true, currency: true, latitude: true, longitude: true, deliveryZones: true },
   });
   // Dishes: the ones a deal is on, then (for whole-menu deals) the most popular ones.
   const dishIds = [...new Set(restaurants.flatMap((r) => (byRestaurant.get(r.id) ?? []).map((d) => d.menuItemId).filter((x): x is string => !!x)))];
