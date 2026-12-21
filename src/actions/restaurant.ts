@@ -197,6 +197,19 @@ export async function acceptAgreementAction(): Promise<ActionResult> {
   return { ok: true, message: "Agreement accepted. Online ordering is on." };
 }
 
+/** The big Online/Offline switch at the top of the dashboard: start or stop taking orders now. */
+export async function setOnlineAction(online: boolean): Promise<ActionResult> {
+  const ctx = await requireRestaurant("MANAGER");
+  const r = ctx.restaurant;
+  if (online && !r.agreementAcceptedAt) return { ok: false, error: "Accept the restaurant agreement first" };
+  if (online && r.status !== "ACTIVE") return { ok: false, error: "Your restaurant isn't live yet" };
+  await prisma.restaurant.update({ where: { id: r.id }, data: { orderingEnabled: online } });
+  await audit({ actorId: ctx.user.id, action: online ? "ordering.online" : "ordering.offline", entityType: "restaurant", entityId: r.id });
+  revalidatePath("/dashboard", "layout");
+  revalidatePath(`/r/${r.slug}`);
+  return { ok: true, message: online ? "You're online. Customers can order." : "You're offline. No new orders until you go online." };
+}
+
 export async function publishProfileAction(): Promise<ActionResult> {
   const ctx = await requireRestaurant("OWNER");
   const r = ctx.restaurant;

@@ -5,6 +5,7 @@ import { DashboardNav } from "@/components/dashboard/nav";
 import { Alert } from "@/components/ui/misc";
 import Link from "@/components/link";
 import { NewOrderAlert } from "@/components/dashboard/new-order-alert";
+import { OnlineToggle } from "@/components/dashboard/online-toggle";
 import { FreshOnNavigate } from "@/components/fresh-on-navigate";
 import { InstallGate } from "@/components/dashboard/install-gate";
 import { getT } from "@/i18n/server";
@@ -42,7 +43,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <InstallGate bypass={ctx.asAdmin}>
       <DashboardNav restaurantName={r.displayName} slug={r.slug} role={ctx.staffRole} memberships={ctx.memberships} currentId={r.id} unread={unread} pendingOrders={pendingOrders} creatorTags={creatorTags} />
       <div className="lg:ps-64">
-        <div className="flex justify-end px-4 pt-3 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 lg:px-8">
+          {/* Online / Offline for orders: on every page, never buried in settings. Shown once the restaurant is live. */}
+          {r.status === "ACTIVE" && r.agreementAcceptedAt ? <OnlineToggle online={r.orderingEnabled} canChange={ctx.staffRole !== "STAFF"} /> : <span />}
           <NewOrderAlert initialCount={pendingOrders} />
         </div>
         {!ctx.asAdmin && me && !me.emailVerifiedAt && (
