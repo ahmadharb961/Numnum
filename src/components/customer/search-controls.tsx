@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Flame, History, Loader2, Search, SlidersHorizontal, X } from "lucide-react";
+import { Flame, History, Loader2, Mic, Search, SlidersHorizontal, X } from "lucide-react";
+import { VoiceSearch } from "./voice-search";
+import { smartFiltersToParams, type SmartFilters } from "@/lib/smart-search";
 import Link from "@/components/link";
 import { cn } from "@/lib/utils";
 import { Sheet } from "@/components/ui/sheet";
@@ -31,7 +33,7 @@ export function rememberSearch(q: string) {
   } catch {}
 }
 
-export function SearchControls({ facets, locationLabel }: { facets: Facets; locationLabel: string | null }) {
+export function SearchControls({ facets, locationLabel, voice = false }: { facets: Facets; locationLabel: string | null; voice?: boolean }) {
   const t = useT();
   const locale = useLocale();
   const pathname = usePathname();
@@ -43,6 +45,7 @@ export function SearchControls({ facets, locationLabel }: { facets: Facets; loca
   const counts = useCounts();
   const busy = useSearching();
   const type = sp.get("type") ?? "dishes";
+  const [said, setSaid] = useState<string | null>(null);
 
   // Results fetch themselves from /api/search; the URL only follows along (for back and sharing).
   const go = (next: URLSearchParams) => window.history.replaceState(null, "", `${pathname}${next.size ? `?${next}` : ""}`);
@@ -68,6 +71,17 @@ export function SearchControls({ facets, locationLabel }: { facets: Facets; loca
   const type_ = (v: string) => {
     setQ(v);
     setQuery(v);
+  };
+  // Voice search: the spoken sentence replaces the search text, the tab and every filter.
+  const applyVoice = (f: SmartFilters, sentence: string) => {
+    type_(f.q ?? "");
+    setParams({ ...smartFiltersToParams(f), verified: null, available: null, minItemRating: null });
+    setSaid(sentence);
+  };
+  const clearVoice = () => {
+    type_("");
+    setParams({ q: null, type: null, category: null, cuisine: null, area: null, minPrice: null, maxPrice: null, delivery: null, pickup: null, minRating: null });
+    setSaid(null);
   };
   useEffect(() => setQuery(q), []); // eslint-disable-line react-hooks/exhaustive-deps
   // The results can change the search too (tapping "All Pizza" clears the text).
@@ -138,11 +152,21 @@ export function SearchControls({ facets, locationLabel }: { facets: Facets; loca
               </button>
             )}
           </label>
+          {voice && <VoiceSearch onFilters={applyVoice} />}
           <button onClick={() => setOpen(true)} className="relative grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-black/10 bg-white" aria-label={t("Filters")}>
             <SlidersHorizontal className="h-5 w-5" />
             {activeFilters > 0 && <span className="absolute -end-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-brand-500 text-[10px] font-bold text-white">{activeFilters}</span>}
           </button>
         </div>
+        {said && (
+          <div className="mt-2 flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800" data-testid="voice-said">
+            <Mic className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate" dir="auto">“{said}”</span>
+            <button onClick={clearVoice} className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/70" aria-label={t("Clear search")}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         {showRecent && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-ink-muted">{t("Recent")}</span>

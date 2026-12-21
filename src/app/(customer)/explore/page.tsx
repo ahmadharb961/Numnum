@@ -6,6 +6,7 @@ import { facets, parseSearchParams, restaurantsDeliveringTo } from "@/server/sea
 import { exploreSearch } from "@/server/explore-search";
 import { customerLocation } from "@/server/location";
 import { getT } from "@/i18n/server";
+import { smartSearchConfigured } from "@/server/smart-search";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -24,7 +25,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
     <main className="pb-nav">
       {/* No Suspense around these: the page is always rendered per request, and streaming them
           as separate boundaries let them hydrate out of step with the search state (rare #418). */}
-      <SearchControls facets={f} locationLabel={loc?.label ?? null} />
+      <SearchControls facets={f} locationLabel={loc?.label ?? null} voice={smartSearchConfigured()} />
       <div className="container-wide pt-2">
         <ExploreResults initial={initial} categories={f.categories} />
       </div>
