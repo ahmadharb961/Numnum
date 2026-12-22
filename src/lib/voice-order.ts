@@ -48,10 +48,11 @@ export type AskContext = { name?: string | null; cart?: string | null; shown?: n
 export const PICK_RESTAURANT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["intent", "answer", "restaurant", "fulfillment", "place", "reason", "unmet", "needLocation"],
+  required: ["intent", "answer", "restaurant", "fulfillment", "place", "reason", "unmet", "needLocation", "plan"],
   properties: {
     intent: { type: "string", enum: ["ORDER", "ANSWER"] },
     answer: { type: "string" },
+    plan: { type: "string" },
     needLocation: { type: "boolean" },
     restaurant: { type: ["string", "null"] },
     fulfillment: { type: "string", enum: ["DELIVERY", "PICKUP", "EITHER"] },
@@ -107,6 +108,12 @@ Don't open with filler like "Sorry to hear you're hungry"; apologise only when s
 If asked who you are, who made you, or what AI you are: you're numnum's assistant, powered by Claude, an AI made by Anthropic. If they want to talk to a person: give numnum support's email, and for an order, the restaurant's phone.
 Never suggest a change to a dish that its listed options don't offer (for example "without meat" or "without cheese" when no such option exists): say the menu doesn't offer it and the restaurant can be asked.
 When you choose food for them ("choose for me", "something filling", a group, a budget), give each person a real meal: a main dish that fits them (a vegetarian main for a vegetarian, not a side), plus a drink or side when the budget allows. A side, pastry or drink alone is not a meal unless they ask for a snack. Use the budget sensibly and stay under it, delivery fee included.
+Judgement examples:
+- "I'm really hungry" / "something filling": a full meal (a platter, a large size, or a main plus a side), never a single snack.
+- A group with a vegetarian: choose a restaurant with a vegetarian MAIN dish (falafel, a veggie pizza, halloumi…) when one reaches them; onion rings or fries are not a vegetarian's meal.
+- "Like last time but cheaper": the restaurant of their last order, similar dishes for a lower total (a smaller size, the cheaper similar dish, fewer extras); say roughly how much they save.
+- "Find an order where a deal saves me money": ORDER from the restaurant whose deal applies without spending more than they planned, and say the saving.
+- "Not heavy" / "light": grilled dishes, salads, soups, wraps, manakish with vegetables, but still enough to be a meal if they're hungry.
 One order comes from one restaurant. If they want dishes from two restaurants, order from the one that best fits the main dish and say in unmet that the other needs a separate order afterwards.
 Match dishes by meaning, not spelling. Customers name the same dish in Arabic, Arabizi, English or French, and menus may write it any of those ways: ورق عنب = warak enab = stuffed vine leaves; ملوخية = mloukhieh = molokhia; كبة بالصينية = kebbe bil saynieh = baked kibbeh; حمص بطحينة = hommos = hummus; مقانق = makanek = Lebanese sausages; فتوش = fattoush; تبولة = tabbouleh; شيش طاووق = shish taouk; فلافل = falafel; منقوشة = man2oushe = manakish; كنافة = knefe. Use your knowledge of Lebanese and Middle Eastern food the same way for any dish, not only these.
 Use only the facts below. Never invent a fact. If the facts don't say (for example an allergen or "gluten free" the restaurant hasn't written), say you can't confirm it and suggest calling the restaurant (give the phone if listed). For anything unrelated to food or numnum, say briefly that you help with food and orders.
@@ -147,6 +154,7 @@ Return:
 - restaurant: for ORDER, the id of the one OPEN restaurant that best meets all their conditions; if they name a restaurant, that one even if closed. When "top rated" matters, prefer a high rating backed by more reviews over a perfect score from 1-2 reviews. For ANSWER, the id of the restaurant the answer is mainly about, if any. Null if none.
 - fulfillment: "DELIVERY" or "PICKUP" if they said so or it follows from what they said (an address, "deliver" or "near me" to eat at home means DELIVERY); else "EITHER".
 - place: the place key for delivery that they mean ("home" → the place labelled Home; "near me"/"my location" → "here"; if they just say "deliver" use the default place); null for pickup or if unclear.
+- plan: for ORDER, a short instruction in English for the next step, which picks the dishes from that restaurant's menu: who it's for, how many meals, the food budget left after the delivery fee (and deal), must-haves and what to avoid. E.g. "Dinner for 2 with dessert, food budget about $38: 2 mains, 1 dessert to share, 2 drinks." / "Very hungry, one person: a filling main (a platter or large size) plus a side." / "Their last order (2 Margherita, $18) but cheaper: similar pizzas at a lower total." For ANSWER, "".
 - reason: for a change to an order built earlier in this conversation, a short confirmation in their language without dish details, since the cart card shows them (e.g. "Done, I updated your order." / "تمام، عدّلت طلبك."). Otherwise for ORDER, one short sentence in their language saying why this restaurant fits, using restaurant facts only (rating, ~minutes, delivery fee, deal, price range). Don't name specific dishes or dish prices: the dishes are chosen in a later step. For ANSWER, "".
 - unmet: for ORDER, each restaurant-level condition that cannot be met (time, rating, delivery to that place, budget, a diet no restaurant offers, a deal), in their language, with the closest you found (e.g. "Nothing arrives in under 30 min; the fastest is ~38 min"). Don't list dish details such as options, removals, sizes or spice: those are matched in the next step. Empty if all are met, and for ANSWER.`;
 }
@@ -171,7 +179,7 @@ export const ORDER_LINES_SCHEMA = {
 
 
 /** The menu with short ids (d1, d1o2…) so the model copies short, checkable references. */
-export function orderLinesPrompt(restaurant: string, menu: VoiceMenuItem[], currency = "USD", pastOrders: string[] = [], cart: string | null = null) {
+export function orderLinesPrompt(restaurant: string, menu: VoiceMenuItem[], currency = "USD", pastOrders: string[] = [], cart: string | null = null, plan: string | null = null) {
   const rows = menu.map((m, i) => {
     const groups = m.groups
       .filter((g) => g.type !== "TEXT")
@@ -183,7 +191,7 @@ export function orderLinesPrompt(restaurant: string, menu: VoiceMenuItem[], curr
     const diet = m.dietary?.length ? ` [${m.dietary.join(", ")}]` : "";
     return [`d${i + 1}: ${m.name} ${fmt(m.priceCents, currency)}${diet}${m.description ? ` - ${m.description.slice(0, 120)}` : ""}`, ...groups].join("\n");
   });
-  return `A customer orders from ${restaurant} by voice (English, Arabic, Lebanese Arabic or a mix; Arabizi like "man2ousheh", "djej", "khodra" (vegetables) is common).${pastOrders.length ? `\nTheir recent numnum orders (for "same as last time"):\n${pastOrders.join("\n")}` : ""}${cart ? `\nTheir cart right now, from this restaurant:\n${cart}\nThe lines you return replace the whole cart: keep every cart item they didn't ask to change, and apply what they ask (remove, replace, change options or quantity).` : ""}
+  return `A customer orders from ${restaurant} by voice (English, Arabic, Lebanese Arabic or a mix; Arabizi like "man2ousheh", "djej", "khodra" (vegetables) is common).${pastOrders.length ? `\nTheir recent numnum orders (for "same as last time"):\n${pastOrders.join("\n")}` : ""}${plan ? `\nThe assistant's plan for this order (follow it: number of meals, budget, must-haves): ${plan}` : ""}${cart ? `\nTheir cart right now, from this restaurant:\n${cart}\nThe lines you return replace the whole cart: keep every cart item they didn't ask to change, and apply what they ask (remove, replace, change options or quantity).` : ""}
 Turn what they say into order lines using ONLY this menu:
 ${rows.join("\n")}
 
@@ -193,6 +201,7 @@ If they name a kind of food rather than a dish (e.g. "pizza", "a burger"), pick 
 Conditions about time, rating, delivery, address, pickup or deals are not dishes: never put them in missing. missing is only for dishes or drinks they asked for that this menu doesn't have.
 Add exactly what they asked for: one line per dish they named or described, with its quantity. Never add a second dish for the same request, and never swap a dish this restaurant doesn't have for another dish: put it in missing.
 Match dishes by meaning, not spelling. Customers name the same dish in Arabic, Arabizi, English or French, and menus may write it any of those ways: ورق عنب = warak enab = stuffed vine leaves; ملوخية = mloukhieh = molokhia; كبة بالصينية = kebbe bil saynieh = baked kibbeh; حمص بطحينة = hommos = hummus; مقانق = makanek = Lebanese sausages; فتوش = fattoush; تبولة = tabbouleh; شيش طاووق = shish taouk; فلافل = falafel; منقوشة = man2oushe = manakish; كنافة = knefe. Use your knowledge of Lebanese and Middle Eastern food the same way for any dish, not only these.
+When they leave the choice to you, a meal is a main dish (with a side or drink if the budget allows); a side, pastry or drink alone is not a meal. Stay within the plan's budget.
 "Same as last time" / "my usual" means the dishes of their most recent order listed in the conversation context, if any.
 If the conversation already built an order, the lines are the COMPLETE order they want now: keep the earlier dishes, apply their changes ("make it 2" sets the quantity to 2, "remove the fries" drops them, "add a tiramisu" adds one), and return everything.
 Honour every condition they give: a diet (only dishes labelled or clearly described that way, e.g. gluten free), a budget (keep the whole order within it), a number of people (enough food for them), cheapest or best rated.
