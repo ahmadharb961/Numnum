@@ -73,12 +73,38 @@ async function whisper(account: string, token: string, audio: string, language?:
   return ((await res.json()) as { result?: WhisperResult }).result ?? null;
 }
 
+const MIX_PROMPT = `You receive two transcriptions of the same short voice clip from a customer of a food app in Lebanon: one written in Latin letters, one in Arabic letters. Lebanese people often mix Arabic and English (and some French) in one sentence.
+Write what was actually said, word by word: each Arabic word in Arabic letters, each English or French word (dish names like burger, fries, pizza, brand names like Diet Pepsi, numbers said in English) in Latin letters. A sentence said entirely in English stays entirely in English; one said entirely in Arabic stays entirely in Arabic.
+Use only words found in the transcriptions. Don't translate, correct, add or explain anything. Reply with the sentence only.`;
+
+/** "بدي برغر" + "Baddi burger" → "بدي burger": each word in the script of the language it was spoken in. */
+async function mixScripts(latin: string, arabic: string): Promise<string | null> {
+  if (!process.env.ANTHROPIC_API_KEY) return null;
+  try {
+    const msg = await new Anthropic().messages.create({
+      model: "claude-haiku-5-5",
+      max_tokens: 300,
+      output_config: { effort: "low" },
+      system: MIX_PROMPT,
+      messages: [{ role: "user", content: `Latin letters: ${latin}\nArabic letters: ${arabic}` }],
+    });
+    const block = msg.content.find((b) => b.type === "text");
+    const text = msg.stop_reason === "end_turn" && block?.type === "text" ? block.text.trim() : "";
+    return text && text.length <= MAX_SMART_TEXT ? text : null;
+  } catch (e) {
+    console.error("[transcribe] mix", e);
+    return null;
+  }
+}
+
 /**
  * Speech to text for phones without built-in browser speech recognition (the numnum iPhone app):
  * the recording goes to Cloudflare Workers AI (Whisper) on numnum's Cloudflare account.
  * Customers speak English or Arabic, and a Lebanese accent can make Whisper's own language guess
- * write English words in Arabic script ("burger" → "برغر"). So the clip is transcribed as English
- * and as Arabic at the same time, and the transcript Whisper is more confident in wins.
+ * write English words in Arabic script ("burger" → "برغر"), and Whisper writes a whole clip in
+ * one script. So the clip is transcribed in Latin and in Arabic letters at the same time, and a fast
+ * model merges the two word by word ("بدي burger"); if that fails, the transcript Whisper is more
+ * confident in wins.
  */
 export async function transcribe(audio: ArrayBuffer): Promise<string> {
   if (!audio.byteLength) throw new SmartSearchError("Nothing was recorded. Try again.");
@@ -92,6 +118,10 @@ export async function transcribe(audio: ArrayBuffer): Promise<string> {
   const runs = [en, ar].filter((r): r is WhisperResult => !!r?.text?.trim() && confidence(r) > -Infinity);
   const best = runs.length ? runs.reduce((a, b) => (confidence(b) > confidence(a) ? b : a)) : auto;
   if (!best?.text?.trim()) throw new SmartSearchError(en || ar || auto ? "I didn't catch that. Try again." : "Voice search isn't available right now. Try typing instead.");
+  const latin = en?.text?.trim();
+  const arabic = ar?.text?.trim();
+  const mixed = latin && arabic && /\p{L}/u.test(latin) ? await mixScripts(latin, arabic) : null;
+  if (mixed && /[\p{L}\p{N}]/u.test(mixed)) return mixed.slice(0, MAX_SMART_TEXT);
   const text = best.text!.trim();
   if (!/[\p{L}\p{N}]/u.test(text)) throw new SmartSearchError("I didn't catch that. Try again.");
   return text.slice(0, MAX_SMART_TEXT);
