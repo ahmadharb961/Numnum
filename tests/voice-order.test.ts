@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildVoiceLines, orderLinesPrompt, type VoiceMenuItem } from "@/lib/voice-order";
+import { askModel } from "@/server/voice-order";
 
 const opt = (id: string, name: string, priceDeltaCents = 0, available = true) => ({ id, name, priceDeltaCents, available });
 const menu: VoiceMenuItem[] = [
@@ -38,5 +39,15 @@ describe("voice order lines", () => {
     expect(r.lines).toHaveLength(1);
     expect(r.lines[0]).toMatchObject({ quantity: 50, selections: { size: ["s-large"] }, unitOptionsCents: 50, note: "well done" });
     expect(r.picked).toEqual([]);
+    // A capped quantity is said out loud, never silently changed.
+    expect(r.missing).toEqual(["Zaatar Manousheh: up to 50 per order (call the restaurant for more)"]);
+  });
+});
+
+describe("Ask numnum model setting", () => {
+  it("uses Haiku unless the hosting settings ask for Sonnet", () => {
+    expect(askModel(undefined)).toBe("claude-haiku-5-5");
+    expect(askModel("haiku")).toBe("claude-haiku-5-5");
+    expect(askModel(" Sonnet ")).toBe("claude-sonnet-5-5");
   });
 });

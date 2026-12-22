@@ -30,11 +30,16 @@ function priorMessages(history: Turn[]): Anthropic.MessageParam[] {
   return out;
 }
 
+/** Which Claude model runs Ask numnum: ASK_AI_MODEL in the hosting settings, "sonnet" for higher quality, otherwise Haiku (fastest, cheapest). */
+export function askModel(setting = process.env.ASK_AI_MODEL): "claude-sonnet-5-5" | "claude-haiku-5-5" {
+  return setting?.trim().toLowerCase() === "sonnet" ? "claude-sonnet-5-5" : "claude-haiku-5-5";
+}
+
 async function ask(system: string, text: string, schema: Record<string, unknown>, history: Turn[] = [], effort: "low" | "medium" = "low"): Promise<unknown> {
   try {
     const msg = await new Anthropic().messages.create({
-      model: "claude-haiku-5-5",
-      max_tokens: 4000,
+      model: askModel(),
+      max_tokens: 8000,
       output_config: { effort, format: { type: "json_schema", schema } },
       system,
       messages: [...priorMessages(history), { role: "user", content: text }],
@@ -73,9 +78,9 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     ...addresses.map((a, i) => ({ key: `a${i + 1}`, label: a.label, detail: `${[a.area, a.address].filter(Boolean).join(", ")}${a.isDefault ? "; default" : ""}`, addressId: a.id as string | null, point: { lat: a.latitude!, lng: a.longitude! } })),
     // Their position right now (sent when they said "near me"), else the location set in the app.
     ...(gps
-      ? [{ key: "here", label: "Current location", detail: `from GPS now${addresses.length ? "" : "; default"}`, addressId: null, point: gps }]
+      ? [{ key: "here", label: "your current location", detail: `from GPS now${addresses.length ? "" : "; default"}`, addressId: null, point: gps }]
       : here
-        ? [{ key: "here", label: "Current location", detail: `${here.label}${addresses.length ? "" : "; default"}`, addressId: null, point: { lat: here.lat, lng: here.lng } }]
+        ? [{ key: "here", label: "your current location", detail: `${here.label}${addresses.length ? "" : "; default"}`, addressId: null, point: { lat: here.lat, lng: here.lng } }]
         : []),
   ];
 
@@ -194,7 +199,13 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     groups: m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) })),
   }));
   const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines), said, ORDER_LINES_SCHEMA, history), menu);
-  if (!result.lines.length) throw new SmartSearchError(result.missing.length ? `${r.displayName} doesn't have ${result.missing.join(", ")}.` : `I couldn't find those dishes at ${r.displayName}. Try again.`);
+  if (!result.lines.length) {
+    // Nothing could be added: answer instead of failing (the first step wrote a follow-up question for this).
+    const follow = typeof pick.answer === "string" && pick.answer.trim() ? pick.answer.trim() : `What would you like from ${r.displayName}?`;
+    const arabic = /[\u0600-\u06FF]/.test(said);
+    const gap = result.missing.length ? (arabic ? `ما في ${result.missing.join("، ")} عند ${r.displayName}. ` : `${r.displayName} doesn't have ${result.missing.join(", ")}. `) : "";
+    return { answer: gap + follow, restaurant: { slug: r.slug, name: r.displayName } };
+  }
   const images = await getMainImages(result.lines.map((l) => l.menuItemId));
   return {
     restaurant: { id: r.id, slug: r.slug, name: r.displayName, currency: r.currency },
