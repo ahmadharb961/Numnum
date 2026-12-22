@@ -45,7 +45,7 @@ const deliveryMinutes = (prep: number, km: number) => Math.round(prep + 5 + km *
  * one. Step 2: it matches the dishes and options on that restaurant's full menu. Both answers are
  * checked against the data before use.
  */
-export async function voiceOrder(text: string, blockedIds: string[] = []) {
+export async function voiceOrder(text: string, blockedIds: string[] = [], gps: { lat: number; lng: number } | null = null) {
   const said = text.trim().slice(0, MAX_SMART_TEXT);
   if (!said) throw new SmartSearchError("Say what you'd like to order");
   if (!smartSearchConfigured()) throw new SmartSearchError("Voice ordering isn't set up yet");
@@ -55,7 +55,12 @@ export async function voiceOrder(text: string, blockedIds: string[] = []) {
   // Places to deliver to: saved addresses first (the default one first), then the location set in the app.
   const places = [
     ...addresses.map((a, i) => ({ key: `a${i + 1}`, label: a.label, detail: `${[a.area, a.address].filter(Boolean).join(", ")}${a.isDefault ? "; default" : ""}`, addressId: a.id as string | null, point: { lat: a.latitude!, lng: a.longitude! } })),
-    ...(here ? [{ key: "here", label: "Current location", detail: `${here.label}${addresses.length ? "" : "; default"}`, addressId: null, point: { lat: here.lat, lng: here.lng } }] : []),
+    // Their position right now (sent when they said "near me"), else the location set in the app.
+    ...(gps
+      ? [{ key: "here", label: "Current location", detail: `from GPS now${addresses.length ? "" : "; default"}`, addressId: null, point: gps }]
+      : here
+        ? [{ key: "here", label: "Current location", detail: `${here.label}${addresses.length ? "" : "; default"}`, addressId: null, point: { lat: here.lat, lng: here.lng } }]
+        : []),
   ];
 
   const now = new Date();
@@ -99,7 +104,9 @@ export async function voiceOrder(text: string, blockedIds: string[] = []) {
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
 
-  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText), said, PICK_RESTAURANT_SCHEMA)) as { restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown };
+  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText), said, PICK_RESTAURANT_SCHEMA)) as { restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
+  // "Near me" without a fresh position: the phone gets one and asks again.
+  if (pick.needLocation === true && !gps) return { needLocation: true as const };
   const r = open.find((x) => x.id === pick.restaurant);
   if (!r) throw new SmartSearchError(typeof pick.reason === "string" && pick.reason ? pick.reason.slice(0, 200) : "I couldn't find a restaurant for that. Try naming the restaurant or the dish.");
   const facts = list.find((x) => x.id === r.id)!;
@@ -139,6 +146,6 @@ export async function voiceOrder(text: string, blockedIds: string[] = []) {
     picked: result.picked,
     reason: typeof pick.reason === "string" ? pick.reason.slice(0, 240) : "",
     unmet,
-    checkout: { fulfillment, addressId },
+    checkout: { fulfillment, addressId, point: fulfillment === "DELIVERY" && place?.key === "here" ? place.point : null },
   };
 }

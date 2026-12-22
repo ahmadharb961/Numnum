@@ -6,6 +6,7 @@ import { Mic, Sparkles, X } from "lucide-react";
 import { useCart, type CartLine } from "./cart";
 import { postJson, useVoiceInput } from "./voice-input";
 import { useT } from "@/i18n/client";
+import { placeName, writeLocation } from "./location-picker";
 import { cn } from "@/lib/utils";
 
 type VoiceOrder = {
@@ -15,14 +16,27 @@ type VoiceOrder = {
   picked: string[];
   reason: string;
   unmet: string[];
-  checkout: { fulfillment: "DELIVERY" | "PICKUP" | null; addressId: string | null };
+  checkout: { fulfillment: "DELIVERY" | "PICKUP" | null; addressId: string | null; point: { lat: number; lng: number } | null };
 };
 type Notice = { restaurant: string; missing: string[]; picked: string[]; reason?: string; unmet?: string[] };
 
 const NOTICE_KEY = "nn_voice_order_notice";
 /** Read by checkout: delivery or pickup and the saved address the customer asked for. */
 export const VOICE_CHECKOUT_KEY = "nn_voice_checkout";
-export type VoiceCheckout = { restaurantId: string; fulfillment: "DELIVERY" | "PICKUP" | null; addressId: string | null };
+export type VoiceCheckout = { restaurantId: string; fulfillment: "DELIVERY" | "PICKUP" | null; addressId: string | null; point?: { lat: number; lng: number } | null };
+
+/** The phone's position right now, for "near me" (asks for permission the first time). */
+function currentPosition(): Promise<{ lat: number; lng: number }> {
+  return new Promise((resolve, reject) => {
+    const fail = () => reject(new Error("Allow location so I can find restaurants near you, or say the area instead."));
+    if (!navigator.geolocation) return fail();
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: Math.round(p.coords.latitude * 1e5) / 1e5, lng: Math.round(p.coords.longitude * 1e5) / 1e5 }),
+      fail,
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 },
+    );
+  });
+}
 
 function withoutKey(l: CartLine): Omit<CartLine, "key"> {
   const copy: Partial<CartLine> = { ...l };
@@ -45,7 +59,14 @@ export function AiOrderButton({ transcribe, className, tile = false }: { transcr
     hint: t("Try: “a zaatar man2ousheh from Manousheh Corner with khodra and a Diet Pepsi”"),
     thinking: t("Preparing your cart…"),
     onText: async (said) => {
-      const o = await postJson<VoiceOrder>("/api/voice-order", JSON.stringify({ text: said }), "application/json");
+      let o = await postJson<VoiceOrder | { needLocation: true }>("/api/voice-order", JSON.stringify({ text: said }), "application/json");
+      if ("needLocation" in o) {
+        // "Near me": take the phone's position now, remember it as the delivery location, ask again.
+        const gps = await currentPosition();
+        writeLocation({ ...gps, label: (await placeName(gps)) ?? t("Your location") });
+        o = await postJson<VoiceOrder | { needLocation: true }>("/api/voice-order", JSON.stringify({ text: said, ...gps }), "application/json");
+        if ("needLocation" in o) throw new Error("I couldn't use your location. Try saying the area instead.");
+      }
       const current = cart.cart;
       if (current?.lines.length && current.restaurantId !== o.restaurant.id) {
         if (!window.confirm(t("Your cart has items from {name}. Replace them with this order from {other}?", { name: current.restaurantName, other: o.restaurant.name }))) return;
