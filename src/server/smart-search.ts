@@ -43,9 +43,42 @@ export async function understandSearch(text: string): Promise<SmartFilters> {
 
 const MAX_AUDIO_BYTES = 2_000_000; // ~15 s of compressed speech is far smaller.
 
+type WhisperResult = { text?: string; segments?: { start?: number; end?: number; avg_logprob?: number }[] };
+
+/** How sure Whisper was of a transcript: average log-probability, weighted by each segment's length. */
+function confidence(r: WhisperResult): number {
+  const segs = (r.segments ?? []).filter((s) => typeof s.avg_logprob === "number");
+  if (!segs.length) return -Infinity;
+  let sum = 0;
+  let weight = 0;
+  for (const s of segs) {
+    const w = Math.max(0.1, (s.end ?? 0) - (s.start ?? 0));
+    sum += s.avg_logprob! * w;
+    weight += w;
+  }
+  return sum / weight;
+}
+
+async function whisper(account: string, token: string, audio: string, language?: "en" | "ar"): Promise<WhisperResult | null> {
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/openai/whisper-large-v3-turbo`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ audio, language }),
+    signal: AbortSignal.timeout(20_000),
+  }).catch(() => null);
+  if (!res?.ok) {
+    console.error("[transcribe]", language, res?.status, res ? (await res.text()).slice(0, 300) : "no response");
+    return null;
+  }
+  return ((await res.json()) as { result?: WhisperResult }).result ?? null;
+}
+
 /**
  * Speech to text for phones without built-in browser speech recognition (the numnum iPhone app):
  * the recording goes to Cloudflare Workers AI (Whisper) on numnum's Cloudflare account.
+ * Customers speak English or Arabic, and a Lebanese accent can make Whisper's own language guess
+ * write English words in Arabic script ("burger" → "برغر"). So the clip is transcribed as English
+ * and as Arabic at the same time, and the transcript Whisper is more confident in wins.
  */
 export async function transcribe(audio: ArrayBuffer): Promise<string> {
   if (!audio.byteLength) throw new SmartSearchError("Nothing was recorded. Try again.");
@@ -53,18 +86,13 @@ export async function transcribe(audio: ArrayBuffer): Promise<string> {
   const account = process.env.CLOUDFLARE_ACCOUNT_ID;
   const token = process.env.CLOUDFLARE_AI_API_TOKEN;
   if (!account || !token) throw new SmartSearchError("Voice search isn't set up yet");
-  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/openai/whisper-large-v3-turbo`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ audio: Buffer.from(audio).toString("base64") }),
-    signal: AbortSignal.timeout(20_000),
-  }).catch(() => null);
-  if (!res?.ok) {
-    console.error("[transcribe]", res?.status, res ? (await res.text()).slice(0, 300) : "no response");
-    throw new SmartSearchError("Voice search isn't available right now. Try typing instead.");
-  }
-  const data = (await res.json()) as { result?: { text?: string } };
-  const text = data.result?.text?.trim() ?? "";
-  if (!text) throw new SmartSearchError("I didn't catch that. Try again.");
+  const b64 = Buffer.from(audio).toString("base64");
+  // Whisper's own guess runs alongside, used only if the confidence scores are missing.
+  const [en, ar, auto] = await Promise.all([whisper(account, token, b64, "en"), whisper(account, token, b64, "ar"), whisper(account, token, b64)]);
+  const runs = [en, ar].filter((r): r is WhisperResult => !!r?.text?.trim() && confidence(r) > -Infinity);
+  const best = runs.length ? runs.reduce((a, b) => (confidence(b) > confidence(a) ? b : a)) : auto;
+  if (!best?.text?.trim()) throw new SmartSearchError(en || ar || auto ? "I didn't catch that. Try again." : "Voice search isn't available right now. Try typing instead.");
+  const text = best.text!.trim();
+  if (!/[\p{L}\p{N}]/u.test(text)) throw new SmartSearchError("I didn't catch that. Try again.");
   return text.slice(0, MAX_SMART_TEXT);
 }
