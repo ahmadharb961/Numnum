@@ -14,6 +14,7 @@ import { getCurrentUser } from "./auth";
 import { customerLocation } from "./location";
 import { getSettings } from "./settings";
 import { liveDeals } from "./deals";
+import { publicReelWhere } from "./feed";
 
 export type Turn = { role: "user" | "assistant"; text: string };
 
@@ -66,7 +67,22 @@ const deliveryMinutes = (prep: number, km: number) => Math.round(prep + 5 + km *
  * one. Step 2: it matches the dishes and options on that restaurant's full menu. Both answers are
  * checked against the data before use.
  */
-export async function voiceOrder(text: string, blockedIds: string[] = [], gps: { lat: number; lng: number } | null = null, history: Turn[] = []) {
+/** The customer's cart as the app sends it (prices are only shown to the AI; the order is re-priced from the menu). */
+export type CartIn = { restaurantId: string; restaurantName: string; lines: { name: string; quantity: number; summary: string[]; note: string | null; unitCents: number }[] };
+
+function cartText(cart: CartIn | null, currency: string) {
+  if (!cart?.lines.length) return null;
+  return [`From ${cart.restaurantName}:`, ...cart.lines.map((l) => `- ${l.quantity} × ${l.name}${l.summary.length || l.note ? ` (${[...l.summary, l.note].filter(Boolean).join(", ")})` : ""}, ${fmtMoney(l.unitCents, currency)} each`)].join("\n");
+}
+
+/** "Mr. Foodies, 20 Dec: \"Best smash in Hamra\"" for each public reel of a dish (newest first). */
+function videoText(reels: { publishedAt: Date | null; caption: string | null; creator: { displayName: string } | null }[]) {
+  if (!reels.length) return null;
+  const shown = reels.slice(0, 3).map((v) => `${v.creator ? `creator ${v.creator.displayName}` : "the restaurant"}${v.publishedAt ? `, ${v.publishedAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Beirut" })}` : ""}${v.caption ? `: "${v.caption.replace(/\s+/g, " ").slice(0, 80)}"` : ""}`);
+  return `${reels.length} (${shown.join("; ")}${reels.length > 3 ? "; …" : ""})`;
+}
+
+export async function voiceOrder(text: string, blockedIds: string[] = [], gps: { lat: number; lng: number } | null = null, history: Turn[] = [], cart: CartIn | null = null) {
   const said = text.trim().slice(0, MAX_SMART_TEXT);
   if (!said) throw new SmartSearchError("Say what you'd like to order");
   if (!smartSearchConfigured()) throw new SmartSearchError("Voice ordering isn't set up yet");
@@ -95,13 +111,14 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   if (!all.length) throw new SmartSearchError("No restaurant is taking orders right now. Try again later.");
   const isOpen = (r: (typeof all)[number]) => r.orderingEnabled && isOpenAt(r.openingHours as OpeningHours, now) !== false;
   const ids = all.map((r) => r.id);
-  const [dishes, deals, orders] = await Promise.all([
+  const [dishes, deals, reels, orders] = await Promise.all([
     prisma.menuItem.findMany({
       where: { restaurantId: { in: ids }, ...LIVE_DISH, available: true },
       select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, customizations: { select: { group: { select: { name: true, options: { where: { available: true }, select: { name: true, priceDeltaCents: true }, take: 8 } } } }, take: 4 } },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     liveDeals(ids, { cached: true }),
+    prisma.reel.findMany({ where: { ...publicReelWhere, restaurantId: { in: ids } }, orderBy: { publishedAt: "desc" }, take: 500, select: { menuItemId: true, publishedAt: true, caption: true, creator: { select: { displayName: true } } } }),
     user ? prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 3, select: { reference: true, status: true, fulfillment: true, totalCents: true, currency: true, createdAt: true, restaurant: { select: { displayName: true, phone: true } }, items: { select: { name: true, quantity: true, specialInstructions: true, customizations: { select: { optionName: true } } }, take: 12 } } }) : [],
   ]);
   const orderLines = orders.map((o) => `- ${o.reference} from ${o.restaurant.displayName}: ${o.status.replace(/_/g, " ").toLowerCase()}, ${o.fulfillment.toLowerCase()}, total ${fmtMoney(o.totalCents, o.currency)}, placed ${o.createdAt.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}${o.restaurant.phone ? `, restaurant phone ${o.restaurant.phone}` : ""}; items: ${o.items.map((i) => `${i.quantity} ${i.name}${i.customizations.length || i.specialInstructions ? ` (${[...i.customizations.map((c) => c.optionName), i.specialInstructions].filter(Boolean).join(", ")})` : ""}`).join(", ")}`);
@@ -146,12 +163,13 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
         about: d.description ? d.description.slice(0, 120) : null,
         ingredients: d.ingredients ? d.ingredients.slice(0, 160) : null,
         allergens: d.allergens ? d.allergens.slice(0, 100) : null,
+        videos: videoText(reels.filter((v) => v.menuItemId === d.id)),
         options: d.customizations.map(({ group: g }) => `${g.name}: ${g.options.map((o) => (o.priceDeltaCents ? `${o.name} (+${fmtMoney(o.priceDeltaCents, r.currency)})` : o.name)).join("/")}`),
       })),
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
 
-  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail), said, PICK_RESTAURANT_SCHEMA, history, "medium")) as { intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
+  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "medium")) as { intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
   // "Near me" without a fresh position: the phone gets one and asks again.
   if (pick.needLocation === true && !gps) return { needLocation: true as const };
   const named = all.find((x) => x.id === pick.restaurant) ?? null;
@@ -198,7 +216,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     dietary: m.dietaryLabels,
     groups: m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) })),
   }));
-  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines), said, ORDER_LINES_SCHEMA, history), menu);
+  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines, cart?.restaurantId === r.id ? cartText(cart, r.currency) : null), said, ORDER_LINES_SCHEMA, history), menu);
   if (!result.lines.length) {
     // Nothing could be added: answer instead of failing (the first step wrote a follow-up question for this).
     const follow = typeof pick.answer === "string" && pick.answer.trim() ? pick.answer.trim() : `What would you like from ${r.displayName}?`;
