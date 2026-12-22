@@ -46,21 +46,22 @@ export default async function RestaurantsPage({ searchParams }: { searchParams: 
         </div>
       }
       banner={
-        <div className="space-y-3">
-          {/* Order by voice: AI fills the cart, the customer checks it and places the order. */}
-          {smartSearchConfigured() && <AiOrderButton transcribe={transcribeConfigured()} />}
+        // Two equal tiles: order by voice (AI fills the cart) and NumOffers (restaurants with deals now).
+        <div className={smartSearchConfigured() && offers > 0 ? "grid grid-cols-2 gap-3" : "grid gap-3"}>
+          {smartSearchConfigured() && <AiOrderButton transcribe={transcribeConfigured()} tile />}
           {offers > 0 && (
-            // NumOffers: restaurants with offers and deals right now.
-          <Link href="/offers" prefetch className="card flex items-center gap-3 bg-gradient-to-r from-brand-600 to-brand-500 p-4 text-white active:scale-[0.99]" data-testid="numoffers-banner">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20">
-              <Flame className="h-6 w-6" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-lg font-black leading-tight">NumOffers</span>
-              <span className="block text-sm text-white/90">{t(offers === 1 ? "1 restaurant with offers and deals now" : "{n} restaurants with offers and deals now", { n: offers })}</span>
-            </span>
-            <span className="text-xl font-black rtl:-scale-x-100">›</span>
-          </Link>
+            <Link href="/offers" prefetch className="flex flex-col justify-between gap-3 rounded-2xl bg-gradient-to-r from-brand-600 to-brand-500 p-4 text-white shadow-lg shadow-brand-500/20 active:scale-[0.98]" data-testid="numoffers-banner">
+              <span className="flex items-start justify-between">
+                <span className="grid h-10 w-10 place-items-center rounded-full bg-white/20">
+                  <Flame className="h-5 w-5" />
+                </span>
+                <span className="text-xl font-black leading-none rtl:-scale-x-100">›</span>
+              </span>
+              <span className="min-w-0">
+                <span className="block text-lg font-black leading-tight">NumOffers</span>
+                <span className="mt-0.5 block text-sm leading-snug text-white/90">{t(offers === 1 ? "1 restaurant with offers" : "{n} restaurants with offers", { n: offers })}</span>
+              </span>
+            </Link>
           )}
         </div>
       }

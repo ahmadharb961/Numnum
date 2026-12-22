@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, X } from "lucide-react";
+import { Mic, Sparkles, X } from "lucide-react";
 import { useCart, type CartLine } from "./cart";
 import { postJson, useVoiceInput } from "./voice-input";
 import { useT } from "@/i18n/client";
@@ -29,7 +29,8 @@ function withoutKey(l: CartLine): Omit<CartLine, "key"> {
  * khodra and a Diet Pepsi", AI fills the cart, and the cart opens for them to check and place it.
  * Shown on the Restaurants tab and in the empty cart only.
  */
-export function AiOrderButton({ transcribe, className }: { transcribe: boolean; className?: string }) {
+/** `tile`: the half-width card next to NumOffers on the Restaurants tab; otherwise a full-width banner. */
+export function AiOrderButton({ transcribe, className, tile = false }: { transcribe: boolean; className?: string; tile?: boolean }) {
   const t = useT();
   const router = useRouter();
   const cart = useCart();
@@ -54,6 +55,25 @@ export function AiOrderButton({ transcribe, className }: { transcribe: boolean; 
       router.push("/cart");
     },
   });
+
+  if (tile)
+    return (
+      <>
+        <button type="button" onClick={voice.start} className={cn("flex h-full w-full flex-col justify-between gap-3 rounded-2xl bg-gradient-to-r from-brand-500 via-brand-600 to-[#1b2a4e] p-4 text-start text-white shadow-lg shadow-brand-500/25 active:scale-[0.98]", className)} data-testid="ai-order">
+          <span className="flex items-start justify-between">
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-white/20">
+              <Mic className="h-5 w-5" />
+            </span>
+            <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-extrabold tracking-wide">AI</span>
+          </span>
+          <span className="min-w-0">
+            <span className="block text-lg font-black leading-tight">{t("Order with voice")}</span>
+            <span className="mt-0.5 block text-sm leading-snug text-white/90">{t("AI fills your cart")}</span>
+          </span>
+        </button>
+        {voice.ui}
+      </>
+    );
 
   return (
     <>
