@@ -21,28 +21,6 @@ const api = () => `https://api.cloudflare.com/client/v4/accounts/${process.env.C
 const auth = () => ({ Authorization: `Bearer ${process.env.CLOUDFLARE_STREAM_API_TOKEN}` });
 const b64 = (v: string) => Buffer.from(v, "utf8").toString("base64");
 
-/**
- * One-time cleanup: the reel playback test asked Cloudflare for a single-file MP4 copy of every
- * reel, which nothing uses. Deletes those copies (the reels themselves stay), once, on the server
- * that holds the Cloudflare key. Remove after it has run on the live site.
- */
-export async function deleteTestMp4Copies() {
-  if (!streamConfigured()) return;
-  const KEY = "cleanup.mp4CopiesDeleted";
-  if (await prisma.platformSetting.findUnique({ where: { key: KEY } })) return;
-  const reels = await prisma.reel.findMany({ select: { videoUrl: true } });
-  const uids = [...new Set(reels.map((r) => r.videoUrl?.match(/cloudflarestream\.com\/([0-9a-f]{32})/)?.[1]).filter((u): u is string => !!u))];
-  let deleted = 0;
-  let failed = 0;
-  for (const uid of uids) {
-    const res = await fetch(`${api()}/${uid}/downloads`, { method: "DELETE", headers: auth(), cache: "no-store" }).catch(() => null);
-    if (res && (res.ok || res.status === 404)) deleted++;
-    else failed++;
-  }
-  console.log(`[stream] test MP4 copies: ${deleted} deleted, ${failed} failed, of ${uids.length}`);
-  if (!failed) await prisma.platformSetting.create({ data: { key: KEY, value: { deleted, at: new Date().toISOString() } } }).catch(() => {});
-}
-
 export function parseTusMetadata(header: string | null): Record<string, string> {
   const out: Record<string, string> = {};
   for (const pair of (header ?? "").split(",")) {

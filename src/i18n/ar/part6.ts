@@ -697,4 +697,6 @@ export const AR6: Record<string, string> = {
   "Add more pages ({n} of {max})": "زيد صفحات ({n} من {max})",
   "Add menu photos": "زيد صور المنيو",
   "Read my menu ({n} pages)": "اقرا المنيو ({n} صفحات)",
+  "New order waiting · {total}": "طلب جديد عم ينطر · {total}",
+  "Not accepted yet ({n} min). Tap to accept it.": "بعدو ما انقبل ({n} د). كبوس لتقبلو.",
 };

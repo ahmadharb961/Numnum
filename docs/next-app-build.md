@@ -25,3 +25,19 @@ tapping the mic on Android opens the keyboard so customers use the keyboard's ow
 "Restaurants record sound with their reels." Change it to mention voice ordering, e.g.
 "numnum uses the microphone so you can order and search by voice, and so restaurants can record
 sound with their reels."
+
+## 3. numnum's own new-order ring (instead of the phone's short notification sound)
+
+With the app closed or the phone locked, iPhone and Android play their default notification sound
+for numnum's new-order push (`sound: "default"` in `src/server/native-push.ts`). The loud
+"ka-ching" ring (`src/components/dashboard/order-sound.ts`) only plays while the dashboard is open.
+Until then, unaccepted orders re-alert every minute for 5 minutes (`src/server/order-reminders.ts`).
+
+- Export the ring as a sound file of up to 30 seconds: `order.caf` for iPhone, `order.wav` for Android.
+- iPhone: add `order.caf` to the app bundle (Xcode, App target → Copy Bundle Resources). Set the
+  new-order push to `sound: "order.caf"` (only for new-order pushes to restaurants).
+- Android: put `order.wav` in `android/app/src/main/res/raw/`. Create a new notification channel
+  (e.g. `orders_ring`) with that sound: Android only sets a channel's sound when the channel is
+  created. Send new-order pushes on that channel with `sound: "order"`.
+- Optional: the "Time Sensitive" notifications capability on iPhone, so new orders get through
+  Focus modes (`"interruption-level": "time-sensitive"` in the push).
