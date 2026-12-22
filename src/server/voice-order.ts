@@ -5,10 +5,10 @@ import { LIVE_DISH } from "./dish-visibility";
 import { getMainImages } from "./menu";
 import { SmartSearchError, smartSearchConfigured } from "./smart-search";
 import { MAX_SMART_TEXT } from "@/lib/smart-search";
-import { buildVoiceLines, ORDER_LINES_SCHEMA, orderLinesPrompt, PICK_RESTAURANT_SCHEMA, pickRestaurantPrompt, type VoiceMenuItem, type VoiceRestaurant } from "@/lib/voice-order";
+import { buildVoiceLines, ORDER_LINES_SCHEMA, orderLinesPrompt, PICK_RESTAURANT_SCHEMA, pickRestaurantPrompt, readUnderstood, UNDERSTAND_SCHEMA, understandPrompt, type VoiceMenuItem, type VoiceRestaurant } from "@/lib/voice-order";
 import { hoursToday, isOpenAt, type OpeningHours } from "@/lib/hours";
 import { formatMoney as fmtMoney } from "@/lib/money";
-import { normalizeZones, quoteDelivery } from "@/lib/geo";
+import { distanceKm, normalizeZones, quoteDelivery } from "@/lib/geo";
 import { dealText } from "@/lib/deals";
 import { getCurrentUser } from "./auth";
 import { customerLocation } from "./location";
@@ -101,29 +101,100 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   ];
 
   const now = new Date();
-  // Every live restaurant, open or not: customers also ask "is it open?" or "when does it open?".
-  const all = await prisma.restaurant.findMany({
-    where: { status: "ACTIVE", agreementAcceptedAt: { not: null }, ...(blockedIds.length ? { id: { notIn: blockedIds } } : {}) },
-    select: { id: true, displayName: true, description: true, cuisine: true, area: true, address: true, phone: true, slug: true, currency: true, openingHours: true, orderingEnabled: true, ratingAvg: true, ratingCount: true, avgPrepMinutes: true, pickupEnabled: true, deliveryEnabled: true, minOrderCents: true, latitude: true, longitude: true, deliveryZones: true },
-    orderBy: { displayName: "asc" },
-    take: 200,
-  });
+  // Every live restaurant, open or not (customers also ask "is it open?"). Only light fields here:
+  // with thousands of restaurants, menus are searched below instead of all sent to the AI.
+  const [all, orders] = await Promise.all([
+    prisma.restaurant.findMany({
+      where: { status: "ACTIVE", agreementAcceptedAt: { not: null }, ...(blockedIds.length ? { id: { notIn: blockedIds } } : {}) },
+      select: { id: true, displayName: true, description: true, cuisine: true, area: true, address: true, phone: true, slug: true, currency: true, openingHours: true, orderingEnabled: true, ratingAvg: true, ratingCount: true, avgPrepMinutes: true, pickupEnabled: true, deliveryEnabled: true, minOrderCents: true, latitude: true, longitude: true, deliveryZones: true },
+      orderBy: { displayName: "asc" },
+      take: 5000,
+    }),
+    user ? prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 3, select: { reference: true, status: true, fulfillment: true, totalCents: true, currency: true, createdAt: true, restaurantId: true, restaurant: { select: { displayName: true, phone: true } }, items: { select: { name: true, quantity: true, specialInstructions: true, customizations: { select: { optionName: true } } }, take: 12 } } }) : [],
+  ]);
   if (!all.length) throw new SmartSearchError("No restaurant is taking orders right now. Try again later.");
   const isOpen = (r: (typeof all)[number]) => r.orderingEnabled && isOpenAt(r.openingHours as OpeningHours, now) !== false;
   const ids = all.map((r) => r.id);
-  const [dishes, deals, reels, orders] = await Promise.all([
-    prisma.menuItem.findMany({
-      where: { restaurantId: { in: ids }, ...LIVE_DISH, available: true },
-      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, customizations: { select: { group: { select: { name: true, options: { where: { available: true }, select: { name: true, priceDeltaCents: true }, take: 8 } } } }, take: 4 } },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    }),
-    liveDeals(ids, { cached: true }),
-    prisma.reel.findMany({ where: { ...publicReelWhere, restaurantId: { in: ids } }, orderBy: { publishedAt: "desc" }, take: 500, select: { menuItemId: true, publishedAt: true, caption: true, creator: { select: { displayName: true } } } }),
-    user ? prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 3, select: { reference: true, status: true, fulfillment: true, totalCents: true, currency: true, createdAt: true, restaurant: { select: { displayName: true, phone: true } }, items: { select: { name: true, quantity: true, specialInstructions: true, customizations: { select: { optionName: true } } }, take: 12 } } }) : [],
-  ]);
   const orderLines = orders.map((o) => `- ${o.reference} from ${o.restaurant.displayName}: ${o.status.replace(/_/g, " ").toLowerCase()}, ${o.fulfillment.toLowerCase()}, total ${fmtMoney(o.totalCents, o.currency)}, placed ${o.createdAt.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}${o.restaurant.phone ? `, restaurant phone ${o.restaurant.phone}` : ""}; items: ${o.items.map((i) => `${i.quantity} ${i.name}${i.customizations.length || i.specialInstructions ? ` (${[...i.customizations.map((c) => c.optionName), i.specialInstructions].filter(Boolean).join(", ")})` : ""}`).join(", ")}`);
+
+  // Step 0: what to look for (dish words in every language, restaurants they mean).
+  const u = readUnderstood(await ask(understandPrompt(cart?.restaurantName ?? null, [...new Set(orders.map((o) => o.restaurant.displayName))]), said, UNDERSTAND_SCHEMA, history, "low"));
+
+  // Delivery to each place, for every restaurant (cheap: distance and zones only).
+  const quotes = new Map(
+    all.map((r) => [
+      r.id,
+      Object.fromEntries(
+        places.map((p) => {
+          const q = r.deliveryEnabled ? quoteDelivery(r, p.point) : null;
+          return [p.key, q?.deliverable && q.km != null ? { feeCents: q.feeCents ?? 0, km: q.km, minutes: deliveryMinutes(r.avgPrepMinutes, q.km) } : null];
+        }),
+      ) as Record<string, { feeCents: number; km: number; minutes: number } | null>,
+    ]),
+  );
+  const reaches = (id: string) => Object.values(quotes.get(id) ?? {}).some(Boolean);
+
+  // Dishes matching what they asked for: first among open restaurants that reach them (what they
+  // can actually order), then, if that finds little, everywhere (e.g. "does anyone have warak enab?").
+  const dishWhere = (restaurantIds: string[]) => ({ restaurantId: { in: restaurantIds }, ...LIVE_DISH, available: true, OR: u.terms.flatMap((t) => [{ name: { contains: t, mode: "insensitive" as const } }, { description: { contains: t, mode: "insensitive" as const } }, { ingredients: { contains: t, mode: "insensitive" as const } }]) });
+  const dishSelect = { id: true, restaurantId: true, name: true, description: true, ingredients: true } as const;
+  const home = places[0]?.point ?? null;
+  const pickupNear = (r: (typeof all)[number]) => r.pickupEnabled && (!home || (r.latitude != null && r.longitude != null && distanceKm(home, { lat: r.latitude, lng: r.longitude }) <= 15));
+  const nearby = all.filter((r) => isOpen(r) && (reaches(r.id) || pickupNear(r))).map((r) => r.id);
+  let matches = u.terms.length && nearby.length ? await prisma.menuItem.findMany({ where: dishWhere(nearby), select: dishSelect, take: 800 }) : [];
+  if (u.terms.length && matches.length < 40) {
+    const elsewhere = ids.filter((id) => !nearby.includes(id));
+    if (elsewhere.length) matches = [...matches, ...(await prisma.menuItem.findMany({ where: dishWhere(elsewhere), select: dishSelect, take: 400 }))];
+  }
+  const dishScore = new Map(
+    matches.map((d) => {
+      const name = d.name.toLowerCase();
+      const rest = `${d.description ?? ""} ${d.ingredients ?? ""}`.toLowerCase();
+      return [d.id, u.terms.reduce((n, t) => n + (name.includes(t) ? 3 : rest.includes(t) ? 1 : 0), 0)];
+    }),
+  );
+  const bestDish = new Map<string, number>();
+  for (const d of matches) bestDish.set(d.restaurantId, Math.max(bestDish.get(d.restaurantId) ?? 0, dishScore.get(d.id) ?? 0));
+
+  // Rank restaurants: the ones they named, their cart and past orders, then the best dish matches,
+  // then open restaurants that reach them, with good ratings.
+  const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const mentioned = new Set(all.filter((r) => u.restaurants.some((n) => norm(r.displayName).includes(norm(n)) || norm(n).includes(norm(r.displayName)))).map((r) => r.id));
+  const past = new Set(orders.map((o) => o.restaurantId));
+  const score = (r: (typeof all)[number]) =>
+    (mentioned.has(r.id) ? 1000 : 0) + (r.id === cart?.restaurantId ? 500 : 0) + (past.has(r.id) ? 20 : 0) + (bestDish.has(r.id) ? 30 + bestDish.get(r.id)! : 0) + (isOpen(r) ? 8 : 0) + (reaches(r.id) ? 6 : 0) + (r.ratingAvg / 5) * Math.min(r.ratingCount, 30) / 10;
+  const ranked = [...all].sort((a, b) => score(b) - score(a));
+  const focused = !u.browse && (mentioned.size > 0 || bestDish.size > 0);
+  const chosen = ranked.slice(0, focused ? Math.min(12, Math.max(mentioned.size + bestDish.size + 3, 6)) : 12);
+  const chosenIds = chosen.map((r) => r.id);
+
+  // Which dishes of each chosen restaurant the AI sees: the matches first, then its best dishes
+  // (more for the restaurant they named or ordered from, so "what else do they have?" works).
+  const light = await prisma.menuItem.findMany({
+    where: { restaurantId: { in: chosenIds }, ...LIVE_DISH, available: true },
+    select: { id: true, restaurantId: true },
+    orderBy: [{ ratingCount: "desc" }, { sortOrder: "asc" }],
+    take: 6000,
+  });
+  const dishIds: string[] = [];
+  for (const r of chosen) {
+    const own = light.filter((d) => d.restaurantId === r.id).map((d) => d.id);
+    const hit = own.filter((id) => dishScore.has(id)).sort((a, b) => dishScore.get(b)! - dishScore.get(a)!).slice(0, 12);
+    const room = mentioned.has(r.id) || r.id === cart?.restaurantId ? 45 : past.has(r.id) ? 15 : u.browse || !hit.length ? 8 : 3;
+    dishIds.push(...new Set([...hit, ...own.filter((id) => !hit.includes(id)).slice(0, room)]));
+  }
+  const [dishes, deals, reels] = await Promise.all([
+    prisma.menuItem.findMany({
+      where: { id: { in: dishIds } },
+      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, customizations: { select: { group: { select: { name: true, options: { where: { available: true }, select: { name: true, priceDeltaCents: true }, take: 8 } } } }, take: 4 } },
+    }),
+    liveDeals(chosenIds, { cached: true }),
+    prisma.reel.findMany({ where: { ...publicReelWhere, menuItemId: { in: dishIds } }, orderBy: { publishedAt: "desc" }, take: 500, select: { menuItemId: true, publishedAt: true, caption: true, creator: { select: { displayName: true } } } }),
+  ]);
+  const order = new Map(dishIds.map((id, i) => [id, i]));
+  dishes.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   const dishName = new Map(dishes.map((d) => [d.id, d.name]));
-  const list: VoiceRestaurant[] = all.map((r) => ({
+  const list: VoiceRestaurant[] = chosen.map((r) => ({
     id: r.id,
     name: r.displayName,
     cuisine: r.cuisine,
@@ -145,15 +216,9 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
       const x = dealText(d, r.currency, d.menuItemId ? dishName.get(d.menuItemId) ?? null : null);
       return x.k.replace(/\{(\w+)\}/g, (_, k) => String(x.v[k] ?? ""));
     }),
-    delivery: Object.fromEntries(
-      places.map((p) => {
-        const q = r.deliveryEnabled ? quoteDelivery(r, p.point) : null;
-        return [p.key, q?.deliverable && q.km != null ? { feeCents: q.feeCents ?? 0, km: q.km, minutes: deliveryMinutes(r.avgPrepMinutes, q.km) } : null];
-      }),
-    ),
+    delivery: quotes.get(r.id)!,
     dishes: dishes
       .filter((d) => d.restaurantId === r.id)
-      .slice(0, 80)
       .map((d) => ({
         name: d.name,
         priceCents: d.priceCents,
@@ -169,7 +234,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
 
-  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "medium")) as { intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
+  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "medium")) as { intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
   // "Near me" without a fresh position: the phone gets one and asks again.
   if (pick.needLocation === true && !gps) return { needLocation: true as const };
   const named = all.find((x) => x.id === pick.restaurant) ?? null;
@@ -219,10 +284,11 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines, cart?.restaurantId === r.id ? cartText(cart, r.currency) : null), said, ORDER_LINES_SCHEMA, history), menu);
   if (!result.lines.length) {
     // Nothing could be added: answer instead of failing (the first step wrote a follow-up question for this).
-    const follow = typeof pick.answer === "string" && pick.answer.trim() ? pick.answer.trim() : `What would you like from ${r.displayName}?`;
+    // The first step's follow-up is already in their language; only without one, say it plainly.
+    const follow = typeof pick.answer === "string" && pick.answer.trim() ? pick.answer.trim() : null;
     const arabic = /[\u0600-\u06FF]/.test(said);
-    const gap = result.missing.length ? (arabic ? `ما في ${result.missing.join("، ")} عند ${r.displayName}. ` : `${r.displayName} doesn't have ${result.missing.join(", ")}. `) : "";
-    return { answer: gap + follow, restaurant: { slug: r.slug, name: r.displayName } };
+    const fallback = arabic ? `شو بدك من ${r.displayName}؟` : `What would you like from ${r.displayName}?`;
+    return { answer: follow ?? fallback, restaurant: { slug: r.slug, name: r.displayName } };
   }
   const images = await getMainImages(result.lines.map((l) => l.menuItemId));
   return {
