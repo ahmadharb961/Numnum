@@ -100,10 +100,12 @@ ${orders.length ? orders.join("\n") : "- none (or not logged in)"}
 Restaurants (prices in their own currency; ${lbpPerUsd.toLocaleString("en-US")} LBP = $1; "~N min" for delivery is an estimate: preparation + travel):
 ${rows.join("\n\n")}
 
+Delivery can only be checked to the places listed above. If they ask about another area ("do you deliver to Jounieh?"), say you can check delivery to their saved addresses or their current location, and that they can set their location to that area with the pin at the top of the app; you may mention restaurants located in that area.
+
 "Near me", "closest", "around me", "my location", "where I am now", "حدي", "قريب مني", "موقعي" mean the place "here" (their location right now): prefer the restaurant with the smallest km to it.
 
 Return:
-- intent: "ORDER" if they want food added to their cart (even phrased as "I want…", "bring me…", "بدي…"); "ANSWER" for a question or anything else. If they ask a question and also clearly order, use ORDER.
+- intent: "ORDER" if they want food added to their cart (even phrased as "I want…", "bring me…", "بدي…"); "ANSWER" for a question or anything else. If they ask a question and also clearly order, use ORDER. Changes to an order built earlier in this conversation ("make it 2", "remove the fries", "add a drink") are ORDER, for the same restaurant.
 - answer: for ANSWER, a short, friendly reply in their language (1-4 sentences, plain text, prices with currency), as a helpful person at numnum would say it. For ORDER, "".
 - needLocation: true only if what they say depends on their current location ("near me", "do you deliver to me", "how long to me") and there is no place "here" above (or they explicitly ask to take their location now and the place "here" is not marked "from GPS now"). Then the app gets their location and asks again; the other fields don't matter.
 - restaurant: for ORDER, the id of the one OPEN restaurant that best meets all their conditions; if they name a restaurant, that one even if closed. When "top rated" matters, prefer a high rating backed by more reviews over a perfect score from 1-2 reviews. For ANSWER, the id of the restaurant the answer is mainly about, if any. Null if none.
@@ -153,6 +155,7 @@ For each thing they want: dish = its id (d1, d2…), quantity (default 1), optio
 note = in English, every extra or change they asked for on that dish that no option covers, e.g. "with vegetables (khodra)", "well done", "extra toum". Never drop a request: if there is no option for it, it goes in the note. Else null.
 If they name a kind of food rather than a dish (e.g. "pizza", "a burger"), pick the one dish on the menu that fits best.
 Conditions about time, rating, delivery, address, pickup or deals are not dishes: never put them in missing. missing is only for dishes or drinks they asked for that this menu doesn't have.
+If the conversation already built an order, the lines are the COMPLETE order they want now: keep the earlier dishes, apply their changes ("make it 2" sets the quantity to 2, "remove the fries" drops them, "add a tiramisu" adds one), and return everything.
 Honour every condition they give: a diet (only dishes labelled or clearly described that way, e.g. gluten free), a budget (keep the whole order within it), a number of people (enough food for them), cheapest or best rated.
 A drink or side they name is its own line if it is a dish on the menu.
 missing = drinks or dishes they asked for that this menu doesn't have at all, in their words (e.g. "Diet Pepsi"). Never put something in missing that you added as a line. Never invent dishes.`;

@@ -110,13 +110,20 @@ function AskChat({ transcribe, onClose }: { transcribe: boolean; onClose: () => 
 
   const push = (m: NewMsg) => setMsgs((x) => [...x, { ...m, id: nextId.current++ }]);
 
+  // What this chat put in the cart sits on top of what was there before it ("base"). Each order
+  // reply is the complete order so far, so "make it 2" or "remove the fries" replaces the chat's
+  // part instead of adding to it.
+  const chatOrder = useRef<{ restaurantId: string; base: Omit<CartLine, "key">[] } | null>(null);
+
   function fillCart(o: VoiceOrder): boolean {
     const current = cart.cart;
-    if (current?.lines.length && current.restaurantId !== o.restaurant.id) {
-      if (!window.confirm(t("Your cart has items from {name}. Replace them with this order from {other}?", { name: current.restaurantName, other: o.restaurant.name }))) return false;
-      cart.replaceWith(o.restaurant, o.lines);
-    } else if (current?.lines.length) cart.replaceWith(o.restaurant, [...current.lines.map(withoutKey), ...o.lines]);
-    else cart.replaceWith(o.restaurant, o.lines);
+    if (chatOrder.current?.restaurantId !== o.restaurant.id) {
+      if (current?.lines.length && current.restaurantId !== o.restaurant.id) {
+        if (!window.confirm(t("Your cart has items from {name}. Replace them with this order from {other}?", { name: current.restaurantName, other: o.restaurant.name }))) return false;
+        chatOrder.current = { restaurantId: o.restaurant.id, base: [] };
+      } else chatOrder.current = { restaurantId: o.restaurant.id, base: current?.restaurantId === o.restaurant.id ? current.lines.map(withoutKey) : [] };
+    }
+    cart.replaceWith(o.restaurant, [...chatOrder.current.base, ...o.lines]);
     try {
       sessionStorage.setItem(NOTICE_KEY, JSON.stringify({ restaurant: o.restaurant.name, missing: o.missing, picked: o.picked, reason: o.reason, unmet: o.unmet } satisfies Notice));
       sessionStorage.setItem(VOICE_CHECKOUT_KEY, JSON.stringify({ restaurantId: o.restaurant.id, ...o.checkout } satisfies VoiceCheckout));
