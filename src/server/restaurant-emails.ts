@@ -4,7 +4,7 @@ import { hmac } from "./crypto";
 import { sendRichEmail } from "./email";
 import { getSettings } from "./settings";
 import { tFor } from "@/i18n/server";
-import { formatPhone } from "@/lib/phone";
+import { formatPhone, normalizePhone } from "@/lib/phone";
 
 // Restaurant sign-up emails: "confirm your email", then the welcome email once confirmed.
 
@@ -66,13 +66,19 @@ export type WelcomeData = {
   appLinks?: { ios: string; android: string };
 };
 
+/** "76066652" or "+961 76 066 652" → "+961 76 066 652" (a local number gets Lebanon's code, not a bare "+"). */
+function whishShown(n: string) {
+  const p = normalizePhone(n);
+  return p.ok ? formatPhone(p.e164) : n;
+}
+
 /** Builds the welcome email (pure: used for sending, tests and previews). */
 export function welcomeEmail(d: WelcomeData, locale: string | null | undefined) {
   const t = tFor(locale);
   const app = appUrl();
   const first = d.ownerName.split(" ")[0];
   const whish = d.whishNumber
-    ? t("Send it with Whish to {name} · {number}, and write your restaurant name ({restaurant}) in the transfer note.", { name: esc(d.whishName || "numnum"), number: ltr(esc(formatPhone(d.whishNumber.replace(/\D/g, "")) || d.whishNumber)), restaurant: `<b>${esc(d.restaurantName)}</b>` })
+    ? t("Send it with Whish to {name} · {number}, and write your restaurant name ({restaurant}) in the transfer note.", { name: esc(d.whishName || "numnum"), number: ltr(esc(whishShown(d.whishNumber))), restaurant: `<b>${esc(d.restaurantName)}</b>` })
     : t("Send it with Whish: the details are on every invoice in your dashboard.");
   // The phone step follows the store links: the numnum app once it's in the stores, else the web dashboard
   // on the home screen (same rule as the dashboard's own setup screen).
@@ -84,10 +90,14 @@ export function welcomeEmail(d: WelcomeData, locale: string | null | undefined) 
     ? t("Download the numnum app on your phone, log in with {email} and allow notifications, so a new order rings even when the screen is locked.", { email: ltr(esc(d.loginEmail)) })
     : t("Open your dashboard on your phone, add it to the home screen and allow notifications, so a new order rings even when the screen is locked.");
   const storeButtons = [ios && storeLink("App Store", ios), android && storeLink("Google Play", android)].filter(Boolean).join("&nbsp;&nbsp;");
+  // The same steps, in the same order, as the guided setup in the dashboard.
   const steps = [
-    ["🍔", t("Add your menu and photos"), t("Import it in minutes from a spreadsheet.")],
-    ["📍", t("Pin your location and delivery zones"), t("Customers outside your zones can still pick up.")],
-    ["🎬", t("Upload your first reel"), t("Short food videos are how customers find you.")],
+    ["🏪", t("Your restaurant"), t("Logo, banner photo, address and a short description.")],
+    ["📍", t("Delivery & pickup"), t("Pin your restaurant on the map and set your delivery zones.")],
+    ["🍔", t("Your menu"), t("Import it in minutes: your QR menu link, website, photos of the menu, a PDF or a spreadsheet.")],
+    ["📸", t("Dish photos"), t("Dishes without a photo stay hidden from customers until you add one.")],
+    ["🎬", t("Your first reel"), t("Short food videos are how customers find you.")],
+    ["✅", t("Go live"), t("Accept the agreement and publish. We review new restaurants within a day.")],
   ];
   const html = layout(
     locale,
@@ -105,7 +115,7 @@ export function welcomeEmail(d: WelcomeData, locale: string | null | undefined) 
        </tr>
      </table>
 
-     ${h2(t("Go live in 3 steps"))}
+     ${h2(t("Go live in 6 short steps"))}
      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
        ${steps
          .map(
@@ -116,7 +126,7 @@ export function welcomeEmail(d: WelcomeData, locale: string | null | undefined) 
          )
          .join("")}
      </table>
-     ${button(t("Open my dashboard"), `${app}/dashboard`)}
+     ${button(t("Continue my setup"), `${app}/dashboard/setup`)}
      ${small(t("Log in at {url} with {email}.", { url: ltr(`${app.replace(/^https?:\/\//, "")}/login`), email: ltr(esc(d.loginEmail)) }))}
 
      ${callout("📲", phoneTitle, `${phoneBody}${storeButtons ? `<div style="margin-top:10px">${storeButtons}</div>` : ""}`, "#eef6ff")}
@@ -137,9 +147,9 @@ export function welcomeEmail(d: WelcomeData, locale: string | null | undefined) 
     "",
     `${t("Your commission")}: ${t("{rate} of the food total, only on completed orders. Nothing on delivery fees, no monthly fee, no setup fee.", { rate: d.ratePct })}`,
     "",
-    t("Go live in 3 steps"),
+    t("Go live in 6 short steps"),
     ...steps.map(([, title], i) => `${i + 1}. ${title}`),
-    `${t("Open my dashboard")}: ${app}/dashboard`,
+    `${t("Continue my setup")}: ${app}/dashboard/setup`,
     "",
     `${phoneTitle}: ${phoneBody.replace(/<[^>]+>/g, "")}`,
     ...(ios ? [`App Store: ${ios}`] : []),

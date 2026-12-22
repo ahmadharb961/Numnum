@@ -699,4 +699,11 @@ export const AR6: Record<string, string> = {
   "Read my menu ({n} pages)": "اقرا المنيو ({n} صفحات)",
   "New order waiting · {total}": "طلب جديد عم ينطر · {total}",
   "Not accepted yet ({n} min). Tap to accept it.": "بعدو ما انقبل ({n} د). كبوس لتقبلو.",
+  "Logo, banner photo, address and a short description.": "اللوغو، صورة الغلاف، العنوان ووصف قصير.",
+  "Pin your restaurant on the map and set your delivery zones.": "حدّد مطعمك عالخريطة وحدّد مناطق التوصيل.",
+  "Import it in minutes: your QR menu link, website, photos of the menu, a PDF or a spreadsheet.": "نزّلها بدقايق: رابط منيو الـQR، موقعك، صور المنيو، ملف PDF أو جدول.",
+  "Dishes without a photo stay hidden from customers until you add one.": "الأطباق يلي ما إلها صورة بتضل مخفية عن الزباين لحتى تزيد صورة.",
+  "Accept the agreement and publish. We review new restaurants within a day.": "وافق عالاتفاقية وانشر. منراجع المطاعم الجديدة خلال يوم.",
+  "Go live in 6 short steps": "ابدأ بـ6 خطوات قصيرة",
+  "Continue my setup": "كمّل التجهيز",
 };

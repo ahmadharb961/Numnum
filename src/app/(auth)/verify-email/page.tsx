@@ -15,7 +15,7 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
   const [r, user] = await Promise.all([confirmEmail(token), getCurrentUser()]);
   const loggedIn = !!user && r.ok && user.id === r.userId;
   return (
-    <main className="grid min-h-dvh place-items-center bg-cream px-6 text-center">
+    <div className="grid min-h-dvh place-items-center bg-cream px-6 text-center">
       <div className="max-w-sm" data-testid="verify-email">
         <div className="text-6xl">{r.ok ? "🎉" : "⏰"}</div>
         <h1 className="mt-4 text-2xl font-black tracking-tight">
@@ -28,6 +28,6 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
           {t("Open my dashboard")}
         </Link>
       </div>
-    </main>
+    </div>
   );
 }

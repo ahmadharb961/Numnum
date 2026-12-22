@@ -20,9 +20,9 @@ describe("welcome email content", () => {
   it("covers commission, onboarding, the app + notifications, Whish payment and insights", () => {
     const m = welcomeEmail(data, "en");
     expect(m.subject).toBe("Welcome to numnum, Burger House 🎉");
-    for (const s of ["Welcome to numnum, Karim!", "8%", "only on completed orders", "Nothing on delivery fees", "you keep your own drivers", "Go live in 3 steps", "Add your menu and photos", "Upload your first reel", "/dashboard", "turn on notifications", "On the 1st of each month", "within 10 days", "numnum SAL", "+961 70 123 456", "don't be late", "after 7 more days", "Insights"])
+    for (const s of ["Welcome to numnum, Karim!", "8%", "only on completed orders", "Nothing on delivery fees", "you keep your own drivers", "Go live in 6 short steps", "Your menu", "Your first reel", "/dashboard/setup", "turn on notifications", "On the 1st of each month", "within 10 days", "numnum SAL", "+961 70 123 456", "don't be late", "after 7 more days", "Insights"])
       expect(m.html).toContain(s);
-    expect(m.text).toContain("Open my dashboard");
+    expect(m.text).toContain("Continue my setup");
   });
 
   it("is in Arabic, right-to-left, for an Arabic-speaking owner, numbers kept readable", () => {
@@ -33,6 +33,7 @@ describe("welcome email content", () => {
   });
 
   it("without a Whish number in settings, points to the invoices", () => {
+    expect(welcomeEmail({ ...data, whishNumber: "76066652" }, "en").html).toContain("+961 76 066 652");
     expect(welcomeEmail({ ...data, whishNumber: "" }, "en").html).toContain("the details are on every invoice in your dashboard");
   });
 
