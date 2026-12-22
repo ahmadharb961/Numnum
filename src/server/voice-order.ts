@@ -118,7 +118,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   if (!all.length) throw new SmartSearchError("No restaurant is taking orders right now. Try again later.");
   const isOpen = (r: (typeof all)[number]) => r.orderingEnabled && isOpenAt(r.openingHours as OpeningHours, now) !== false;
   const ids = all.map((r) => r.id);
-  const orderLines = orders.map((o) => `- ${o.reference} from ${o.restaurant.displayName}: ${o.status.replace(/_/g, " ").toLowerCase()}, ${o.fulfillment.toLowerCase()}, total ${fmtMoney(o.totalCents, o.currency)}, placed ${o.createdAt.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}${o.restaurant.phone ? `, restaurant phone ${o.restaurant.phone}` : ""}; items: ${o.items.map((i) => `${i.quantity} ${i.name}${i.customizations.length || i.specialInstructions ? ` (${[...i.customizations.map((c) => c.optionName), i.specialInstructions].filter(Boolean).join(", ")})` : ""}`).join(", ")}`);
+  const orderLines = orders.map((o, i) => `- ${i === 0 ? "LAST ORDER (most recent, this is \"last time\"): " : "Earlier order: "}${o.reference} from ${o.restaurant.displayName}: ${o.status.replace(/_/g, " ").toLowerCase()}, ${o.fulfillment.toLowerCase()}, total ${fmtMoney(o.totalCents, o.currency)}, placed ${o.createdAt.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}${o.restaurant.phone ? `, restaurant phone ${o.restaurant.phone}` : ""}; items: ${o.items.map((i) => `${i.quantity} ${i.name}${i.customizations.length || i.specialInstructions ? ` (${[...i.customizations.map((c) => c.optionName), i.specialInstructions].filter(Boolean).join(", ")})` : ""}`).join(", ")}`);
 
   // Step 0: what to look for (dish words in every language, restaurants they mean).
   const u = readUnderstood(await ask(understandPrompt(cart?.restaurantName ?? null, [...new Set(orders.map((o) => o.restaurant.displayName))]), said, UNDERSTAND_SCHEMA, history, "low", "claude-haiku-5-5"));
@@ -254,7 +254,20 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
 
-  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "low")) as { plan?: unknown; mains?: unknown; budget?: unknown; intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
+  const pickPrompt = pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") });
+  type Pick = { plan?: unknown; mains?: unknown; budget?: unknown; intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
+  let pick = (await ask(pickPrompt, said, PICK_RESTAURANT_SCHEMA, history, "low")) as Pick;
+  // Delivery first: when they leave the choice to us and didn't ask for pickup, a restaurant that
+  // can't deliver to them gets one second look, if another open restaurant shown can.
+  {
+    const chosenFacts = list.find((x) => x.id === pick.restaurant);
+    const reaches = (f: VoiceRestaurant) => places.some((p) => f.delivery[p.key]);
+    if (pick.intent === "ORDER" && pick.fulfillment !== "PICKUP" && typeof pick.mains === "number" && pick.mains > 0 && chosenFacts && !mentioned.has(chosenFacts.id) && !reaches(chosenFacts) && list.some((f) => f.open && reaches(f))) {
+      const again = (await ask(pickPrompt, `${said}\n\n(${chosenFacts.name} can't deliver to them. Choose a restaurant that delivers to them, and plan the order again.)`, PICK_RESTAURANT_SCHEMA, history, "low")) as Pick;
+      const f = list.find((x) => x.id === again.restaurant);
+      if (again.intent === "ORDER" && f && reaches(f)) pick = again;
+    }
+  }
   // "Near me" without a fresh position: the phone gets one and asks again.
   if (pick.needLocation === true && !gps) return { needLocation: true as const };
   const named = all.find((x) => x.id === pick.restaurant) ?? null;
