@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "./db";
 import { LIVE_DISH } from "./dish-visibility";
+import { realPhone } from "@/lib/phone";
 import { getMainImages } from "./menu";
 import { SmartSearchError, smartSearchConfigured } from "./smart-search";
 import { MAX_SMART_TEXT } from "@/lib/smart-search";
@@ -34,12 +35,6 @@ function priorMessages(history: Turn[]): Anthropic.MessageParam[] {
 /** Which Claude model makes Ask numnum's decisions (answer, restaurant, cart lines): ASK_AI_MODEL in the hosting settings, "sonnet" for higher quality, otherwise Haiku (fastest, cheapest). The search step always uses Haiku. */
 /** Up to this many restaurants, every one is shown with its menu and the search step is skipped. */
 const SMALL_CATALOG = 25;
-
-/** A demo placeholder number is never given to customers. */
-export function realPhone(phone: string | null): string | null {
-  const digits = (phone ?? "").replace(/\D/g, "");
-  return digits.length >= 7 && !/^(961)?70123456$/.test(digits) ? phone : null;
-}
 
 export function askModel(setting = process.env.ASK_AI_MODEL): "claude-sonnet-5-5" | "claude-haiku-5-5" {
   return setting?.trim().toLowerCase() === "sonnet" ? "claude-sonnet-5-5" : "claude-haiku-5-5";

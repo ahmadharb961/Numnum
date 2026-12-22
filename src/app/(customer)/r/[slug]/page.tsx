@@ -11,7 +11,7 @@ import { prisma } from "@/server/db";
 import { FollowButton, FollowerCount, ProfileTabs, SaveToggle, ShareButton } from "@/components/customer/restaurant-profile";
 import { VerifiedBadge, Stars, Badge, EmptyState } from "@/components/ui/misc";
 import { DAYS, DAY_LABELS, isOpenAt, type OpeningHours } from "@/lib/hours";
-import { formatPhone, isLebaneseMobile } from "@/lib/phone";
+import { formatPhone, isLebaneseMobile, realPhone } from "@/lib/phone";
 import { FacebookIcon, InstagramIcon, TikTokIcon, WhatsAppIcon } from "@/components/brand-icons";
 import { compactNumber, formatDate, placeLabel } from "@/lib/utils";
 import { evidenceLabel } from "@/server/reviews";
@@ -72,7 +72,7 @@ export default async function RestaurantPage({ params }: { params: Promise<{ slu
     servesCuisine: r.cuisine ?? undefined,
     address: r.address ? { "@type": "PostalAddress", streetAddress: r.address, addressLocality: r.city ?? r.area ?? undefined, addressCountry: "LB" } : undefined,
     aggregateRating: r.ratingCount ? { "@type": "AggregateRating", ratingValue: r.ratingAvg.toFixed(1), reviewCount: r.ratingCount } : undefined,
-    telephone: r.phone ? `+${r.phone}` : undefined,
+    telephone: realPhone(r.phone) ? `+${r.phone}` : undefined,
   };
 
   const prep = r.avgPrepMinutes || 20;
@@ -87,9 +87,10 @@ export default async function RestaurantPage({ params }: { params: Promise<{ slu
         : null;
 
   // WhatsApp: the number set in settings, else the restaurant phone when it's a mobile.
-  const wa = social.whatsapp || (r.phone && isLebaneseMobile(r.phone) ? r.phone : null);
+  const phone = realPhone(r.phone);
+  const wa = social.whatsapp || (phone && isLebaneseMobile(phone) ? phone : null);
   const contacts: { label: string; sub?: string; href: string; icon: React.ReactNode; bg: string; external?: boolean }[] = [
-    ...(r.phone ? [{ label: t("Call"), sub: formatPhone(r.phone).replace(/^\+961\s*/, ""), href: `tel:+${r.phone}`, icon: <Phone className="h-[18px] w-[18px]" />, bg: "bg-ink" }] : []),
+    ...(phone ? [{ label: t("Call"), sub: formatPhone(phone).replace(/^\+961\s*/, ""), href: `tel:+${phone}`, icon: <Phone className="h-[18px] w-[18px]" />, bg: "bg-ink" }] : []),
     ...(wa ? [{ label: "WhatsApp", sub: formatPhone(wa).replace(/^\+961\s*/, ""), href: `https://wa.me/${wa}`, icon: <WhatsAppIcon className="h-5 w-5" />, bg: "bg-[#25D366]", external: true }] : []),
     ...(mapsHref ? [{ label: "Google Maps", sub: t("Directions"), href: mapsHref, icon: <MapPin className="h-[18px] w-[18px]" />, bg: "bg-[#1A73E8]", external: true }] : []),
     ...(social.instagram ? [{ label: "Instagram", href: social.instagram, icon: <InstagramIcon className="h-5 w-5" />, bg: "bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF]", external: true }] : []),
