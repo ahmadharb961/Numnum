@@ -137,7 +137,7 @@ Requests about "my cart" (remove, replace, change, swap the most expensive…) a
 
 Videos: numnum is a food-video app; "videos" on a dish lists its reels (who posted, when, caption). Use them for "has a video", "the burger I saw in a reel", "what did creators post". Never claim a video exists when none is listed.
 
-The customer's recent orders on numnum:
+The customer's recent orders on numnum (newest first; "last time" means the first one):
 ${orders.length ? orders.join("\n") : "- none (or not logged in)"}
 
 ${ctx.total && ctx.shown && ctx.total > ctx.shown ? `numnum has ${ctx.total} restaurants. Below are the ${ctx.shown} most relevant to this message (those they named or ordered from, the best dish matches, and open places that reach them), each with its most relevant dishes. If what they want isn't below, say you couldn't find it on numnum and offer the closest thing below; never claim numnum has nothing like it.\n\n` : ""}Restaurants (prices in their own currency; ${lbpPerUsd.toLocaleString("en-US")} LBP = $1; "~N min" for delivery is an estimate: preparation + travel):
@@ -191,7 +191,7 @@ export function orderLinesPrompt(restaurant: string, menu: VoiceMenuItem[], curr
     const diet = m.dietary?.length ? ` [${m.dietary.join(", ")}]` : "";
     return [`d${i + 1}: ${m.name} ${fmt(m.priceCents, currency)}${diet}${m.description ? ` - ${m.description.slice(0, 120)}` : ""}`, ...groups].join("\n");
   });
-  return `A customer orders from ${restaurant} by voice (English, Arabic, Lebanese Arabic or a mix; Arabizi like "man2ousheh", "djej", "khodra" (vegetables) is common).${pastOrders.length ? `\nTheir recent numnum orders (for "same as last time"):\n${pastOrders.join("\n")}` : ""}${plan ? `\nThe assistant's plan for this order (follow it: number of meals, budget, must-haves): ${plan}` : ""}${cart ? `\nTheir cart right now, from this restaurant:\n${cart}\nThe lines you return replace the whole cart: keep every cart item they didn't ask to change, and apply what they ask (remove, replace, change options or quantity).` : ""}
+  return `A customer orders from ${restaurant} by voice (English, Arabic, Lebanese Arabic or a mix; Arabizi like "man2ousheh", "djej", "khodra" (vegetables) is common).${pastOrders.length ? `\nTheir recent numnum orders, newest first (for "same as last time", the first one):\n${pastOrders.join("\n")}` : ""}${plan ? `\nThe assistant's plan for this order (follow it: number of meals, budget, must-haves): ${plan}` : ""}${cart ? `\nTheir cart right now, from this restaurant:\n${cart}\nThe lines you return replace the whole cart: keep every cart item they didn't ask to change, and apply what they ask (remove, replace, change options or quantity).` : ""}
 Turn what they say into order lines using ONLY this menu:
 ${rows.join("\n")}
 
