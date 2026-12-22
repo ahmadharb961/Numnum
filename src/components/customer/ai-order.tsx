@@ -13,10 +13,16 @@ type VoiceOrder = {
   lines: Omit<CartLine, "key">[];
   missing: string[];
   picked: string[];
+  reason: string;
+  unmet: string[];
+  checkout: { fulfillment: "DELIVERY" | "PICKUP" | null; addressId: string | null };
 };
-type Notice = { restaurant: string; missing: string[]; picked: string[] };
+type Notice = { restaurant: string; missing: string[]; picked: string[]; reason?: string; unmet?: string[] };
 
 const NOTICE_KEY = "nn_voice_order_notice";
+/** Read by checkout: delivery or pickup and the saved address the customer asked for. */
+export const VOICE_CHECKOUT_KEY = "nn_voice_checkout";
+export type VoiceCheckout = { restaurantId: string; fulfillment: "DELIVERY" | "PICKUP" | null; addressId: string | null };
 
 function withoutKey(l: CartLine): Omit<CartLine, "key"> {
   const copy: Partial<CartLine> = { ...l };
@@ -49,7 +55,8 @@ export function AiOrderButton({ transcribe, className, tile = false }: { transcr
         cart.replaceWith(o.restaurant, [...current.lines.map(withoutKey), ...o.lines]);
       } else cart.replaceWith(o.restaurant, o.lines);
       try {
-        sessionStorage.setItem(NOTICE_KEY, JSON.stringify({ restaurant: o.restaurant.name, missing: o.missing, picked: o.picked } satisfies Notice));
+        sessionStorage.setItem(NOTICE_KEY, JSON.stringify({ restaurant: o.restaurant.name, missing: o.missing, picked: o.picked, reason: o.reason, unmet: o.unmet } satisfies Notice));
+        sessionStorage.setItem(VOICE_CHECKOUT_KEY, JSON.stringify({ restaurantId: o.restaurant.id, ...o.checkout } satisfies VoiceCheckout));
       } catch {}
       window.dispatchEvent(new Event(NOTICE_KEY));
       router.push("/cart");
@@ -127,7 +134,15 @@ export function VoiceOrderNotice() {
       <div className="flex items-center gap-2 font-extrabold text-brand-700">
         <Sparkles className="h-4 w-4" /> {t("Added by voice from {name}", { name: n.restaurant })}
       </div>
+      {n.reason && <p className="mt-1 font-semibold text-ink" data-testid="voice-order-reason">{n.reason}</p>}
       <p className="mt-1 text-ink-soft">{t("Check your order before placing it.")}</p>
+      {!!n.unmet?.length && (
+        <ul className="mt-2 space-y-0.5 font-semibold text-amber-800" data-testid="voice-order-unmet">
+          {n.unmet.map((u) => (
+            <li key={u}>⚠ {u}</li>
+          ))}
+        </ul>
+      )}
       {n.picked.length > 0 && (
         <ul className="mt-2 space-y-0.5 text-ink-soft">
           {n.picked.map((p) => (
