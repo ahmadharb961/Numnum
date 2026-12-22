@@ -37,6 +37,13 @@ export function isOpenAt(hours: OpeningHours | null | undefined, date: Date = ne
   return false;
 }
 
+/** Today's hours in words, e.g. "12:00–23:00", "closed today" or "not listed". */
+export function hoursToday(hours: OpeningHours | null | undefined, date: Date = new Date(), tz = TIMEZONE): string {
+  if (!hours || Object.keys(hours).length === 0) return "not listed";
+  const slots = hours[DAYS[localParts(date, tz).day]] ?? [];
+  return slots.length ? slots.map((s) => `${s.open}–${s.close}`).join(", ") : "closed today";
+}
+
 export function isValidTime(t: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 }

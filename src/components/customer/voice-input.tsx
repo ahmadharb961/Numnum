@@ -41,7 +41,8 @@ export async function postJson<T>(url: string, body: BodyInit, type: string): Pr
  * server (Arabic, English or both) when that is set up, else by the browser's own recognizer; the
  * text then goes to `onText`, which throws an Error with a message to show when it fails.
  */
-export function useVoiceInput({ transcribe, onText, hint, thinking }: { transcribe: boolean; onText: (text: string) => Promise<void>; hint: string; thinking: string }) {
+/** `overlay: false`: the caller shows listening and thinking itself (the Ask numnum chat); only errors pop up. */
+export function useVoiceInput({ transcribe, onText, hint, thinking, overlay = true }: { transcribe: boolean; onText: (text: string) => Promise<void>; hint: string; thinking: string; overlay?: boolean }) {
   const t = useT();
   const locale = useLocale();
   const [phase, setPhase] = useState<"idle" | "listening" | "thinking">("idle");
@@ -155,7 +156,7 @@ export function useVoiceInput({ transcribe, onText, hint, thinking }: { transcri
   const ui = (
     <>
       {/* In a portal: the sticky, blurred search bar would otherwise trap these "fixed" layers inside it. */}
-      {phase !== "idle" && createPortal(
+      {overlay && phase !== "idle" && createPortal(
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center" onClick={cancel}>
           <div className="w-full max-w-md rounded-t-3xl bg-white px-6 pb-10 pt-6 text-center shadow-2xl sm:rounded-3xl" style={{ paddingBottom: "calc(var(--safe-bottom) + 2.5rem)" }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={hint}>
             <div className="flex justify-end">
@@ -190,5 +191,5 @@ export function useVoiceInput({ transcribe, onText, hint, thinking }: { transcri
       )}
     </>
   );
-  return { start, ui, phase };
+  return { start, stop: () => stopRef.current(), cancel, ui, phase, heard };
 }
