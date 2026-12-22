@@ -31,15 +31,15 @@ function priorMessages(history: Turn[]): Anthropic.MessageParam[] {
   return out;
 }
 
-/** Which Claude model runs Ask numnum: ASK_AI_MODEL in the hosting settings, "sonnet" for higher quality, otherwise Haiku (fastest, cheapest). */
+/** Which Claude model makes Ask numnum's decisions (answer, restaurant, cart lines): ASK_AI_MODEL in the hosting settings, "sonnet" for higher quality, otherwise Haiku (fastest, cheapest). The search step always uses Haiku. */
 export function askModel(setting = process.env.ASK_AI_MODEL): "claude-sonnet-5-5" | "claude-haiku-5-5" {
   return setting?.trim().toLowerCase() === "sonnet" ? "claude-sonnet-5-5" : "claude-haiku-5-5";
 }
 
-async function ask(system: string, text: string, schema: Record<string, unknown>, history: Turn[] = [], effort: "low" | "medium" = "low"): Promise<unknown> {
+async function ask(system: string, text: string, schema: Record<string, unknown>, history: Turn[] = [], effort: "low" | "medium" = "low", model: string = askModel()): Promise<unknown> {
   try {
     const msg = await new Anthropic().messages.create({
-      model: askModel(),
+      model,
       max_tokens: 8000,
       output_config: { effort, format: { type: "json_schema", schema } },
       system,
@@ -118,7 +118,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   const orderLines = orders.map((o) => `- ${o.reference} from ${o.restaurant.displayName}: ${o.status.replace(/_/g, " ").toLowerCase()}, ${o.fulfillment.toLowerCase()}, total ${fmtMoney(o.totalCents, o.currency)}, placed ${o.createdAt.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}${o.restaurant.phone ? `, restaurant phone ${o.restaurant.phone}` : ""}; items: ${o.items.map((i) => `${i.quantity} ${i.name}${i.customizations.length || i.specialInstructions ? ` (${[...i.customizations.map((c) => c.optionName), i.specialInstructions].filter(Boolean).join(", ")})` : ""}`).join(", ")}`);
 
   // Step 0: what to look for (dish words in every language, restaurants they mean).
-  const u = readUnderstood(await ask(understandPrompt(cart?.restaurantName ?? null, [...new Set(orders.map((o) => o.restaurant.displayName))]), said, UNDERSTAND_SCHEMA, history, "low"));
+  const u = readUnderstood(await ask(understandPrompt(cart?.restaurantName ?? null, [...new Set(orders.map((o) => o.restaurant.displayName))]), said, UNDERSTAND_SCHEMA, history, "low", "claude-haiku-5-5"));
 
   // Delivery to each place, for every restaurant (cheap: distance and zones only).
   const quotes = new Map(
