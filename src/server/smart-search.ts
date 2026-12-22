@@ -45,6 +45,18 @@ const MAX_AUDIO_BYTES = 2_000_000; // ~15 s of compressed speech is far smaller.
 
 type WhisperResult = { text?: string; segments?: { start?: number; end?: number; avg_logprob?: number }[] };
 
+/**
+ * Lines Whisper is known to invent on unclear audio, learned from video subtitles: credits and
+ * "subscribe" calls that were never said.
+ */
+const WHISPER_INVENTIONS = /ترجمة نانسي قنقر|نانسي قنقر|اشتركوا في القناة|اشترك في القناة|شكرا للمشاهدة|شكراً للمشاهدة|المترجم|thanks? for watching|subtitles? by|please subscribe|subscribe to (my|the|our) channel|amara\.org/giu;
+
+/** A transcript with Whisper's invented lines removed; empty if nothing real is left. */
+function cleaned(r: WhisperResult | null): string {
+  const text = (r?.text ?? "").replace(WHISPER_INVENTIONS, " ").replace(/\s+/g, " ").trim();
+  return /[\p{L}\p{N}]/u.test(text) ? text : "";
+}
+
 /** How sure Whisper was of a transcript: average log-probability, weighted by each segment's length. */
 function confidence(r: WhisperResult): number {
   const segs = (r.segments ?? []).filter((s) => typeof s.avg_logprob === "number");
@@ -115,14 +127,16 @@ export async function transcribe(audio: ArrayBuffer): Promise<string> {
   const b64 = Buffer.from(audio).toString("base64");
   // Whisper's own guess runs alongside, used only if the confidence scores are missing.
   const [en, ar, auto] = await Promise.all([whisper(account, token, b64, "en"), whisper(account, token, b64, "ar"), whisper(account, token, b64)]);
-  const runs = [en, ar].filter((r): r is WhisperResult => !!r?.text?.trim() && confidence(r) > -Infinity);
-  const best = runs.length ? runs.reduce((a, b) => (confidence(b) > confidence(a) ? b : a)) : auto;
-  if (!best?.text?.trim()) throw new SmartSearchError(en || ar || auto ? "I didn't catch that. Try again." : "Voice search isn't available right now. Try typing instead.");
-  const latin = en?.text?.trim();
-  const arabic = ar?.text?.trim();
-  const mixed = latin && arabic && /\p{L}/u.test(latin) ? await mixScripts(latin, arabic) : null;
-  if (mixed && /[\p{L}\p{N}]/u.test(mixed)) return mixed.slice(0, MAX_SMART_TEXT);
-  const text = best.text!.trim();
+  if (!en && !ar && !auto) throw new SmartSearchError("Voice search isn't available right now. Try typing instead.");
+  const latin = cleaned(en);
+  const arabic = cleaned(ar);
+  const runs = [latin && en, arabic && ar].filter((r): r is WhisperResult => !!r && confidence(r) > -Infinity);
+  const best = runs.length ? cleaned(runs.reduce((a, b) => (confidence(b) > confidence(a) ? b : a))) : cleaned(auto);
+  if (!best) throw new SmartSearchError("I didn't catch that. Try again.");
+  const mixed = latin && arabic ? await mixScripts(latin, arabic) : null;
+  const merged = mixed ? cleaned({ text: mixed }) : "";
+  if (merged) return merged.slice(0, MAX_SMART_TEXT);
+  const text = best;
   if (!/[\p{L}\p{N}]/u.test(text)) throw new SmartSearchError("I didn't catch that. Try again.");
   return text.slice(0, MAX_SMART_TEXT);
 }
