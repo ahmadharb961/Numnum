@@ -97,9 +97,9 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     liveDeals(ids, { cached: true }),
-    user ? prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 3, select: { reference: true, status: true, fulfillment: true, totalCents: true, currency: true, createdAt: true, restaurant: { select: { displayName: true, phone: true } } } }) : [],
+    user ? prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 3, select: { reference: true, status: true, fulfillment: true, totalCents: true, currency: true, createdAt: true, restaurant: { select: { displayName: true, phone: true } }, items: { select: { name: true, quantity: true, specialInstructions: true, customizations: { select: { optionName: true } } }, take: 12 } } }) : [],
   ]);
-  const orderLines = orders.map((o) => `- ${o.reference} from ${o.restaurant.displayName}: ${o.status.replace(/_/g, " ").toLowerCase()}, ${o.fulfillment.toLowerCase()}, total ${fmtMoney(o.totalCents, o.currency)}, placed ${o.createdAt.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}${o.restaurant.phone ? `, restaurant phone ${o.restaurant.phone}` : ""}`);
+  const orderLines = orders.map((o) => `- ${o.reference} from ${o.restaurant.displayName}: ${o.status.replace(/_/g, " ").toLowerCase()}, ${o.fulfillment.toLowerCase()}, total ${fmtMoney(o.totalCents, o.currency)}, placed ${o.createdAt.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}${o.restaurant.phone ? `, restaurant phone ${o.restaurant.phone}` : ""}; items: ${o.items.map((i) => `${i.quantity} ${i.name}${i.customizations.length || i.specialInstructions ? ` (${[...i.customizations.map((c) => c.optionName), i.specialInstructions].filter(Boolean).join(", ")})` : ""}`).join(", ")}`);
   const dishName = new Map(dishes.map((d) => [d.id, d.name]));
   const list: VoiceRestaurant[] = all.map((r) => ({
     id: r.id,
@@ -160,7 +160,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   if (r && !isOpen(r)) throw new SmartSearchError(`${r.displayName} isn't taking orders right now. ${hoursToday(r.openingHours as OpeningHours, now) === "closed today" ? "It's closed today." : `Today's hours: ${hoursToday(r.openingHours as OpeningHours, now)}.`}`);
   if (!r) throw new SmartSearchError(typeof pick.reason === "string" && pick.reason ? pick.reason.slice(0, 200) : "I couldn't find a restaurant for that. Try naming the restaurant or the dish.");
   const facts = list.find((x) => x.id === r.id)!;
-  const unmet = Array.isArray(pick.unmet) ? pick.unmet.filter((u): u is string => typeof u === "string" && !!u.trim()).map((u) => u.trim().slice(0, 160)).slice(0, 5) : [];
+  const unmet = Array.isArray(pick.unmet) ? pick.unmet.filter((u): u is string => typeof u === "string" && !!u.trim()).map((u) => u.trim().slice(0, 300)).slice(0, 5) : [];
 
   // How to get it: only what the restaurant offers, and delivery only to a place it reaches.
   let fulfillment: "DELIVERY" | "PICKUP" | null = pick.fulfillment === "PICKUP" && r.pickupEnabled ? "PICKUP" : pick.fulfillment === "DELIVERY" && r.deliveryEnabled ? "DELIVERY" : null;
@@ -193,7 +193,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     dietary: m.dietaryLabels,
     groups: m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) })),
   }));
-  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency), said, ORDER_LINES_SCHEMA, history), menu);
+  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines), said, ORDER_LINES_SCHEMA, history), menu);
   if (!result.lines.length) throw new SmartSearchError(result.missing.length ? `${r.displayName} doesn't have ${result.missing.join(", ")}.` : `I couldn't find those dishes at ${r.displayName}. Try again.`);
   const images = await getMainImages(result.lines.map((l) => l.menuItemId));
   return {
