@@ -668,4 +668,8 @@ export const AR6: Record<string, string> = {
   "Voice ordering is busy. Try again in a moment.": "الطلب بالصوت مشغول. حاول بعد قليل.",
   "Voice ordering isn't available right now. Try again in a minute.": "الطلب بالصوت غير متاح الآن. حاول بعد دقيقة.",
   "Say which restaurant to order from, for example “from Manousheh Corner”.": "قل من أي مطعم تريد الطلب، مثلاً «من Manousheh Corner».",
+  "Order with voice": "اطلب بالصوت",
+  "AI fills your cart": "الذكاء الاصطناعي يملأ سلتك",
+  "1 restaurant with offers": "مطعم واحد فيه عروض",
+  "{n} restaurants with offers": "{n} مطاعم فيها عروض",
 };
