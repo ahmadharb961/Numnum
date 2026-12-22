@@ -32,6 +32,15 @@ function priorMessages(history: Turn[]): Anthropic.MessageParam[] {
 }
 
 /** Which Claude model makes Ask numnum's decisions (answer, restaurant, cart lines): ASK_AI_MODEL in the hosting settings, "sonnet" for higher quality, otherwise Haiku (fastest, cheapest). The search step always uses Haiku. */
+/** Up to this many restaurants, every one is shown with its menu and the search step is skipped. */
+const SMALL_CATALOG = 25;
+
+/** A demo placeholder number is never given to customers. */
+export function realPhone(phone: string | null): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  return digits.length >= 7 && !/^(961)?70123456$/.test(digits) ? phone : null;
+}
+
 export function askModel(setting = process.env.ASK_AI_MODEL): "claude-sonnet-5-5" | "claude-haiku-5-5" {
   return setting?.trim().toLowerCase() === "sonnet" ? "claude-sonnet-5-5" : "claude-haiku-5-5";
 }
@@ -118,10 +127,12 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   if (!all.length) throw new SmartSearchError("No restaurant is taking orders right now. Try again later.");
   const isOpen = (r: (typeof all)[number]) => r.orderingEnabled && isOpenAt(r.openingHours as OpeningHours, now) !== false;
   const ids = all.map((r) => r.id);
-  const orderLines = orders.map((o, i) => `- ${i === 0 ? "LAST ORDER (most recent, this is \"last time\"): " : "Earlier order: "}${o.reference} from ${o.restaurant.displayName}: ${o.status.replace(/_/g, " ").toLowerCase()}, ${o.fulfillment.toLowerCase()}, total ${fmtMoney(o.totalCents, o.currency)}, placed ${o.createdAt.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}${o.restaurant.phone ? `, restaurant phone ${o.restaurant.phone}` : ""}; items: ${o.items.map((i) => `${i.quantity} ${i.name}${i.customizations.length || i.specialInstructions ? ` (${[...i.customizations.map((c) => c.optionName), i.specialInstructions].filter(Boolean).join(", ")})` : ""}`).join(", ")}`);
+  const orderLines = orders.map((o, i) => `- ${i === 0 ? "LAST ORDER (most recent, this is \"last time\"): " : "Earlier order: "}${o.reference} from ${o.restaurant.displayName}: ${o.status.replace(/_/g, " ").toLowerCase()}, ${o.fulfillment.toLowerCase()}, total ${fmtMoney(o.totalCents, o.currency)}, placed ${o.createdAt.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" })}${realPhone(o.restaurant.phone) ? `, restaurant phone ${o.restaurant.phone}` : ""}; items: ${o.items.map((i) => `${i.quantity} ${i.name}${i.customizations.length || i.specialInstructions ? ` (${[...i.customizations.map((c) => c.optionName), i.specialInstructions].filter(Boolean).join(", ")})` : ""}`).join(", ")}`);
 
-  // Step 0: what to look for (dish words in every language, restaurants they mean).
-  const u = readUnderstood(await ask(understandPrompt(cart?.restaurantName ?? null, [...new Set(orders.map((o) => o.restaurant.displayName))]), said, UNDERSTAND_SCHEMA, history, "low", "claude-haiku-5-5"));
+  // Step 0: what to look for (dish words in every language, restaurants they mean). With few
+  // restaurants every one is shown with its menu, so this step is skipped (about a second faster).
+  const small = all.length <= SMALL_CATALOG;
+  const u = small ? { terms: [] as string[], restaurants: [] as string[], browse: true } : readUnderstood(await ask(understandPrompt(cart?.restaurantName ?? null, [...new Set(orders.map((o) => o.restaurant.displayName))]), said, UNDERSTAND_SCHEMA, history, "low", "claude-haiku-5-5"));
 
   // Delivery to each place, for every restaurant (cheap: distance and zones only).
   const quotes = new Map(
@@ -168,7 +179,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     (mentioned.has(r.id) ? 1000 : 0) + (r.id === cart?.restaurantId ? 500 : 0) + (past.has(r.id) ? 20 : 0) + (bestDish.has(r.id) ? 30 + bestDish.get(r.id)! : 0) + (isOpen(r) ? 8 : 0) + (reaches(r.id) ? 6 : 0) + (r.ratingAvg / 5) * Math.min(r.ratingCount, 30) / 10;
   const ranked = [...all].sort((a, b) => score(b) - score(a));
   const focused = !u.browse && (mentioned.size > 0 || bestDish.size > 0);
-  const chosen = ranked.slice(0, focused ? Math.min(12, Math.max(mentioned.size + bestDish.size + 3, 6)) : 12);
+  const chosen = small ? ranked : ranked.slice(0, focused ? Math.min(12, Math.max(mentioned.size + bestDish.size + 3, 6)) : 12);
   const chosenIds = chosen.map((r) => r.id);
 
   // Which dishes of each chosen restaurant the AI sees: the matches first, then its best dishes
@@ -188,7 +199,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     const own = light.filter((d) => d.restaurantId === r.id).map((d) => d.id);
     const hit = [...new Set([...own.filter((id) => pinned.has(id)), ...own.filter((id) => dishScore.has(id)).sort((a, b) => dishScore.get(b)! - dishScore.get(a)!).slice(0, 12)])];
     // The 3 best matches show more of their menu; the dish step always sees the full menu.
-    const room = mentioned.has(r.id) || r.id === cart?.restaurantId ? 45 : rank < 3 ? 20 : past.has(r.id) ? 15 : u.browse || !hit.length ? 8 : 3;
+    const room = small || mentioned.has(r.id) || r.id === cart?.restaurantId ? 45 : rank < 3 ? 20 : past.has(r.id) ? 15 : u.browse || !hit.length ? 8 : 3;
     dishIds.push(...new Set([...hit, ...own.filter((id) => !hit.includes(id)).slice(0, room)]));
   }
   const [dishes, deals, reels] = await Promise.all([
@@ -225,7 +236,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     open: isOpen(r),
     hoursToday: hoursToday(r.openingHours as OpeningHours, now),
     address: r.address,
-    phone: r.phone,
+    phone: realPhone(r.phone),
     about: r.description ? r.description.slice(0, 160) : null,
     pickup: r.pickupEnabled,
     minOrderCents: r.minOrderCents,

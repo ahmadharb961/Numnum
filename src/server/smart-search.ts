@@ -71,6 +71,9 @@ function confidence(r: WhisperResult): number {
   return sum / weight;
 }
 
+/** The last speech-to-text failure's HTTP status ("429", "401"…), sent in a response header for diagnosis. */
+export let lastSpeechError = "";
+
 async function whisper(account: string, token: string, audio: string, language?: "en" | "ar"): Promise<WhisperResult | null> {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/@cf/openai/whisper-large-v3-turbo`, {
     method: "POST",
@@ -79,6 +82,7 @@ async function whisper(account: string, token: string, audio: string, language?:
     signal: AbortSignal.timeout(20_000),
   }).catch(() => null);
   if (!res?.ok) {
+    lastSpeechError = String(res?.status ?? "no-response");
     console.error("[transcribe]", language, res?.status, res ? (await res.text()).slice(0, 300) : "no response");
     return null;
   }
@@ -96,6 +100,8 @@ async function mixScripts(latin: string, arabic: string): Promise<string | null>
     const msg = await new Anthropic().messages.create({
       model: "claude-haiku-5-5",
       max_tokens: 300,
+      // No thinking: this only rewrites a sentence, and voice must be fast.
+      thinking: { type: "disabled" },
       output_config: { effort: "low" },
       system: MIX_PROMPT,
       messages: [{ role: "user", content: `Latin letters: ${latin}\nArabic letters: ${arabic}` }],
