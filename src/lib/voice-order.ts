@@ -43,7 +43,7 @@ export type VoiceRestaurant = {
 };
 
 /** Who is asking and what is already in their cart (for "remove the fries", "Maya, …"). */
-export type AskContext = { name?: string | null; cart?: string | null };
+export type AskContext = { name?: string | null; cart?: string | null; shown?: number; total?: number };
 
 export const PICK_RESTAURANT_SCHEMA = {
   type: "object",
@@ -133,7 +133,7 @@ Videos: numnum is a food-video app; "videos" on a dish lists its reels (who post
 The customer's recent orders on numnum:
 ${orders.length ? orders.join("\n") : "- none (or not logged in)"}
 
-Restaurants (prices in their own currency; ${lbpPerUsd.toLocaleString("en-US")} LBP = $1; "~N min" for delivery is an estimate: preparation + travel):
+${ctx.total && ctx.shown && ctx.total > ctx.shown ? `numnum has ${ctx.total} restaurants. Below are the ${ctx.shown} most relevant to this message (those they named or ordered from, the best dish matches, and open places that reach them), each with its most relevant dishes. If what they want isn't below, say you couldn't find it on numnum and offer the closest thing below; never claim numnum has nothing like it.\n\n` : ""}Restaurants (prices in their own currency; ${lbpPerUsd.toLocaleString("en-US")} LBP = $1; "~N min" for delivery is an estimate: preparation + travel):
 ${rows.join("\n\n")}
 
 Delivery can only be checked to the places listed above. If they ask about another area ("do you deliver to Jounieh?"), say you can check delivery to their saved addresses or their current location, and that they can set their location to that area with the pin at the top of the app; you may mention restaurants located in that area.
@@ -237,4 +237,33 @@ export function buildVoiceLines(raw: unknown, menu: VoiceMenuItem[]): VoiceOrder
     lines.push({ menuItemId: m.id, name: m.name, unitBaseCents: m.priceCents, unitOptionsCents: v.unitOptionsCents, quantity, selections, summary: v.chosen.map((c) => c.optionName), note });
   }
   return { lines, missing: [...new Set(missing)], picked: [...new Set(picked)] };
+}
+
+// ───── Step 0: understand what to search for (so the assistant scales to thousands of restaurants) ─────
+
+export const UNDERSTAND_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["terms", "restaurants", "browse"],
+  properties: {
+    terms: { type: "array", items: { type: "string" } },
+    restaurants: { type: "array", items: { type: "string" } },
+    browse: { type: "boolean" },
+  },
+} as const;
+
+export type Understood = { terms: string[]; restaurants: string[]; browse: boolean };
+
+/** Small and fast: no menus in it. Its output only chooses which restaurants and dishes the next step sees. */
+export function understandPrompt(cartRestaurant: string | null, pastRestaurants: string[]) {
+  return `You prepare a search for numnum, a food ordering app in Lebanon with many restaurants. Read the customer's latest message (English, Arabic, Lebanese Arabic, Arabizi, French or a mix) and the conversation, and return:
+- terms: words to search dish names, descriptions and ingredients for: every dish, drink, food type or ingredient they want or ask about, each in English and in Arabic script and in common Lebanese/Arabizi spellings (e.g. "vine leaves", "warak enab", "ورق عنب"; "chicken", "djej", "دجاج"; "dessert", "حلو", "knefe", "كنافة"). Include the obvious kinds for vague wishes ("something light" → "salad", "soup", "grilled", "سلطة"; "dessert" → "dessert", "cake", "ice cream", "حلويات"). Max 16 short terms. [] when no food is involved.
+- restaurants: restaurant names they mention or refer to ("there", "same place" → the restaurant from the conversation${cartRestaurant ? `; their cart is from ${cartRestaurant}` : ""}${pastRestaurants.length ? `; they ordered before from ${pastRestaurants.join(", ")}` : ""}). [] if none.
+- browse: true when they want recommendations, a surprise, options, "what's good", a budget/group/time plan, or anything where the best choice could come from any restaurant; false for a specific dish, restaurant or a question about numnum itself.`;
+}
+
+export function readUnderstood(raw: unknown): Understood {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const list = (v: unknown, n: number) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string").map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 2 && x.length <= 40))].slice(0, n) : []);
+  return { terms: list(o.terms, 16), restaurants: list(o.restaurants, 5), browse: o.browse === true };
 }

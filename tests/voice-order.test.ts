@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildVoiceLines, orderLinesPrompt, type VoiceMenuItem } from "@/lib/voice-order";
+import { buildVoiceLines, orderLinesPrompt, readUnderstood, type VoiceMenuItem } from "@/lib/voice-order";
 import { askModel } from "@/server/voice-order";
 
 const opt = (id: string, name: string, priceDeltaCents = 0, available = true) => ({ id, name, priceDeltaCents, available });
@@ -49,5 +49,13 @@ describe("Ask numnum model setting", () => {
     expect(askModel(undefined)).toBe("claude-haiku-5-5");
     expect(askModel("haiku")).toBe("claude-haiku-5-5");
     expect(askModel(" Sonnet ")).toBe("claude-sonnet-5-5");
+  });
+});
+
+describe("Ask numnum search step", () => {
+  it("keeps clean, short, unique search words and restaurant names", () => {
+    const u = readUnderstood({ terms: ["Warak Enab", "ورق عنب", "warak enab", "x", 5, "a".repeat(60)], restaurants: [" Burger House "], browse: "yes" });
+    expect(u).toEqual({ terms: ["warak enab", "ورق عنب"], restaurants: ["burger house"], browse: false });
+    expect(readUnderstood(null)).toEqual({ terms: [], restaurants: [], browse: false });
   });
 });
