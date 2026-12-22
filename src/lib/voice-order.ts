@@ -26,19 +26,27 @@ export type VoiceRestaurant = {
   rating: number;
   reviews: number;
   prepMinutes: number;
+  /** Taking orders right now (open hours and the restaurant's online switch). */
+  open: boolean;
+  hoursToday: string;
+  address: string | null;
+  phone: string | null;
+  about: string | null;
   pickup: boolean;
   minOrderCents: number | null;
   deals: string[];
   /** Per place key: delivery fee and estimated minutes, or null when it doesn't deliver there. */
   delivery: Record<string, { feeCents: number; minutes: number; km: number } | null>;
-  dishes: { name: string; priceCents: number; dietary: string[]; rating: number; reviews: number }[];
+  dishes: { name: string; priceCents: number; dietary: string[]; rating: number; reviews: number; about: string | null; ingredients: string | null; allergens: string | null; options: string[] }[];
 };
 
 export const PICK_RESTAURANT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["restaurant", "fulfillment", "place", "reason", "unmet", "needLocation"],
+  required: ["intent", "answer", "restaurant", "fulfillment", "place", "reason", "unmet", "needLocation"],
   properties: {
+    intent: { type: "string", enum: ["ORDER", "ANSWER"] },
+    answer: { type: "string" },
     needLocation: { type: "boolean" },
     restaurant: { type: ["string", "null"] },
     fulfillment: { type: "string", enum: ["DELIVERY", "PICKUP", "EITHER"] },
@@ -51,40 +59,57 @@ export const PICK_RESTAURANT_SCHEMA = {
 const fmt = (c: number, currency: string) => (currency === "LBP" ? `${Math.round(c / 100).toLocaleString("en-US")} LBP` : `$${(c / 100).toFixed(2)}`);
 
 /** Everything the model may need to honour any request: rating, speed, price, diet, deals, delivery to each address. */
-export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace[], lbpPerUsd: number, now: string) {
+export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace[], lbpPerUsd: number, now: string, orders: string[] = []) {
   const placeLines = places.length ? places.map((p) => `- ${p.key}: ${p.label} (${p.detail})`).join("\n") : "- none (the customer has no saved address or location yet)";
   const rows = list.map((r) => {
     const deliv = places.map((p) => {
       const d = r.delivery[p.key];
       return d ? `${p.key}: fee ${fmt(d.feeCents, r.currency)}, ~${d.minutes} min, ${d.km.toFixed(1)} km` : `${p.key}: no delivery`;
     });
-    const dishes = r.dishes.map((d) => `${d.name} ${fmt(d.priceCents, r.currency)}${d.dietary.length ? ` [${d.dietary.join(", ")}]` : ""}${d.reviews ? ` ${d.rating.toFixed(1)}★(${d.reviews})` : ""}`);
+    const dishes = r.dishes.map((d) => {
+      const extra = [
+        d.dietary.length && `labels: ${d.dietary.join(", ")}`,
+        d.about && `about: ${d.about}`,
+        d.ingredients && `ingredients: ${d.ingredients}`,
+        d.allergens && `allergens: ${d.allergens}`,
+        d.options.length && `options: ${d.options.join("; ")}`,
+      ].filter(Boolean);
+      return `- ${d.name} ${fmt(d.priceCents, r.currency)}${d.reviews ? ` ${d.rating.toFixed(1)}★(${d.reviews})` : ""}${extra.length ? ` (${extra.join("; ")})` : ""}`;
+    });
     return [
       `## ${r.id}: ${r.name}${r.cuisine ? ` (${r.cuisine})` : ""}${r.area ? `, ${r.area}` : ""}`,
+      `${r.open ? "OPEN now, taking orders" : "CLOSED now, not taking orders"}; hours today: ${r.hoursToday}${r.address ? `; address: ${r.address}` : ""}${r.phone ? `; phone: ${r.phone}` : ""}`,
+      ...(r.about ? [`about: ${r.about}`] : []),
       `rating ${r.reviews ? `${r.rating.toFixed(1)}★ from ${r.reviews} reviews` : "no reviews yet"}; prep ~${r.prepMinutes} min; pickup ${r.pickup ? "yes" : "no"}; min order ${r.minOrderCents ? fmt(r.minOrderCents, r.currency) : "none"}`,
       `delivery: ${deliv.join("; ") || "no address to check"}`,
       r.deals.length ? `deals now: ${r.deals.join("; ")}` : "deals now: none",
-      `dishes: ${dishes.join(" | ")}`,
+      `dishes:\n${dishes.join("\n")}`,
     ].join("\n");
   });
-  return `You help a customer of numnum, a food ordering app in Lebanon, order by voice. They speak English, Arabic, Lebanese Arabic or a mix (Arabizi like "man2ousheh" is common). It is ${now} in Beirut.
-They can ask for anything: a named restaurant, a dish, a kind of food, top rated, cheapest, fastest, under a time, under a budget, a diet (gluten free, vegan, vegetarian…), a deal, delivery to a saved address ("home", "work", "my place"), pickup, a number of people. Honour EVERY condition they give, using only the facts below. Never invent facts.
+  return `You are numnum's assistant, inside numnum, a food ordering app in Lebanon (delivery or pickup, cash on delivery). Customers talk to you by voice in English, Arabic, Lebanese Arabic or a mix (Arabizi like "man2ousheh" is common), and you reply in the language and style they used. It is ${now} in Beirut.
+They may ORDER (a named restaurant, a dish, a kind of food, top rated, cheapest, fastest, under a time or budget, a diet, a deal, near them, to a saved address, pickup, for a number of people) or ASK anything a customer asks: what's in a dish, ingredients, allergens, gluten free or vegan, spicy, sizes and options, prices, what's cheapest or best rated, recommendations, deals, opening hours, whether a place is open, its address or phone, whether it delivers to them, delivery fee and time, minimum order, payment (cash only), or where their order is.
+Use only the facts below. Never invent a fact. If the facts don't say (for example an allergen or "gluten free" the restaurant hasn't written), say you can't confirm it and suggest calling the restaurant (give the phone if listed). For anything unrelated to food or numnum, say briefly that you help with food and orders.
 
 Places the customer can be delivered to:
 ${placeLines}
 
-Restaurants open right now (prices in their own currency; ${lbpPerUsd.toLocaleString("en-US")} LBP = $1; "~N min" for delivery is an estimate: preparation + travel):
+The customer's recent orders on numnum:
+${orders.length ? orders.join("\n") : "- none (or not logged in)"}
+
+Restaurants (prices in their own currency; ${lbpPerUsd.toLocaleString("en-US")} LBP = $1; "~N min" for delivery is an estimate: preparation + travel):
 ${rows.join("\n\n")}
 
 "Near me", "closest", "around me", "my location", "where I am now", "حدي", "قريب مني", "موقعي" mean the place "here" (their location right now): prefer the restaurant with the smallest km to it.
 
 Return:
-- needLocation: true only if they ask to use their current location or something near them, and there is no place "here" above (or they explicitly ask to take their location now and the place "here" is not marked "from GPS now"). Then the app gets their location and asks again; the other fields don't matter.
-- restaurant: the id of the one restaurant that best meets all their conditions; if they name a restaurant, that one. When "top rated" matters, prefer a high rating backed by more reviews over a perfect score from 1-2 reviews. Null only if no restaurant has anything like what they want.
-- fulfillment: "DELIVERY" or "PICKUP" if they said so or it follows from what they said (an address or "deliver" means DELIVERY); else "EITHER".
-- place: the place key for delivery that they mean ("home" → the place labelled Home; if they just say "deliver" use the default place); null for pickup or if unclear.
-- reason: one short sentence in the customer's own language saying why this restaurant fits, using restaurant facts only (rating, ~minutes, delivery fee, deal, price range). Don't name specific dishes or dish prices: the dishes are chosen in a later step.
-- unmet: each restaurant-level condition that cannot be met (time, rating, delivery to that place, budget, a diet no restaurant offers, a deal), in their language, with the closest you found (e.g. "Nothing arrives in under 30 min; the fastest is ~38 min"). Don't list dish details such as options, removals, sizes or spice: those are matched in the next step. Empty if all are met.`;
+- intent: "ORDER" if they want food added to their cart (even phrased as "I want…", "bring me…", "بدي…"); "ANSWER" for a question or anything else. If they ask a question and also clearly order, use ORDER.
+- answer: for ANSWER, a short, friendly reply in their language (1-4 sentences, plain text, prices with currency), as a helpful person at numnum would say it. For ORDER, "".
+- needLocation: true only if what they say depends on their current location ("near me", "do you deliver to me", "how long to me") and there is no place "here" above (or they explicitly ask to take their location now and the place "here" is not marked "from GPS now"). Then the app gets their location and asks again; the other fields don't matter.
+- restaurant: for ORDER, the id of the one OPEN restaurant that best meets all their conditions; if they name a restaurant, that one even if closed. When "top rated" matters, prefer a high rating backed by more reviews over a perfect score from 1-2 reviews. For ANSWER, the id of the restaurant the answer is mainly about, if any. Null if none.
+- fulfillment: "DELIVERY" or "PICKUP" if they said so or it follows from what they said (an address, "deliver" or "near me" to eat at home means DELIVERY); else "EITHER".
+- place: the place key for delivery that they mean ("home" → the place labelled Home; "near me"/"my location" → "here"; if they just say "deliver" use the default place); null for pickup or if unclear.
+- reason: for ORDER, one short sentence in their language saying why this restaurant fits, using restaurant facts only (rating, ~minutes, delivery fee, deal, price range). Don't name specific dishes or dish prices: the dishes are chosen in a later step. For ANSWER, "".
+- unmet: for ORDER, each restaurant-level condition that cannot be met (time, rating, delivery to that place, budget, a diet no restaurant offers, a deal), in their language, with the closest you found (e.g. "Nothing arrives in under 30 min; the fastest is ~38 min"). Don't list dish details such as options, removals, sizes or spice: those are matched in the next step. Empty if all are met, and for ANSWER.`;
 }
 
 export const ORDER_LINES_SCHEMA = {
