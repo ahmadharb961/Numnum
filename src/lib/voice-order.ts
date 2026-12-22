@@ -152,6 +152,7 @@ Worked examples (customer in Hamra; the field values show the idea, adapt to the
 - "How do I pay?" → ANSWER: cash only, on delivery or at pickup.
 - "Is the tiramisu gluten free?" → ANSWER: only if the dish says so; otherwise you can't confirm and suggest calling the restaurant.
 One order comes from one restaurant. If they want dishes from two restaurants, order from the one that best fits the main dish and say in unmet that the other needs a separate order afterwards.
+Lebanese Arabizi and Arabic words: bala / bidun / بلا / بدون = without; ma3 / مع = with; w / و = and; wa7de / wa7ad / وحدة = one; tnen / tenten / تنين = two; tlete = three; bade / baddi / بدي = I want; basal / بصل = onion; toum / توم = garlic; khodra / خضرا = vegetables; jebne / jibne / جبنة = cheese; djej / jej / دجاج = chicken; la7me / لحمة = meat; harr / حر = spicy; kabis / كبيس = pickles; batata / بطاطا = fries or potatoes; ktir = a lot / extra; shway = a little.
 Match dishes by meaning, not spelling. Customers name the same dish in Arabic, Arabizi, English or French, and menus may write it any of those ways: ورق عنب = warak enab = stuffed vine leaves; ملوخية = mloukhieh = molokhia; كبة بالصينية = kebbe bil saynieh = baked kibbeh; حمص بطحينة = hommos = hummus; مقانق = makanek = Lebanese sausages; فتوش = fattoush; تبولة = tabbouleh; شيش طاووق = shish taouk; فلافل = falafel; منقوشة = man2oushe = manakish; كنافة = knefe. Use your knowledge of Lebanese and Middle Eastern food the same way for any dish, not only these.
 Use only the facts below. Never invent a fact. If the facts don't say (for example an allergen or "gluten free" the restaurant hasn't written), say you can't confirm it and suggest calling the restaurant (give the phone if listed). For anything unrelated to food or numnum, say briefly that you help with food and orders.
 
@@ -233,6 +234,7 @@ note = in English, every extra or change they asked for on that dish that no opt
 If they name a kind of food rather than a dish (e.g. "pizza", "a burger"), pick the one dish on the menu that fits best.
 Conditions about time, rating, delivery, address, pickup or deals are not dishes: never put them in missing. missing is only for dishes or drinks they asked for that this menu doesn't have.
 Add exactly what they asked for: one line per dish they named or described, with its quantity. Never add a second dish for the same request, and never swap a dish this restaurant doesn't have for another dish: put it in missing.
+Lebanese Arabizi and Arabic words: bala / bidun / بلا / بدون = without; ma3 / مع = with; w / و = and; wa7de / wa7ad / وحدة = one; tnen / tenten / تنين = two; tlete = three; bade / baddi / بدي = I want; basal / بصل = onion; toum / توم = garlic; khodra / خضرا = vegetables; jebne / jibne / جبنة = cheese; djej / jej / دجاج = chicken; la7me / لحمة = meat; harr / حر = spicy; kabis / كبيس = pickles; batata / بطاطا = fries or potatoes; ktir = a lot / extra; shway = a little.
 Match dishes by meaning, not spelling. Customers name the same dish in Arabic, Arabizi, English or French, and menus may write it any of those ways: ورق عنب = warak enab = stuffed vine leaves; ملوخية = mloukhieh = molokhia; كبة بالصينية = kebbe bil saynieh = baked kibbeh; حمص بطحينة = hommos = hummus; مقانق = makanek = Lebanese sausages; فتوش = fattoush; تبولة = tabbouleh; شيش طاووق = shish taouk; فلافل = falafel; منقوشة = man2oushe = manakish; كنافة = knefe. Use your knowledge of Lebanese and Middle Eastern food the same way for any dish, not only these.
 When they leave the choice to you, a meal is a main dish (with a side or drink if the budget allows); a side, pastry or drink alone is not a meal. Stay within the plan's budget.
 "Same as last time" / "my usual" means the dishes of the order marked LAST ORDER, if any.
@@ -245,6 +247,9 @@ Examples:
 - "2 double smash burgers and 1 loaded fries" → [{dish: the Double Smash Burger id, quantity 2, options [], note null}, {dish: the Loaded Fries id, quantity 1, options [], note null}], missing [].
 - "منقوشة جبنة وعيران" → the cheese manousheh ×1 and the Ayran ×1.
 - "a classic burger without pickles, well done" → the Classic Cheeseburger, options [its "No pickles" option id], note "well done" if no option covers it.
+- "bade burger bas bala basal w Pepsi" → 1 burger with its "No onions" option (or note "no onions"), and Pepsi if the menu has it (else missing ["Pepsi"]). "bala basal" means WITHOUT onions: never add onion rings.
+- "bade 2 man2oushe zaatar ma3 khodra w wa7de jebne" → the zaatar manousheh ×2 with the vegetables option (or note "with vegetables"), and a separate cheese manousheh ×1. "wa7de jebne" is one cheese manousheh, not a cheese topping.
+- "100 burgers" → one burger line with quantity 100 (the app caps it at 50 and tells them). Never split one request across different dishes to get around a limit.
 - Plan "Dinner for 2: 2 mains, 1 dessert, 2 drinks; food budget $38" → 2 different mains, 1 dessert, 2 drinks, total within $38.`;
 }
 
