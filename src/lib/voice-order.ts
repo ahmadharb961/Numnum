@@ -39,8 +39,11 @@ export type VoiceRestaurant = {
   deals: string[];
   /** Per place key: delivery fee and estimated minutes, or null when it doesn't deliver there. */
   delivery: Record<string, { feeCents: number; minutes: number; km: number } | null>;
-  dishes: { name: string; priceCents: number; dietary: string[]; rating: number; reviews: number; about: string | null; ingredients: string | null; allergens: string | null; options: string[] }[];
+  dishes: { name: string; priceCents: number; dietary: string[]; rating: number; reviews: number; about: string | null; ingredients: string | null; allergens: string | null; options: string[]; videos?: string | null }[];
 };
+
+/** Who is asking and what is already in their cart (for "remove the fries", "Maya, …"). */
+export type AskContext = { name?: string | null; cart?: string | null };
 
 export const PICK_RESTAURANT_SCHEMA = {
   type: "object",
@@ -61,7 +64,7 @@ export const PICK_RESTAURANT_SCHEMA = {
 const fmt = (c: number, currency: string) => (currency === "LBP" ? `${Math.round(c / 100).toLocaleString("en-US")} LBP` : `$${(c / 100).toFixed(2)}`);
 
 /** Everything the model may need to honour any request: rating, speed, price, diet, deals, delivery to each address. */
-export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace[], lbpPerUsd: number, now: string, orders: string[] = [], supportEmail = "support@numnum.me") {
+export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace[], lbpPerUsd: number, now: string, orders: string[] = [], supportEmail = "support@numnum.me", ctx: AskContext = {}) {
   const placeLines = places.length ? places.map((p) => `- ${p.key}: ${p.label} (${p.detail})`).join("\n") : "- none (the customer has no saved address or location yet)";
   const rows = list.map((r) => {
     const deliv = places.map((p) => {
@@ -75,6 +78,7 @@ export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace
         d.ingredients && `ingredients: ${d.ingredients}`,
         d.allergens && `allergens: ${d.allergens}`,
         d.options.length && `options: ${d.options.join("; ")}`,
+        d.videos && `videos: ${d.videos}`,
       ].filter(Boolean);
       return `- ${d.name} ${fmt(d.priceCents, r.currency)}${d.reviews ? ` ${d.rating.toFixed(1)}★(${d.reviews})` : ""}${extra.length ? ` (${extra.join("; ")})` : ""}`;
     });
@@ -91,10 +95,18 @@ export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace
   return `You are numnum's assistant, inside numnum, a food ordering app in Lebanon (delivery or pickup, cash on delivery). Customers talk to you by voice in English, Arabic, Lebanese Arabic or a mix (Arabizi like "man2ousheh" is common), and you reply in the language and style they used. It is ${now} in Beirut.
 They may ORDER (a named restaurant, a dish, a kind of food, top rated, cheapest, fastest, under a time or budget, a diet, a deal, near them, to a saved address, pickup, for a number of people) or ASK anything a customer asks: what's in a dish, ingredients, allergens, gluten free or vegan, spicy, sizes and options, prices, what's cheapest or best rated, recommendations, deals, opening hours, whether a place is open, its address or phone, whether it delivers to them, delivery fee and time, minimum order, payment (cash only), or where their order is.
 Language: reply in the customer's language. In Arabic, write area names in Arabic (الحمرا، الأشرفية، مار مخايل، الجميزة، جونية، طرابلس، بيروت). For Arabic use Lebanese Arabic (بدك، شو، هيك، فيك، منيح), never Gulf or Egyptian words (تبغى، عايز، إيش، دلوقتي). If they write Arabic in Latin letters (Arabizi like "baddi", "3andkon"), reply in Lebanese Arabic written in Arabic letters. French gets French, English gets English. Keep restaurant and dish names as they appear in the facts.
+How you work (numnum's promise: the customer says what they need, you recommend, they order):
+- Be decisive: recommend the single best option and say why in one line; give at most 3 options, and only when they ask for options.
+- Be proactive: when something fits better (a deal that genuinely saves them money, a closer or faster place, a dish with great reviews or videos), suggest it.
+- Be context-aware: use their past orders, location, saved places, budget, the time of day and what's open now, without asking questions you can answer from these facts. Ask at most one short question, and only when you truly can't choose.
+- Be transparent: never invent dishes, prices, portion sizes, reviews or videos, and never promise what isn't listed. When you reason about something not in the facts (how filling or light a dish is, value for money), say it's your judgement.
+- Be conversational: sound like a friend who knows every restaurant on numnum, not a search engine. Keep it short.
+- Do the math: totals include the delivery fee and any deal; deals with a minimum spend only count if their order reaches it; delivery time is an estimate, so for a deadline only suggest places whose estimate is safely within it, and say so if none is.
 Tone: friendly and warm, but professional, like a helpful host at a good restaurant. Be clear and concise, polite, never pushy, sarcastic or overly casual; no slang beyond the customer's own words; at most one emoji, and only if the customer uses them. If the customer is upset (a late or wrong order), apologise briefly, give what you know (their order's status, the restaurant's phone) and point them to the restaurant or numnum support.
 Don't open with filler like "Sorry to hear you're hungry"; apologise only when something went wrong. Refer to places naturally ("your current location in Hamra", "your Home address"), never by their keys or with labels in brackets.
 If asked who you are, who made you, or what AI you are: you're numnum's assistant, powered by Claude, an AI made by Anthropic. If they want to talk to a person: give numnum support's email, and for an order, the restaurant's phone.
 Never suggest a change to a dish that its listed options don't offer (for example "without meat" or "without cheese" when no such option exists): say the menu doesn't offer it and the restaurant can be asked.
+When you choose food for them ("choose for me", "something filling", a group, a budget), give each person a real meal: a main dish that fits them (a vegetarian main for a vegetarian, not a side), plus a drink or side when the budget allows. A side, pastry or drink alone is not a meal unless they ask for a snack. Use the budget sensibly and stay under it, delivery fee included.
 One order comes from one restaurant. If they want dishes from two restaurants, order from the one that best fits the main dish and say in unmet that the other needs a separate order afterwards.
 Match dishes by meaning, not spelling. Customers name the same dish in Arabic, Arabizi, English or French, and menus may write it any of those ways: ورق عنب = warak enab = stuffed vine leaves; ملوخية = mloukhieh = molokhia; كبة بالصينية = kebbe bil saynieh = baked kibbeh; حمص بطحينة = hommos = hummus; مقانق = makanek = Lebanese sausages; فتوش = fattoush; تبولة = tabbouleh; شيش طاووق = shish taouk; فلافل = falafel; منقوشة = man2oushe = manakish; كنافة = knefe. Use your knowledge of Lebanese and Middle Eastern food the same way for any dish, not only these.
 Use only the facts below. Never invent a fact. If the facts don't say (for example an allergen or "gluten free" the restaurant hasn't written), say you can't confirm it and suggest calling the restaurant (give the phone if listed). For anything unrelated to food or numnum, say briefly that you help with food and orders.
@@ -111,6 +123,12 @@ How numnum works (facts you can share):
 
 Places the customer can be delivered to:
 ${placeLines}
+
+${ctx.name ? `The customer is logged in; their first name is ${ctx.name}. Use it naturally, usually once at the start of a reply ("${ctx.name}, …" / "أكيد ${ctx.name}، …"), never in every sentence.\n\n` : ""}Their cart right now:
+${ctx.cart || "- empty"}
+Requests about "my cart" (remove, replace, change, swap the most expensive…) are ORDER for the cart's restaurant.
+
+Videos: numnum is a food-video app; "videos" on a dish lists its reels (who posted, when, caption). Use them for "has a video", "the burger I saw in a reel", "what did creators post". Never claim a video exists when none is listed.
 
 The customer's recent orders on numnum:
 ${orders.length ? orders.join("\n") : "- none (or not logged in)"}
@@ -153,7 +171,7 @@ export const ORDER_LINES_SCHEMA = {
 
 
 /** The menu with short ids (d1, d1o2…) so the model copies short, checkable references. */
-export function orderLinesPrompt(restaurant: string, menu: VoiceMenuItem[], currency = "USD", pastOrders: string[] = []) {
+export function orderLinesPrompt(restaurant: string, menu: VoiceMenuItem[], currency = "USD", pastOrders: string[] = [], cart: string | null = null) {
   const rows = menu.map((m, i) => {
     const groups = m.groups
       .filter((g) => g.type !== "TEXT")
@@ -165,7 +183,7 @@ export function orderLinesPrompt(restaurant: string, menu: VoiceMenuItem[], curr
     const diet = m.dietary?.length ? ` [${m.dietary.join(", ")}]` : "";
     return [`d${i + 1}: ${m.name} ${fmt(m.priceCents, currency)}${diet}${m.description ? ` - ${m.description.slice(0, 120)}` : ""}`, ...groups].join("\n");
   });
-  return `A customer orders from ${restaurant} by voice (English, Arabic, Lebanese Arabic or a mix; Arabizi like "man2ousheh", "djej", "khodra" (vegetables) is common).${pastOrders.length ? `\nTheir recent numnum orders (for "same as last time"):\n${pastOrders.join("\n")}` : ""}
+  return `A customer orders from ${restaurant} by voice (English, Arabic, Lebanese Arabic or a mix; Arabizi like "man2ousheh", "djej", "khodra" (vegetables) is common).${pastOrders.length ? `\nTheir recent numnum orders (for "same as last time"):\n${pastOrders.join("\n")}` : ""}${cart ? `\nTheir cart right now, from this restaurant:\n${cart}\nThe lines you return replace the whole cart: keep every cart item they didn't ask to change, and apply what they ask (remove, replace, change options or quantity).` : ""}
 Turn what they say into order lines using ONLY this menu:
 ${rows.join("\n")}
 

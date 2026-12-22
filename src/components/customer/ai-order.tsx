@@ -40,11 +40,6 @@ function currentPosition(): Promise<{ lat: number; lng: number }> {
   });
 }
 
-function withoutKey(l: CartLine): Omit<CartLine, "key"> {
-  const copy: Partial<CartLine> = { ...l };
-  delete copy.key;
-  return copy as Omit<CartLine, "key">;
-}
 
 type Reply = VoiceOrder | { answer: string; restaurant: { slug: string; name: string } | null } | { needLocation: true };
 type NewMsg = { role: "user"; text: string } | { role: "assistant"; text: string; restaurant?: { slug: string; name: string } | null; order?: VoiceOrder; error?: boolean };
@@ -110,20 +105,23 @@ function AskChat({ transcribe, onClose }: { transcribe: boolean; onClose: () => 
 
   const push = (m: NewMsg) => setMsgs((x) => [...x, { ...m, id: nextId.current++ }]);
 
-  // What this chat put in the cart sits on top of what was there before it ("base"). Each order
-  // reply is the complete order so far, so "make it 2" or "remove the fries" replaces the chat's
-  // part instead of adding to it.
-  const chatOrder = useRef<{ restaurantId: string; base: Omit<CartLine, "key">[] } | null>(null);
-
+  // Each order reply is the complete cart for that restaurant (the server saw what was in it), so
+  // "make it 2" or "remove the fries" replaces it. Lines that were already there keep their reel
+  // (the order still counts for the reel it came from) and photo.
   function fillCart(o: VoiceOrder): boolean {
     const current = cart.cart;
-    if (chatOrder.current?.restaurantId !== o.restaurant.id) {
-      if (current?.lines.length && current.restaurantId !== o.restaurant.id) {
-        if (!window.confirm(t("Your cart has items from {name}. Replace them with this order from {other}?", { name: current.restaurantName, other: o.restaurant.name }))) return false;
-        chatOrder.current = { restaurantId: o.restaurant.id, base: [] };
-      } else chatOrder.current = { restaurantId: o.restaurant.id, base: current?.restaurantId === o.restaurant.id ? current.lines.map(withoutKey) : [] };
-    }
-    cart.replaceWith(o.restaurant, [...chatOrder.current.base, ...o.lines]);
+    const same = current?.restaurantId === o.restaurant.id;
+    if (current?.lines.length && !same && !window.confirm(t("Your cart has items from {name}. Replace them with this order from {other}?", { name: current.restaurantName, other: o.restaurant.name }))) return false;
+    const before = same ? [...current.lines] : [];
+    cart.replaceWith(
+      o.restaurant,
+      o.lines.map((l) => {
+        const i = before.findIndex((b) => b.menuItemId === l.menuItemId);
+        if (i < 0) return l;
+        const [was] = before.splice(i, 1);
+        return { ...l, reelId: was.reelId ?? l.reelId, imageUrl: l.imageUrl ?? was.imageUrl };
+      }),
+    );
     try {
       sessionStorage.setItem(NOTICE_KEY, JSON.stringify({ restaurant: o.restaurant.name, missing: o.missing, picked: o.picked, reason: o.reason, unmet: o.unmet } satisfies Notice));
       sessionStorage.setItem(VOICE_CHECKOUT_KEY, JSON.stringify({ restaurantId: o.restaurant.id, ...o.checkout } satisfies VoiceCheckout));
@@ -137,7 +135,9 @@ function AskChat({ transcribe, onClose }: { transcribe: boolean; onClose: () => 
     push({ role: "user", text: said });
     setBusy(true);
     try {
-      const send = (extra: object) => postJson<Reply>("/api/voice-order", JSON.stringify({ text: said, history: history.current.slice(-8), ...extra }), "application/json");
+      const c = cart.cart;
+      const inCart = c?.lines.length ? { restaurantId: c.restaurantId, restaurantName: c.restaurantName, lines: c.lines.map((l) => ({ name: l.name, quantity: l.quantity, summary: l.summary, note: l.note, unitCents: l.unitBaseCents + l.unitOptionsCents })) } : null;
+      const send = (extra: object) => postJson<Reply>("/api/voice-order", JSON.stringify({ text: said, history: history.current.slice(-8), cart: inCart, ...extra }), "application/json");
       let r = await send({});
       if ("needLocation" in r) {
         // "Near me": take the phone's position now, remember it as the delivery location, ask again.
