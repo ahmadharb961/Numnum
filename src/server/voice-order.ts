@@ -5,7 +5,7 @@ import { LIVE_DISH } from "./dish-visibility";
 import { getMainImages } from "./menu";
 import { SmartSearchError, smartSearchConfigured } from "./smart-search";
 import { MAX_SMART_TEXT } from "@/lib/smart-search";
-import { buildVoiceLines, PICK_RESTAURANT_SCHEMA, pickRestaurantPrompt, readUnderstood, UNDERSTAND_SCHEMA, understandPrompt, type VoiceMenuItem, type VoiceRestaurant } from "@/lib/voice-order";
+import { buildVoiceLines, ORDER_LINES_SCHEMA, orderLinesPrompt, orderProblems, PICK_RESTAURANT_SCHEMA, pickRestaurantPrompt, readUnderstood, UNDERSTAND_SCHEMA, understandPrompt, type VoiceMenuItem, type VoiceRestaurant } from "@/lib/voice-order";
 import { hoursToday, isOpenAt, type OpeningHours } from "@/lib/hours";
 import { formatMoney as fmtMoney } from "@/lib/money";
 import { distanceKm, normalizeZones, quoteDelivery } from "@/lib/geo";
@@ -187,9 +187,8 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   for (const [rank, r] of chosen.entries()) {
     const own = light.filter((d) => d.restaurantId === r.id).map((d) => d.id);
     const hit = [...new Set([...own.filter((id) => pinned.has(id)), ...own.filter((id) => dishScore.has(id)).sort((a, b) => dishScore.get(b)! - dishScore.get(a)!).slice(0, 12)])];
-    // The 3 best matches show their whole menu (up to 45 dishes), so a drink or side they ask for
-    // is never wrongly "missing".
-    const room = rank < 3 || mentioned.has(r.id) || r.id === cart?.restaurantId ? 45 : past.has(r.id) ? 15 : u.browse || !hit.length ? 8 : 3;
+    // The 3 best matches show more of their menu; the dish step always sees the full menu.
+    const room = mentioned.has(r.id) || r.id === cart?.restaurantId ? 45 : rank < 3 ? 20 : past.has(r.id) ? 15 : u.browse || !hit.length ? 8 : 3;
     dishIds.push(...new Set([...hit, ...own.filter((id) => !hit.includes(id)).slice(0, room)]));
   }
   const [dishes, deals, reels] = await Promise.all([
@@ -255,18 +254,10 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
 
-  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "low")) as { lines?: unknown; missing?: unknown; intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
+  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "low")) as { plan?: unknown; mains?: unknown; budget?: unknown; intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
   // "Near me" without a fresh position: the phone gets one and asks again.
   if (pick.needLocation === true && !gps) return { needLocation: true as const };
-  // The cart lines came in the same reply. If the restaurant id is missing or none of the lines are
-  // from it, the restaurant is the one most of the lines come from.
-  const built = buildVoiceLines(pick, menu);
-  const ownerOf = new Map(dishes.map((d) => [d.id, d.restaurantId]));
-  const counts = new Map<string, number>();
-  for (const l of built.lines) counts.set(ownerOf.get(l.menuItemId)!, (counts.get(ownerOf.get(l.menuItemId)!) ?? 0) + 1);
-  const said0 = all.find((x) => x.id === pick.restaurant) ?? null;
-  const byLines = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const named = pick.intent === "ORDER" && byLines && (!said0 || !counts.has(said0.id)) ? all.find((x) => x.id === byLines) ?? said0 : said0;
+  const named = all.find((x) => x.id === pick.restaurant) ?? null;
   // A question: answer it, with a link to the restaurant it's about.
   if (pick.intent !== "ORDER") {
     const answer = typeof pick.answer === "string" ? pick.answer.trim().slice(0, 700) : "";
@@ -300,9 +291,34 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     spot = gpsSpot;
   }
 
-  // Keep only dishes of the chosen restaurant.
-  const own = new Set(dishes.filter((d) => d.restaurantId === r.id).map((d) => d.id));
-  const result = { ...built, lines: built.lines.filter((l) => own.has(l.menuItemId)), missing: [...built.missing, ...built.lines.filter((l) => !own.has(l.menuItemId)).map((l) => l.name)] };
+  // Step 2: the dishes, from the chosen restaurant's full menu.
+  const items = await prisma.menuItem.findMany({
+    where: { restaurantId: r.id, ...LIVE_DISH, available: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    take: 400,
+    include: { menuCategory: { select: { name: true } }, customizations: { orderBy: { sortOrder: "asc" }, include: { group: { include: { options: { orderBy: { sortOrder: "asc" } } } } } } },
+  });
+  const fullMenu: VoiceMenuItem[] = items.map((m) => ({
+    id: m.id,
+    name: m.name,
+    description: m.description,
+    priceCents: m.priceCents,
+    dietary: m.dietaryLabels,
+    section: m.menuCategory?.name ?? null,
+    groups: m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) })),
+  }));
+  const plan = typeof pick.plan === "string" && pick.plan.trim() ? pick.plan.trim().slice(0, 500) : null;
+  const linesPrompt = orderLinesPrompt(r.displayName, fullMenu, r.currency, orderLines, cart?.restaurantId === r.id ? cartText(cart, r.currency) : null, plan);
+  let result = buildVoiceLines(await ask(linesPrompt, said, ORDER_LINES_SCHEMA, history, "low"), fullMenu);
+  // Code checks the counting and the maths; one correction pass if something is off.
+  const mains = typeof pick.mains === "number" && Number.isFinite(pick.mains) ? Math.max(0, Math.min(60, Math.round(pick.mains))) : 0;
+  const budgetCents = typeof pick.budget === "number" && Number.isFinite(pick.budget) && pick.budget > 0 ? Math.round(pick.budget * 100) : 0;
+  const feeCents = fulfillment === "DELIVERY" && spot ? facts.delivery[spot.key]?.feeCents ?? 0 : 0;
+  const problems = result.lines.length ? orderProblems(result.lines, fullMenu, mains, budgetCents, feeCents, r.currency) : [];
+  if (problems.length) {
+    const fixed = buildVoiceLines(await ask(linesPrompt, `${said}\n\n(Your first order was: ${result.lines.map((l) => `${l.quantity} ${l.name}`).join(", ")}. Problems: ${problems.join(" ")} Return the corrected complete order.)`, ORDER_LINES_SCHEMA, history, "low"), fullMenu);
+    if (fixed.lines.length && orderProblems(fixed.lines, fullMenu, mains, budgetCents, feeCents, r.currency).length <= problems.length) result = fixed;
+  }
   if (!result.lines.length) {
     // Nothing could be added: answer instead of failing (the first step wrote a follow-up question for this).
     // The first step's follow-up is already in their language; only without one, say it plainly.

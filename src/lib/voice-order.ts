@@ -12,7 +12,7 @@ export type VoiceLine = { menuItemId: string; name: string; unitBaseCents: numbe
 /** `picked`: required choices the customer didn't say, chosen for them (shown so they can change them). */
 export type VoiceOrderResult = { lines: VoiceLine[]; missing: string[]; picked: string[] };
 
-export type VoiceMenuItem = { id: string; name: string; description: string | null; priceCents: number; dietary?: string[]; groups: CustomizationGroupDef[] };
+export type VoiceMenuItem = { id: string; name: string; description: string | null; priceCents: number; dietary?: string[]; section?: string | null; groups: CustomizationGroupDef[] };
 
 /** What the customer can be delivered to: their saved addresses (Home, Work…) and the location set in the app. */
 export type VoicePlace = { key: string; label: string; detail: string };
@@ -46,24 +46,17 @@ export type VoiceRestaurant = {
 /** Who is asking and what is already in their cart (for "remove the fries", "Maya, …"). */
 export type AskContext = { name?: string | null; cart?: string | null; shown?: number; total?: number };
 
-/** One reply: an answer, or the restaurant and the cart lines (one fast call, no second step). */
+/** Step 1: answer, or choose the restaurant and plan the order (the dishes are picked in step 2). */
 export const PICK_RESTAURANT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["intent", "answer", "restaurant", "fulfillment", "place", "reason", "unmet", "needLocation", "lines", "missing"],
+  required: ["intent", "answer", "restaurant", "fulfillment", "place", "reason", "unmet", "needLocation", "plan", "mains", "budget"],
   properties: {
     intent: { type: "string", enum: ["ORDER", "ANSWER"] },
     answer: { type: "string" },
-    lines: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["dish", "quantity", "options", "note"],
-        properties: { dish: { type: "string" }, quantity: { type: "integer" }, options: { type: "array", items: { type: "string" } }, note: { type: ["string", "null"] } },
-      },
-    },
-    missing: { type: "array", items: { type: "string" } },
+    plan: { type: "string" },
+    mains: { type: "integer" },
+    budget: { type: "number" },
     needLocation: { type: "boolean" },
     restaurant: { type: ["string", "null"] },
     fulfillment: { type: "string", enum: ["DELIVERY", "PICKUP", "EITHER"] },
@@ -106,7 +99,8 @@ export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace
         d.allergens && `allergens: ${d.allergens}`,
         d.videos && `videos: ${d.videos}`,
       ].filter(Boolean);
-      return [`- ${d.ref}: ${d.name} ${fmt(d.priceCents, r.currency)}${d.reviews ? ` ${d.rating.toFixed(1)}★(${d.reviews})` : ""}${extra.length ? ` (${extra.join("; ")})` : ""}`, ...optionLines(d.ref, d.groups, r.currency)].join("\n");
+      const opts = d.groups.filter((g) => g.type !== "TEXT").map((g) => `${g.name}: ${g.options.filter((o) => o.available).map((o) => (o.priceDeltaCents ? `${o.name} +${fmt(o.priceDeltaCents, r.currency)}` : o.name)).join("/")}`);
+      return `- ${d.name} ${fmt(d.priceCents, r.currency)}${d.reviews ? ` ${d.rating.toFixed(1)}★(${d.reviews})` : ""}${extra.length || opts.length ? ` (${[...extra, ...(opts.length ? [`options: ${opts.join("; ")}`] : [])].join("; ")})` : ""}`;
     });
     return [
       `## ${r.id}: ${r.name}${r.cuisine ? ` (${r.cuisine})` : ""}${r.area ? `, ${r.area}` : ""}`,
@@ -142,6 +136,15 @@ Judgement examples:
 - "Like last time but cheaper": the restaurant of their last order, similar dishes for a lower total (a smaller size, the cheaper similar dish, fewer extras); say roughly how much they save.
 - "Find an order where a deal saves me money": ORDER from the restaurant whose deal applies without spending more than they planned, and say the saving.
 - "Not heavy" / "light": grilled dishes, salads, soups, wraps, manakish with vegetables, but still enough to be a meal if they're hungry.
+Worked examples (customer in Hamra; the field values show the idea, adapt to the real facts):
+- "2 double smash burgers and 1 loaded fries" → ORDER, the restaurant that has both and is open, plan "2 Double Smash Burgers and 1 Loaded Fries, nothing else.", mains 0, budget 0.
+- "بدي منقوشة جبنة وعيران" → ORDER, a bakery with both, plan "1 cheese manousheh and 1 ayran.", reason in Arabic.
+- "Dinner for two with dessert, $40, surprise me" → ORDER from ONE restaurant that delivers to them and has real mains and a dessert (not a dessert shop), plan "Dinner for 2: 2 mains, 1 dessert to share, 2 drinks; food budget about $38.", mains 2, budget 40. If no restaurant has both, choose the mains and put the dessert in unmet.
+- "Lunch for 8 employees, varied, under $100" → ORDER from a restaurant with variety that delivers, plan "Lunch for 8: 8 varied mains (beef, chicken, a vegetarian one if possible), 2-3 sides to share, drinks if the budget allows; food budget about $97.", mains 8, budget 100.
+- "I'm starving, something homemade and not heavy" → ORDER, plan "One very hungry person, light homemade food: 1 filling main (grilled, a wrap or manakish with vegetables) plus 1 side or drink.", mains 1.
+- "Is Burger House open?" → ANSWER with its hours today.
+- "How do I pay?" → ANSWER: cash only, on delivery or at pickup.
+- "Is the tiramisu gluten free?" → ANSWER: only if the dish says so; otherwise you can't confirm and suggest calling the restaurant.
 One order comes from one restaurant. If they want dishes from two restaurants, order from the one that best fits the main dish and say in unmet that the other needs a separate order afterwards.
 Match dishes by meaning, not spelling. Customers name the same dish in Arabic, Arabizi, English or French, and menus may write it any of those ways: ورق عنب = warak enab = stuffed vine leaves; ملوخية = mloukhieh = molokhia; كبة بالصينية = kebbe bil saynieh = baked kibbeh; حمص بطحينة = hommos = hummus; مقانق = makanek = Lebanese sausages; فتوش = fattoush; تبولة = tabbouleh; شيش طاووق = shish taouk; فلافل = falafel; منقوشة = man2oushe = manakish; كنافة = knefe. Use your knowledge of Lebanese and Middle Eastern food the same way for any dish, not only these.
 Use only the facts below. Never invent a fact. If the facts don't say (for example an allergen or "gluten free" the restaurant hasn't written), say you can't confirm it and suggest calling the restaurant (give the phone if listed). For anything unrelated to food or numnum, say briefly that you help with food and orders.
@@ -182,14 +185,60 @@ Return:
 - restaurant: for ORDER, never null when any open restaurant reaches them: if nothing meets every condition, take the closest fit and list the gaps in unmet. The id of the one OPEN restaurant that best meets all their conditions; if they name a restaurant, that one even if closed. When "top rated" matters, prefer a high rating backed by more reviews over a perfect score from 1-2 reviews. For ANSWER, the id of the restaurant the answer is mainly about, if any. Null if none.
 - fulfillment: "DELIVERY" or "PICKUP" if they said so or it follows from what they said (an address, "deliver" or "near me" to eat at home means DELIVERY); else "EITHER".
 - place: the place key for delivery that they mean ("home" → the place labelled Home; "near me"/"my location" → "here"; if they just say "deliver" use the default place); null for pickup or if unclear.
-- reason: for a change to an order built earlier in this conversation, a short confirmation in their language without dish details, since the cart card shows them (e.g. "Done, I updated your order." / "تمام، عدّلت طلبك."). Otherwise for ORDER, one short sentence in their language saying why this fits them (rating, ~minutes, delivery fee, deal, and for a plan or budget the total). For ANSWER, "".
-- unmet: for ORDER, each restaurant-level condition that cannot be met (time, rating, delivery to that place, budget, a diet no restaurant offers, a deal), in their language, with the closest you found (e.g. "Nothing arrives in under 30 min; the fastest is ~38 min"). Don't repeat dishes they asked for that the menu lacks: those go in missing. Empty if all are met, and for ANSWER.
-- lines: for ORDER, the complete cart, from the chosen restaurant's dishes only: dish = its id (d12), quantity (default 1), options = ids of the options they asked for (only those they said; required ones they didn't say are filled in for them), note = in English, any request for that dish that no option covers ("well done", "extra toum", "with khodra"), read by the kitchen, else null. [] for ANSWER.
-  Add exactly what they asked for: one line per dish they named or described. For a kind of food ("a burger") pick the one dish that fits best. Never add a second dish for the same request, never swap a dish the restaurant doesn't have for another one.
-  When they leave the choice to you, follow the judgement examples: real meals, the budget (delivery fee included), every person and condition.
-  If their cart or an earlier order in this conversation is from this restaurant, lines replace it: keep what they didn't ask to change and apply their changes ("make it 2" sets 2, "remove the fries" drops them). "Same as last time" = the dishes of their newest order.
-  Every line must be a dish of the restaurant you chose (its id is under that restaurant's ## heading).
-- missing: for ORDER, dishes or drinks they asked for that the chosen restaurant doesn't have, in their words (e.g. "Diet Pepsi"). Never something you put in lines.`;
+- reason: for a change to an order built earlier in this conversation, a short confirmation in their language without dish details, since the cart card shows them (e.g. "Done, I updated your order." / "تمام، عدّلت طلبك."). Otherwise for ORDER, one short sentence in their language saying why this restaurant fits (rating, ~minutes, delivery fee, deal). Don't name dishes or totals: the dishes are chosen in the next step. For ANSWER, "".
+- unmet: for ORDER, each restaurant-level condition that cannot be met (time, rating, delivery to that place, budget, a diet no restaurant offers, a deal), in their language, with the closest you found (e.g. "Nothing arrives in under 30 min; the fastest is ~38 min"). Don't list dishes, options or sizes: the next step handles those. Empty if all are met, and for ANSWER.
+- plan: for ORDER, an instruction in English for the next step, which picks the dishes from that restaurant's full menu: exactly what to add (the dishes they named, with quantities and options in their words), or for "choose for me" who it's for, how many mains, sides, drinks and dessert, what to avoid, and the food budget. If their cart or an earlier order here is from this restaurant, say what to change. E.g. "2 Double Smash Burgers and 1 Loaded Fries, nothing else." / "Dinner for 2: 2 mains, 1 dessert to share, 2 drinks; food budget $38." / "Same as their last order (2 Margherita) but cheaper: 1 Margherita." For ANSWER, "".
+- mains: for ORDER when you choose for them, the number of main dishes the order needs (one per person: 2 for two people, 8 for eight); 0 when they name the dishes themselves, and for ANSWER.
+- budget: their budget for the whole order including delivery, as a number in the restaurant's currency (40 for "$40"); 0 if they gave none.`;
+}
+
+export const ORDER_LINES_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["lines", "missing"],
+  properties: {
+    lines: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["dish", "quantity", "options", "note"],
+        properties: { dish: { type: "string" }, quantity: { type: "integer" }, options: { type: "array", items: { type: "string" } }, note: { type: ["string", "null"] } },
+      },
+    },
+    missing: { type: "array", items: { type: "string" } },
+  },
+} as const;
+
+
+/** The menu with short ids (d1, d1o2…) so the model copies short, checkable references. */
+export function orderLinesPrompt(restaurant: string, menu: VoiceMenuItem[], currency = "USD", pastOrders: string[] = [], cart: string | null = null, plan: string | null = null) {
+  const rows = menu.map((m, i) => {
+    const diet = m.dietary?.length ? ` [${m.dietary.join(", ")}]` : "";
+    return [`d${i + 1}: ${m.name} ${fmt(m.priceCents, currency)}${m.section ? ` (${m.section})` : ""}${diet}${m.description ? ` - ${m.description.slice(0, 120)}` : ""}`, ...optionLines(`d${i + 1}`, m.groups, currency)].join("\n");
+  });
+  return `A customer orders from ${restaurant} by voice (English, Arabic, Lebanese Arabic or a mix; Arabizi like "man2ousheh", "djej", "khodra" (vegetables) is common).${pastOrders.length ? `\nTheir recent numnum orders, newest first (for "same as last time", the first one):\n${pastOrders.join("\n")}` : ""}${plan ? `\nThe assistant's plan for this order (follow it: number of meals, budget, must-haves): ${plan}` : ""}${cart ? `\nTheir cart right now, from this restaurant:\n${cart}\nThe lines you return replace the whole cart: keep every cart item they didn't ask to change, and apply what they ask (remove, replace, change options or quantity).` : ""}
+Turn what they say into order lines using ONLY this menu:
+${rows.join("\n")}
+
+For each thing they want: dish = its id (d1, d2…), quantity (default 1), options = ids of the options they asked for (e.g. "with khodra" → the vegetables option of that dish, if it has one).
+Options: ONLY the ones the customer said (or the plan names). Never add extras, removals, add-ons or sides on your own ("2 double smash burgers" → options [], not extra cheese, no pickles or fries). Leave out required choices they didn't mention: they're filled in for them.
+note = in English, every extra or change they asked for on that dish that no option covers, e.g. "with vegetables (khodra)", "well done", "extra toum". Never drop a request: if there is no option for it, it goes in the note. The note is read by the kitchen: only instructions for the dish, never comments like "cheapest" or "for my friend". Else null.
+If they name a kind of food rather than a dish (e.g. "pizza", "a burger"), pick the one dish on the menu that fits best.
+Conditions about time, rating, delivery, address, pickup or deals are not dishes: never put them in missing. missing is only for dishes or drinks they asked for that this menu doesn't have.
+Add exactly what they asked for: one line per dish they named or described, with its quantity. Never add a second dish for the same request, and never swap a dish this restaurant doesn't have for another dish: put it in missing.
+Match dishes by meaning, not spelling. Customers name the same dish in Arabic, Arabizi, English or French, and menus may write it any of those ways: ورق عنب = warak enab = stuffed vine leaves; ملوخية = mloukhieh = molokhia; كبة بالصينية = kebbe bil saynieh = baked kibbeh; حمص بطحينة = hommos = hummus; مقانق = makanek = Lebanese sausages; فتوش = fattoush; تبولة = tabbouleh; شيش طاووق = shish taouk; فلافل = falafel; منقوشة = man2oushe = manakish; كنافة = knefe. Use your knowledge of Lebanese and Middle Eastern food the same way for any dish, not only these.
+When they leave the choice to you, a meal is a main dish (with a side or drink if the budget allows); a side, pastry or drink alone is not a meal. Stay within the plan's budget.
+"Same as last time" / "my usual" means the dishes of their most recent order listed in the conversation context, if any.
+If the conversation already built an order, the lines are the COMPLETE order they want now: keep the earlier dishes, apply their changes ("make it 2" sets the quantity to 2, "remove the fries" drops them, "add a tiramisu" adds one), and return everything.
+Honour every condition they give: a diet (only dishes labelled or clearly described that way, e.g. gluten free), a budget (keep the whole order within it), a number of people (enough food for them), cheapest or best rated.
+A drink or side they name is its own line if it is a dish on the menu.
+missing = drinks or dishes they asked for that this menu doesn't have at all, in their words (e.g. "Diet Pepsi"). Look through the whole menu first, in every language (عيران = Ayran, بيبسي = Pepsi). Never put something in missing that you added as a line. Never invent dishes.
+Examples:
+- "2 double smash burgers and 1 loaded fries" → [{dish: the Double Smash Burger id, quantity 2, options [], note null}, {dish: the Loaded Fries id, quantity 1, options [], note null}], missing [].
+- "منقوشة جبنة وعيران" → the cheese manousheh ×1 and the Ayran ×1.
+- "a classic burger without pickles, well done" → the Classic Cheeseburger, options [its "No pickles" option id], note "well done" if no option covers it.
+- Plan "Dinner for 2: 2 mains, 1 dessert, 2 drinks; food budget $38" → 2 different mains, 1 dessert, 2 drinks, total within $38.`;
 }
 
 type Raw = { lines?: { dish?: unknown; quantity?: unknown; options?: unknown; note?: unknown }[]; missing?: unknown };
@@ -258,4 +307,23 @@ export function readUnderstood(raw: unknown): Understood {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const list = (v: unknown, n: number) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string").map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 2 && x.length <= 40))].slice(0, n) : []);
   return { terms: list(o.terms, 16), restaurants: list(o.restaurants, 5), browse: o.browse === true };
+}
+
+// ───── Checks on a built order (code does the counting and the maths, not the model) ─────
+
+const NOT_A_MAIN = /drink|beverage|water|soft|juice|coffee|tea\b|lemonade|ayran|soda|dessert|sweet|side|sauce|dip|extra|add.?on|wine|beer|cocktail|coctail|arak|whisky|vodka|gin|rum|tequila|cognac|champagne|milkshake|shake/i;
+
+/** Problems a plan's numbers reveal in the lines: too few mains for the people, or over budget. */
+export function orderProblems(lines: Pick<VoiceLine, "menuItemId" | "name" | "quantity" | "unitBaseCents" | "unitOptionsCents">[], menu: VoiceMenuItem[], mains: number, budgetCents: number, feeCents: number, currency: string): string[] {
+  const out: string[] = [];
+  const byId = new Map(menu.map((m) => [m.id, m]));
+  if (mains > 0) {
+    const count = lines.reduce((n, l) => n + (NOT_A_MAIN.test(`${byId.get(l.menuItemId)?.section ?? ""} ${l.name}`) ? 0 : l.quantity), 0);
+    if (count < mains) out.push(`It has ${count} main dish${count === 1 ? "" : "es"} but needs ${mains} (one per person). Add mains.`);
+  }
+  if (budgetCents > 0) {
+    const total = lines.reduce((n, l) => n + (l.unitBaseCents + l.unitOptionsCents) * l.quantity, 0) + feeCents;
+    if (total > budgetCents * 1.03) out.push(`It costs ${fmt(total, currency)} with delivery, over their budget of ${fmt(budgetCents, currency)}. Make it cheaper.`);
+  }
+  return out;
 }

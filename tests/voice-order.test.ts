@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildVoiceLines, optionLines, readUnderstood, type VoiceMenuItem } from "@/lib/voice-order";
+import { buildVoiceLines, optionLines, orderProblems, readUnderstood, type VoiceMenuItem } from "@/lib/voice-order";
 import { askModel } from "@/server/voice-order";
 
 const opt = (id: string, name: string, priceDeltaCents = 0, available = true) => ({ id, name, priceDeltaCents, available });
@@ -60,5 +60,16 @@ describe("Ask numnum search step", () => {
     const u = readUnderstood({ terms: ["Warak Enab", "ورق عنب", "warak enab", "x", 5, "a".repeat(60)], restaurants: [" Burger House "], browse: "yes" });
     expect(u).toEqual({ terms: ["warak enab", "ورق عنب"], restaurants: ["burger house"], browse: false });
     expect(readUnderstood(null)).toEqual({ terms: [], restaurants: [], browse: false });
+  });
+  it("checks one main per person and the budget with delivery", () => {
+    const m: VoiceMenuItem[] = [
+      { id: "b", name: "Classic Burger", description: null, priceCents: 600, section: "Burgers", groups: [] },
+      { id: "l", name: "Fresh Lemonade", description: null, priceCents: 300, section: "Drinks", groups: [] },
+    ];
+    const line = (id: string, q: number, c: number) => ({ menuItemId: id, name: id === "b" ? "Classic Burger" : "Fresh Lemonade", quantity: q, unitBaseCents: c, unitOptionsCents: 0 });
+    expect(orderProblems([line("b", 6, 600), line("l", 2, 300)], m, 8, 0, 0, "USD")[0]).toContain("6 main dishes but needs 8");
+    expect(orderProblems([line("b", 8, 600)], m, 8, 0, 0, "USD")).toEqual([]);
+    expect(orderProblems([line("b", 6, 600)], m, 0, 3500, 150, "USD")[0]).toContain("$37.50");
+    expect(orderProblems([line("b", 5, 600)], m, 0, 3500, 150, "USD")).toEqual([]);
   });
 });
