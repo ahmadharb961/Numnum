@@ -281,7 +281,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     dietary: m.dietaryLabels,
     groups: m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) })),
   }));
-  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines, cart?.restaurantId === r.id ? cartText(cart, r.currency) : null, typeof pick.plan === "string" && pick.plan.trim() ? pick.plan.trim().slice(0, 400) : null), said, ORDER_LINES_SCHEMA, history, "medium"), menu);
+  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines, cart?.restaurantId === r.id ? cartText(cart, r.currency) : null, typeof pick.plan === "string" && pick.plan.trim() ? pick.plan.trim().slice(0, 400) : null), said, ORDER_LINES_SCHEMA, history, "low"), menu);
   if (!result.lines.length) {
     // Nothing could be added: answer instead of failing (the first step wrote a follow-up question for this).
     // The first step's follow-up is already in their language; only without one, say it plainly.
