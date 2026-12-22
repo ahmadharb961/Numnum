@@ -93,7 +93,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   const [dishes, deals, orders] = await Promise.all([
     prisma.menuItem.findMany({
       where: { restaurantId: { in: ids }, ...LIVE_DISH, available: true },
-      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, customizations: { select: { group: { select: { name: true, options: { where: { available: true }, select: { name: true }, take: 8 } } } }, take: 4 } },
+      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, customizations: { select: { group: { select: { name: true, options: { where: { available: true }, select: { name: true, priceDeltaCents: true }, take: 8 } } } }, take: 4 } },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     liveDeals(ids, { cached: true }),
@@ -139,7 +139,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
         about: d.description ? d.description.slice(0, 120) : null,
         ingredients: d.ingredients ? d.ingredients.slice(0, 160) : null,
         allergens: d.allergens ? d.allergens.slice(0, 100) : null,
-        options: d.customizations.map(({ group: g }) => `${g.name}: ${g.options.map((o) => o.name).join("/")}`),
+        options: d.customizations.map(({ group: g }) => `${g.name}: ${g.options.map((o) => (o.priceDeltaCents ? `${o.name} (+${fmtMoney(o.priceDeltaCents, r.currency)})` : o.name)).join("/")}`),
       })),
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
