@@ -335,6 +335,7 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
             {photosAvailable ? (
               <>
                 <p className="text-sm text-ink-muted">{t("Take a clear photo of each page, straight on and in good light. We read the dishes and prices for you to check before anything is saved.")}</p>
+                <p className="mt-1.5 text-sm font-semibold text-ink-soft">{t("A full menu? Add every page: up to {n} photos, taken one by one or picked from your gallery several at once.", { n: MAX_MENU_PHOTOS })}</p>
                 {shots.length > 0 && (
                   <ul className="mt-3 flex flex-wrap gap-2">
                     {shots.map((s, i) => (
@@ -350,10 +351,10 @@ export function MenuImporter({ photosAvailable, csv }: { photosAvailable: boolea
                 )}
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <Button type="button" variant="secondary" disabled={!!busy || shots.length >= MAX_MENU_PHOTOS} onClick={() => photoInput.current?.click()}>
-                    <Camera className="h-4 w-4" /> {shots.length ? t("Add another page") : t("Take photos")}
+                    <Camera className="h-4 w-4" /> {shots.length ? t("Add more pages ({n} of {max})", { n: shots.length, max: MAX_MENU_PHOTOS }) : t("Add menu photos")}
                   </Button>
                   <Button type="button" loading={busy === "read"} disabled={!!busy || !shots.length} onClick={readPhotos} data-testid="photo-read">
-                    {t("Read my menu")}
+                    {shots.length > 1 ? t("Read my menu ({n} pages)", { n: shots.length }) : t("Read my menu")}
                   </Button>
                   <input ref={photoInput} type="file" accept="image/*" multiple className="hidden" data-testid="photo-input" onChange={(e) => (addShots(e.target.files), (e.target.value = ""))} />
                 </div>
