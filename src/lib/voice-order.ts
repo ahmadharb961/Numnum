@@ -40,7 +40,7 @@ export const PICK_RESTAURANT_SCHEMA = {
   required: ["restaurant", "fulfillment", "place", "reason", "unmet"],
   properties: {
     restaurant: { type: ["string", "null"] },
-    fulfillment: { type: ["string", "null"], enum: ["DELIVERY", "PICKUP", null] },
+    fulfillment: { type: "string", enum: ["DELIVERY", "PICKUP", "EITHER"] },
     place: { type: ["string", "null"] },
     reason: { type: "string" },
     unmet: { type: "array", items: { type: "string" } },
@@ -77,7 +77,7 @@ ${rows.join("\n\n")}
 
 Return:
 - restaurant: the id of the one restaurant that best meets all their conditions; if they name a restaurant, that one. When "top rated" matters, prefer a high rating backed by more reviews over a perfect score from 1-2 reviews. Null only if no restaurant has anything like what they want.
-- fulfillment: "DELIVERY" or "PICKUP" if they said so or it follows from what they said (an address or "deliver" means DELIVERY); else null.
+- fulfillment: "DELIVERY" or "PICKUP" if they said so or it follows from what they said (an address or "deliver" means DELIVERY); else "EITHER".
 - place: the place key for delivery that they mean ("home" → the place labelled Home; if they just say "deliver" use the default place); null for pickup or if unclear.
 - reason: one short sentence in the customer's own language saying why this restaurant fits, with the facts that matter (e.g. rating, ~minutes, price).
 - unmet: each of their conditions that cannot be met, in their language, with the closest you found (e.g. "Nothing arrives in under 30 min; the fastest is ~38 min"). Empty if all are met.`;
