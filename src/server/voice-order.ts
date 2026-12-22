@@ -5,7 +5,7 @@ import { LIVE_DISH } from "./dish-visibility";
 import { getMainImages } from "./menu";
 import { SmartSearchError, smartSearchConfigured } from "./smart-search";
 import { MAX_SMART_TEXT } from "@/lib/smart-search";
-import { buildVoiceLines, ORDER_LINES_SCHEMA, orderLinesPrompt, PICK_RESTAURANT_SCHEMA, pickRestaurantPrompt, readUnderstood, UNDERSTAND_SCHEMA, understandPrompt, type VoiceMenuItem, type VoiceRestaurant } from "@/lib/voice-order";
+import { buildVoiceLines, PICK_RESTAURANT_SCHEMA, pickRestaurantPrompt, readUnderstood, UNDERSTAND_SCHEMA, understandPrompt, type VoiceMenuItem, type VoiceRestaurant } from "@/lib/voice-order";
 import { hoursToday, isOpenAt, type OpeningHours } from "@/lib/hours";
 import { formatMoney as fmtMoney } from "@/lib/money";
 import { distanceKm, normalizeZones, quoteDelivery } from "@/lib/geo";
@@ -41,6 +41,9 @@ async function ask(system: string, text: string, schema: Record<string, unknown>
     const msg = await new Anthropic().messages.create({
       model,
       max_tokens: 8000,
+      // No thinking: Ask numnum must reply within a few seconds. The rules and examples carry the judgement.
+      // (Sonnet 5.5 can't switch thinking off; it keeps its default there.)
+      ...(model.includes("haiku") ? { thinking: { type: "disabled" as const } } : {}),
       output_config: { effort, format: { type: "json_schema", schema } },
       system,
       messages: [...priorMessages(history), { role: "user", content: text }],
@@ -172,21 +175,25 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   // (more for the restaurant they named or ordered from, so "what else do they have?" works).
   const light = await prisma.menuItem.findMany({
     where: { restaurantId: { in: chosenIds }, ...LIVE_DISH, available: true },
-    select: { id: true, restaurantId: true },
+    select: { id: true, restaurantId: true, name: true },
     orderBy: [{ ratingCount: "desc" }, { sortOrder: "asc" }],
     take: 6000,
   });
+  // Dishes in their cart and in their recent orders are always shown, so "remove the fries" and
+  // "same as last time" find them even on a long menu.
+  const wanted = new Set([...(cart?.lines ?? []).map((l) => l.name.toLowerCase()), ...orders.flatMap((o) => o.items.map((i) => i.name.toLowerCase()))]);
+  const pinned = new Set(light.filter((d) => wanted.has(d.name.toLowerCase())).map((d) => d.id));
   const dishIds: string[] = [];
   for (const r of chosen) {
     const own = light.filter((d) => d.restaurantId === r.id).map((d) => d.id);
-    const hit = own.filter((id) => dishScore.has(id)).sort((a, b) => dishScore.get(b)! - dishScore.get(a)!).slice(0, 12);
+    const hit = [...new Set([...own.filter((id) => pinned.has(id)), ...own.filter((id) => dishScore.has(id)).sort((a, b) => dishScore.get(b)! - dishScore.get(a)!).slice(0, 12)])];
     const room = mentioned.has(r.id) || r.id === cart?.restaurantId ? 45 : past.has(r.id) ? 15 : u.browse || !hit.length ? 8 : 3;
     dishIds.push(...new Set([...hit, ...own.filter((id) => !hit.includes(id)).slice(0, room)]));
   }
   const [dishes, deals, reels] = await Promise.all([
     prisma.menuItem.findMany({
       where: { id: { in: dishIds } },
-      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, customizations: { select: { group: { select: { name: true, options: { where: { available: true }, select: { name: true, priceDeltaCents: true }, take: 8 } } } }, take: 4 } },
+      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, customizations: { orderBy: { sortOrder: "asc" }, select: { group: { select: { id: true, name: true, type: true, required: true, minSelect: true, maxSelect: true, options: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, priceDeltaCents: true, available: true } } } } } } },
     }),
     liveDeals(chosenIds, { cached: true }),
     prisma.reel.findMany({ where: { ...publicReelWhere, menuItemId: { in: dishIds } }, orderBy: { publishedAt: "desc" }, take: 500, select: { menuItemId: true, publishedAt: true, caption: true, creator: { select: { displayName: true } } } }),
@@ -194,6 +201,17 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   const order = new Map(dishIds.map((id, i) => [id, i]));
   dishes.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   const dishName = new Map(dishes.map((d) => [d.id, d.name]));
+  // One shared menu for every dish shown: "d12" is menu[11], so the reply can put any of them in the cart.
+  const menu: VoiceMenuItem[] = dishes.map((d) => ({
+    id: d.id,
+    name: d.name,
+    description: d.description,
+    priceCents: d.priceCents,
+    dietary: d.dietaryLabels,
+    groups: d.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options })),
+  }));
+  const ref = new Map(dishes.map((d, i) => [d.id, `d${i + 1}`]));
+  const menuById = new Map(menu.map((m) => [m.id, m]));
   const list: VoiceRestaurant[] = chosen.map((r) => ({
     id: r.id,
     name: r.displayName,
@@ -220,6 +238,8 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     dishes: dishes
       .filter((d) => d.restaurantId === r.id)
       .map((d) => ({
+        ref: ref.get(d.id)!,
+        groups: menuById.get(d.id)!.groups,
         name: d.name,
         priceCents: d.priceCents,
         dietary: d.dietaryLabels,
@@ -229,12 +249,11 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
         ingredients: d.ingredients ? d.ingredients.slice(0, 160) : null,
         allergens: d.allergens ? d.allergens.slice(0, 100) : null,
         videos: videoText(reels.filter((v) => v.menuItemId === d.id)),
-        options: d.customizations.map(({ group: g }) => `${g.name}: ${g.options.map((o) => (o.priceDeltaCents ? `${o.name} (+${fmtMoney(o.priceDeltaCents, r.currency)})` : o.name)).join("/")}`),
       })),
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
 
-  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "high")) as { plan?: unknown; intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
+  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "low")) as { lines?: unknown; missing?: unknown; intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
   // "Near me" without a fresh position: the phone gets one and asks again.
   if (pick.needLocation === true && !gps) return { needLocation: true as const };
   const named = all.find((x) => x.id === pick.restaurant) ?? null;
@@ -267,21 +286,10 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     spot = gpsSpot;
   }
 
-  const items = await prisma.menuItem.findMany({
-    where: { restaurantId: r.id, ...LIVE_DISH, available: true },
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    take: 400,
-    include: { customizations: { orderBy: { sortOrder: "asc" }, include: { group: { include: { options: { orderBy: { sortOrder: "asc" } } } } } } },
-  });
-  const menu: VoiceMenuItem[] = items.map((m) => ({
-    id: m.id,
-    name: m.name,
-    description: m.description,
-    priceCents: m.priceCents,
-    dietary: m.dietaryLabels,
-    groups: m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) })),
-  }));
-  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines, cart?.restaurantId === r.id ? cartText(cart, r.currency) : null, typeof pick.plan === "string" && pick.plan.trim() ? pick.plan.trim().slice(0, 400) : null), said, ORDER_LINES_SCHEMA, history, "low"), menu);
+  // The cart lines came in the same reply; keep only dishes of the chosen restaurant.
+  const built = buildVoiceLines(pick, menu);
+  const own = new Set(dishes.filter((d) => d.restaurantId === r.id).map((d) => d.id));
+  const result = { ...built, lines: built.lines.filter((l) => own.has(l.menuItemId)), missing: [...built.missing, ...built.lines.filter((l) => !own.has(l.menuItemId)).map((l) => l.name)] };
   if (!result.lines.length) {
     // Nothing could be added: answer instead of failing (the first step wrote a follow-up question for this).
     // The first step's follow-up is already in their language; only without one, say it plainly.
