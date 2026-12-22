@@ -693,4 +693,8 @@ export const AR6: Record<string, string> = {
   "I didn't hear anything. Tap the mic and try again.": "ما سمعت شي. كبوس على المايك وجرّب مرة تانية.",
   "Tap the mic on your keyboard and speak, then tap send.": "كبوس على المايك يلّي بالكيبورد واحكي، وبعدين كبوس إرسال.",
   "Tap the mic on your keyboard and speak": "كبوس على المايك يلّي بالكيبورد واحكي",
+  "A full menu? Add every page: up to {n} photos, taken one by one or picked from your gallery several at once.": "منيو كاملة؟ زيد كل الصفحات: لحد {n} صور، صوّرها وحدة وحدة أو نقّي كذا صورة سوا من الاستوديو.",
+  "Add more pages ({n} of {max})": "زيد صفحات ({n} من {max})",
+  "Add menu photos": "زيد صور المنيو",
+  "Read my menu ({n} pages)": "اقرا المنيو ({n} صفحات)",
 };

@@ -412,12 +412,14 @@ const ALLOWED_FROM: Record<RestaurantOrderAction, OrderStatus[]> = {
   FAIL: ["ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "READY_FOR_PICKUP"],
 };
 
-async function notifyCustomer(tx: Tx, order: { id: string; userId: string | null; reference: string; restaurantName: string; trackingToken: string }, status: OrderStatusKey, extra?: Text) {
+async function notifyCustomer(tx: Tx, order: { id: string; userId: string | null; reference: string; restaurantName: string; trackingToken: string; fulfillment?: string }, status: OrderStatusKey, extra?: Text) {
   if (!order.userId) return;
   // Everything goes out in the customer's language (their account setting).
   const u = await tx.user.findUnique({ where: { id: order.userId }, select: { email: true, locale: true } });
   const t = tFor(u?.locale);
-  const title = `${order.restaurantName}: ${t(STATUS_META[status].customer)}`;
+  // A pickup order is "Picked up", not "Delivered".
+  const said = status === "COMPLETED" && order.fulfillment === "PICKUP" ? "Picked up" : STATUS_META[status].customer;
+  const title = `${order.restaurantName}: ${t(said)}`;
   const asks = status === "FAILED" || status === "REJECTED";
   const reason = render(t, extra);
   // Rejected / not delivered: the customer is asked to confirm the restaurant's version.
