@@ -184,10 +184,12 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   const wanted = new Set([...(cart?.lines ?? []).map((l) => l.name.toLowerCase()), ...orders.flatMap((o) => o.items.map((i) => i.name.toLowerCase()))]);
   const pinned = new Set(light.filter((d) => wanted.has(d.name.toLowerCase())).map((d) => d.id));
   const dishIds: string[] = [];
-  for (const r of chosen) {
+  for (const [rank, r] of chosen.entries()) {
     const own = light.filter((d) => d.restaurantId === r.id).map((d) => d.id);
     const hit = [...new Set([...own.filter((id) => pinned.has(id)), ...own.filter((id) => dishScore.has(id)).sort((a, b) => dishScore.get(b)! - dishScore.get(a)!).slice(0, 12)])];
-    const room = mentioned.has(r.id) || r.id === cart?.restaurantId ? 45 : past.has(r.id) ? 15 : u.browse || !hit.length ? 8 : 3;
+    // The 3 best matches show their whole menu (up to 45 dishes), so a drink or side they ask for
+    // is never wrongly "missing".
+    const room = rank < 3 || mentioned.has(r.id) || r.id === cart?.restaurantId ? 45 : past.has(r.id) ? 15 : u.browse || !hit.length ? 8 : 3;
     dishIds.push(...new Set([...hit, ...own.filter((id) => !hit.includes(id)).slice(0, room)]));
   }
   const [dishes, deals, reels] = await Promise.all([
