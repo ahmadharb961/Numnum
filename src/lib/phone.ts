@@ -63,3 +63,9 @@ export function formatPhone(e164: string): string {
   }
   return `+${e164}`;
 }
+
+/** The demo placeholder number (70 123 456) is never shown to customers or given out by Ask numnum. */
+export function realPhone(phone: string | null | undefined): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  return digits.length >= 7 && !/^(961)?70123456$/.test(digits) ? (phone as string) : null;
+}

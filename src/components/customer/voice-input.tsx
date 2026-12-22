@@ -47,7 +47,7 @@ export async function postJson<T>(url: string, body: BodyInit, type: string): Pr
  */
 /** `overlay: false`: the caller shows listening and thinking itself (the Ask numnum chat); only errors pop up. */
 /**
- * The Android store app has no microphone permission, so its web view can't record: there the mic
+ * The Android store app has no microphone permission (see docs/next-app-build.md), so its web view can't record: there the mic
  * hands over to the keyboard's own voice typing (Samsung and Gboard both have a mic key).
  */
 export function micBlockedInApp(): boolean {

@@ -1,4 +1,5 @@
 import { verdictAllowed } from "@/server/orders";
+import { realPhone } from "@/lib/phone";
 import type { Metadata } from "next";
 import Link from "@/components/link";
 import { loadCustomerOrder } from "@/server/order-view";
@@ -58,7 +59,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         verdict: { allowed: verdictAllowed(o, user?.id), given: o.customerVerdict },
         restaurantName: o.restaurantName,
         restaurantSlug: o.restaurant.slug,
-        restaurantPhone: o.restaurantPhone ?? o.restaurant.phone,
+        restaurantPhone: realPhone(o.restaurantPhone ?? o.restaurant.phone),
         currency: o.currency,
         subtotalCents: o.subtotalCents,
         discountCents: o.discountCents,
