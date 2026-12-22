@@ -256,7 +256,15 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "low")) as { lines?: unknown; missing?: unknown; intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
   // "Near me" without a fresh position: the phone gets one and asks again.
   if (pick.needLocation === true && !gps) return { needLocation: true as const };
-  const named = all.find((x) => x.id === pick.restaurant) ?? null;
+  // The cart lines came in the same reply. If the restaurant id is missing or none of the lines are
+  // from it, the restaurant is the one most of the lines come from.
+  const built = buildVoiceLines(pick, menu);
+  const ownerOf = new Map(dishes.map((d) => [d.id, d.restaurantId]));
+  const counts = new Map<string, number>();
+  for (const l of built.lines) counts.set(ownerOf.get(l.menuItemId)!, (counts.get(ownerOf.get(l.menuItemId)!) ?? 0) + 1);
+  const said0 = all.find((x) => x.id === pick.restaurant) ?? null;
+  const byLines = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const named = pick.intent === "ORDER" && byLines && (!said0 || !counts.has(said0.id)) ? all.find((x) => x.id === byLines) ?? said0 : said0;
   // A question: answer it, with a link to the restaurant it's about.
   if (pick.intent !== "ORDER") {
     const answer = typeof pick.answer === "string" ? pick.answer.trim().slice(0, 700) : "";
@@ -265,7 +273,11 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   }
   const r = named;
   if (r && !isOpen(r)) throw new SmartSearchError(`${r.displayName} isn't taking orders right now. ${hoursToday(r.openingHours as OpeningHours, now) === "closed today" ? "It's closed today." : `Today's hours: ${hoursToday(r.openingHours as OpeningHours, now)}.`}`);
-  if (!r) throw new SmartSearchError(typeof pick.reason === "string" && pick.reason ? pick.reason.slice(0, 200) : "I couldn't find a restaurant for that. Try naming the restaurant or the dish.");
+  if (!r) {
+    // No restaurant fits: say why in their words instead of an error.
+    const why = [pick.answer, pick.reason, ...(Array.isArray(pick.unmet) ? pick.unmet : [])].find((x): x is string => typeof x === "string" && !!x.trim());
+    return { answer: why ? why.trim().slice(0, 700) : /[\u0600-\u06FF]/.test(said) ? "ما لقيت مطعم بيناسب طلبك. فيك تسمّيلي المطعم أو الأكلة؟" : "I couldn't find a restaurant that fits. Could you name the restaurant or the dish?", restaurant: null };
+  }
   const facts = list.find((x) => x.id === r.id)!;
   const unmet = Array.isArray(pick.unmet) ? pick.unmet.filter((u): u is string => typeof u === "string" && !!u.trim()).map((u) => u.trim().slice(0, 300)).slice(0, 5) : [];
 
@@ -286,8 +298,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     spot = gpsSpot;
   }
 
-  // The cart lines came in the same reply; keep only dishes of the chosen restaurant.
-  const built = buildVoiceLines(pick, menu);
+  // Keep only dishes of the chosen restaurant.
   const own = new Set(dishes.filter((d) => d.restaurantId === r.id).map((d) => d.id));
   const result = { ...built, lines: built.lines.filter((l) => own.has(l.menuItemId)), missing: [...built.missing, ...built.lines.filter((l) => !own.has(l.menuItemId)).map((l) => l.name)] };
   if (!result.lines.length) {
