@@ -691,4 +691,6 @@ export const AR6: Record<string, string> = {
   "Added to your cart from {name}": "انضاف لسلتك من {name}",
   "Chosen for you: {choice}. You can change it in the cart.": "اخترنالك: {choice}. فيك تغيّرها بالسلة.",
   "I didn't hear anything. Tap the mic and try again.": "ما سمعت شي. كبوس على المايك وجرّب مرة تانية.",
+  "Tap the mic on your keyboard and speak, then tap send.": "كبوس على المايك يلّي بالكيبورد واحكي، وبعدين كبوس إرسال.",
+  "Tap the mic on your keyboard and speak": "كبوس على المايك يلّي بالكيبورد واحكي",
 };
