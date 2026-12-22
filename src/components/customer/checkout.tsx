@@ -90,9 +90,13 @@ export function Checkout() {
       .then((r) => r.json())
       .then((p: Profile) => {
         setProfile(p);
+        const asked = voiceCheckout();
+        // A voice order "near me": deliver to the spot the phone reported, pinned on the map.
+        const near = asked?.point && !asked.addressId ? asked.point : null;
+        if (near) setPin(near);
         if (p.user) {
           setD((x) => ({ ...x, name: x.name || p.user!.name, phone: x.phone || p.user!.phone || "" }));
-          const asked = voiceCheckout();
+          if (near) return;
           const def = p.addresses.find((a) => a.id === asked?.addressId && a.hasLocation) ?? p.addresses.find((a) => a.isDefault && a.hasLocation) ?? p.addresses.find((a) => a.hasLocation);
           if (def) setAddressId(def.id);
         }

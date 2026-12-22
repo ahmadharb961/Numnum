@@ -37,8 +37,9 @@ export type VoiceRestaurant = {
 export const PICK_RESTAURANT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["restaurant", "fulfillment", "place", "reason", "unmet"],
+  required: ["restaurant", "fulfillment", "place", "reason", "unmet", "needLocation"],
   properties: {
+    needLocation: { type: "boolean" },
     restaurant: { type: ["string", "null"] },
     fulfillment: { type: "string", enum: ["DELIVERY", "PICKUP", "EITHER"] },
     place: { type: ["string", "null"] },
@@ -75,7 +76,10 @@ ${placeLines}
 Restaurants open right now (prices in their own currency; ${lbpPerUsd.toLocaleString("en-US")} LBP = $1; "~N min" for delivery is an estimate: preparation + travel):
 ${rows.join("\n\n")}
 
+"Near me", "closest", "around me", "my location", "where I am now", "حدي", "قريب مني", "موقعي" mean the place "here" (their location right now): prefer the restaurant with the smallest km to it.
+
 Return:
+- needLocation: true only if they ask to use their current location or something near them, and there is no place "here" above (or they explicitly ask to take their location now and the place "here" is not marked "from GPS now"). Then the app gets their location and asks again; the other fields don't matter.
 - restaurant: the id of the one restaurant that best meets all their conditions; if they name a restaurant, that one. When "top rated" matters, prefer a high rating backed by more reviews over a perfect score from 1-2 reviews. Null only if no restaurant has anything like what they want.
 - fulfillment: "DELIVERY" or "PICKUP" if they said so or it follows from what they said (an address or "deliver" means DELIVERY); else "EITHER".
 - place: the place key for delivery that they mean ("home" → the place labelled Home; if they just say "deliver" use the default place); null for pickup or if unclear.

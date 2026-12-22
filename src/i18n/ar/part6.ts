@@ -672,4 +672,6 @@ export const AR6: Record<string, string> = {
   "AI fills your cart": "الذكاء الاصطناعي يملأ سلتك",
   "1 restaurant with offers": "مطعم واحد فيه عروض",
   "{n} restaurants with offers": "{n} مطاعم فيها عروض",
+  "Allow location so I can find restaurants near you, or say the area instead.": "اسمح بالوصول إلى موقعك لأجد المطاعم القريبة منك، أو قل اسم المنطقة.",
+  "I couldn't use your location. Try saying the area instead.": "ما قدرت استعمل موقعك. جرّب تقول اسم المنطقة.",
 };
