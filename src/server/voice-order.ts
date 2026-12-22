@@ -265,7 +265,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
 
-  const pickPrompt = pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") });
+  const pickPrompt = pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user && !user.roles.includes("RESTAURANT") && !user.roles.includes("ADMIN") ? user.name?.trim().split(/\s+/)[0] || null : null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") });
   type Pick = { plan?: unknown; mains?: unknown; budget?: unknown; intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
   let pick = (await ask(pickPrompt, said, PICK_RESTAURANT_SCHEMA, history, "low")) as Pick;
   // Delivery first: when they leave the choice to us and didn't ask for pickup, a restaurant that

@@ -20,7 +20,11 @@ type Recognition = {
 };
 type RecognitionCtor = new () => Recognition;
 
-const MAX_SECONDS = 8;
+const MAX_SECONDS = 25;
+/** Stop by itself this long after they stop talking (once they've said something). */
+const SILENCE_MS = 1500;
+/** Stop if they haven't started talking after this long. */
+const NO_SPEECH_MS = 6000;
 
 /** The browser's own speech recognition. Never inside the store apps: their web views don't offer it safely. */
 function browserRecognition(): RecognitionCtor | null {
@@ -50,6 +54,7 @@ export function useVoiceInput({ transcribe, onText, hint, thinking, overlay = tr
   const [error, setError] = useState<string | null>(null);
   const stopRef = useRef<() => void>(() => {});
   const cancelled = useRef(false);
+  const silentClip = useRef(false);
 
   useEffect(() => () => stopRef.current(), []);
   useEffect(() => {
@@ -114,10 +119,64 @@ export function useVoiceInput({ transcribe, onText, hint, thinking, overlay = tr
     const chunks: Blob[] = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const timer = setTimeout(() => rec.state === "recording" && rec.stop(), MAX_SECONDS * 1000);
+    // End of speech: watch the microphone level and stop shortly after they go quiet, so the answer
+    // starts as soon as they finish instead of waiting for a tap.
+    let audio: AudioContext | null = null;
+    let raf = 0;
+    try {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (Ctx) {
+        audio = new Ctx();
+        const analyser = audio.createAnalyser();
+        analyser.fftSize = 1024;
+        audio.createMediaStreamSource(stream).connect(analyser);
+        const buf = new Float32Array(analyser.fftSize);
+        let spoke = false;
+        let quietSince = 0;
+        let noise = 0.01;
+        const began = performance.now();
+        const tick = () => {
+          if (rec.state !== "recording") return;
+          analyser.getFloatTimeDomainData(buf);
+          let sum = 0;
+          for (const v of buf) sum += v * v;
+          const level = Math.sqrt(sum / buf.length);
+          if (!spoke) noise = noise * 0.95 + level * 0.05;
+          const loud = level > Math.max(0.02, noise * 2.5);
+          const now = performance.now();
+          if (loud) {
+            spoke = true;
+            quietSince = 0;
+          } else if (!spoke && now - began > NO_SPEECH_MS) {
+            silentClip.current = true;
+            rec.stop();
+            return;
+          } else if (spoke) {
+            quietSince ||= now;
+            if (now - quietSince > SILENCE_MS) {
+              rec.stop();
+              return;
+            }
+          }
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      }
+    } catch {
+      // No level meter: they tap to stop, or the time limit ends it.
+    }
+    silentClip.current = false;
     rec.onstop = async () => {
       clearTimeout(timer);
+      cancelAnimationFrame(raf);
+      void audio?.close().catch(() => {});
       stream.getTracks().forEach((tr) => tr.stop());
       if (cancelled.current) return;
+      if (silentClip.current) {
+        setPhase("idle");
+        setError(t("I didn't hear anything. Tap the mic and try again."));
+        return;
+      }
       setPhase("thinking");
       try {
         const blob = new Blob(chunks, { type: rec.mimeType || type || "audio/webm" });
