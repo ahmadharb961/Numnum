@@ -41,6 +41,7 @@ export function isOpenAt(hours: OpeningHours | null | undefined, date: Date = ne
 export function hoursToday(hours: OpeningHours | null | undefined, date: Date = new Date(), tz = TIMEZONE): string {
   if (!hours || Object.keys(hours).length === 0) return "not listed";
   const slots = hours[DAYS[localParts(date, tz).day]] ?? [];
+  if (slots.some((s) => s.open === s.close)) return "open 24 hours";
   return slots.length ? slots.map((s) => `${s.open}–${s.close}`).join(", ") : "closed today";
 }
 
