@@ -36,7 +36,7 @@ export function askModel(setting = process.env.ASK_AI_MODEL): "claude-sonnet-5-5
   return setting?.trim().toLowerCase() === "sonnet" ? "claude-sonnet-5-5" : "claude-haiku-5-5";
 }
 
-async function ask(system: string, text: string, schema: Record<string, unknown>, history: Turn[] = [], effort: "low" | "medium" = "low", model: string = askModel()): Promise<unknown> {
+async function ask(system: string, text: string, schema: Record<string, unknown>, history: Turn[] = [], effort: "low" | "medium" | "high" = "low", model: string = askModel()): Promise<unknown> {
   try {
     const msg = await new Anthropic().messages.create({
       model,
@@ -234,7 +234,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
 
-  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "medium")) as { intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
+  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail, { shown: list.length, total: all.length, name: user?.name?.trim().split(/\s+/)[0] || null, cart: cartText(cart, all.find((r) => r.id === cart?.restaurantId)?.currency ?? "USD") }), said, PICK_RESTAURANT_SCHEMA, history, "high")) as { plan?: unknown; intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
   // "Near me" without a fresh position: the phone gets one and asks again.
   if (pick.needLocation === true && !gps) return { needLocation: true as const };
   const named = all.find((x) => x.id === pick.restaurant) ?? null;
@@ -281,7 +281,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     dietary: m.dietaryLabels,
     groups: m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) })),
   }));
-  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines, cart?.restaurantId === r.id ? cartText(cart, r.currency) : null), said, ORDER_LINES_SCHEMA, history), menu);
+  const result = buildVoiceLines(await ask(orderLinesPrompt(r.displayName, menu, r.currency, orderLines, cart?.restaurantId === r.id ? cartText(cart, r.currency) : null, typeof pick.plan === "string" && pick.plan.trim() ? pick.plan.trim().slice(0, 400) : null), said, ORDER_LINES_SCHEMA, history, "medium"), menu);
   if (!result.lines.length) {
     // Nothing could be added: answer instead of failing (the first step wrote a follow-up question for this).
     // The first step's follow-up is already in their language; only without one, say it plainly.
