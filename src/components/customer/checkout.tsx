@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, Field, Spinner } from "@/components/ui/misc";
 import { PageHeader } from "./page-header";
 import { api, track } from "./track";
+import { VOICE_CHECKOUT_KEY, type VoiceCheckout } from "./ai-order";
 import { useLocale, useT } from "@/i18n/client";
 
 type Info = {
@@ -51,6 +52,17 @@ function newKey() {
   return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+
+/** What a voice order asked for (delivery or pickup, which saved address), if any. */
+function voiceCheckout(): VoiceCheckout | null {
+  try {
+    const raw = sessionStorage.getItem(VOICE_CHECKOUT_KEY);
+    return raw ? (JSON.parse(raw) as VoiceCheckout) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function Checkout() {
   const t = useT();
   const locale = useLocale();
@@ -80,7 +92,8 @@ export function Checkout() {
         setProfile(p);
         if (p.user) {
           setD((x) => ({ ...x, name: x.name || p.user!.name, phone: x.phone || p.user!.phone || "" }));
-          const def = p.addresses.find((a) => a.isDefault && a.hasLocation) ?? p.addresses.find((a) => a.hasLocation);
+          const asked = voiceCheckout();
+          const def = p.addresses.find((a) => a.id === asked?.addressId && a.hasLocation) ?? p.addresses.find((a) => a.isDefault && a.hasLocation) ?? p.addresses.find((a) => a.hasLocation);
           if (def) setAddressId(def.id);
         }
       })
@@ -94,8 +107,12 @@ export function Checkout() {
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((i: Info) => {
         setInfo(i);
-        if (i.deliveryEnabled && !i.pickupEnabled) setMethod("DELIVERY");
-        if (!i.deliveryEnabled && i.pickupEnabled) setMethod("PICKUP");
+        // A voice order may have asked for delivery or pickup ("to my home", "I'll pick it up").
+        const asked = voiceCheckout();
+        if (asked?.restaurantId === cart.restaurantId && asked.fulfillment === "DELIVERY" && i.deliveryEnabled) setMethod("DELIVERY");
+        else if (asked?.restaurantId === cart.restaurantId && asked.fulfillment === "PICKUP" && i.pickupEnabled) setMethod("PICKUP");
+        else if (i.deliveryEnabled && !i.pickupEnabled) setMethod("DELIVERY");
+        else if (!i.deliveryEnabled && i.pickupEnabled) setMethod("PICKUP");
       })
       .catch(() => setInfoError("This restaurant isn't available right now."));
   }, [cart?.restaurantId]); // eslint-disable-line react-hooks/exhaustive-deps
