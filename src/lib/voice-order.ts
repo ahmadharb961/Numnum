@@ -79,8 +79,8 @@ Return:
 - restaurant: the id of the one restaurant that best meets all their conditions; if they name a restaurant, that one. When "top rated" matters, prefer a high rating backed by more reviews over a perfect score from 1-2 reviews. Null only if no restaurant has anything like what they want.
 - fulfillment: "DELIVERY" or "PICKUP" if they said so or it follows from what they said (an address or "deliver" means DELIVERY); else "EITHER".
 - place: the place key for delivery that they mean ("home" → the place labelled Home; if they just say "deliver" use the default place); null for pickup or if unclear.
-- reason: one short sentence in the customer's own language saying why this restaurant fits, with the facts that matter (e.g. rating, ~minutes, price).
-- unmet: each of their conditions that cannot be met, in their language, with the closest you found (e.g. "Nothing arrives in under 30 min; the fastest is ~38 min"). Empty if all are met.`;
+- reason: one short sentence in the customer's own language saying why this restaurant fits, using restaurant facts only (rating, ~minutes, delivery fee, deal, price range). Don't name specific dishes or dish prices: the dishes are chosen in a later step.
+- unmet: each restaurant-level condition that cannot be met (time, rating, delivery to that place, budget, a diet no restaurant offers, a deal), in their language, with the closest you found (e.g. "Nothing arrives in under 30 min; the fastest is ~38 min"). Don't list dish details such as options, removals, sizes or spice: those are matched in the next step. Empty if all are met.`;
 }
 
 export const ORDER_LINES_SCHEMA = {
@@ -122,6 +122,7 @@ ${rows.join("\n")}
 For each thing they want: dish = its id (d1, d2…), quantity (default 1), options = ids of the options they asked for (e.g. "with khodra" → the vegetables option of that dish, if it has one). Only pick options they said; leave out required ones they didn't mention.
 note = in English, every extra or change they asked for on that dish that no option covers, e.g. "with vegetables (khodra)", "well done", "extra toum". Never drop a request: if there is no option for it, it goes in the note. Else null.
 If they name a kind of food rather than a dish (e.g. "pizza", "a burger"), pick the one dish on the menu that fits best.
+Conditions about time, rating, delivery, address, pickup or deals are not dishes: never put them in missing. missing is only for dishes or drinks they asked for that this menu doesn't have.
 Honour every condition they give: a diet (only dishes labelled or clearly described that way, e.g. gluten free), a budget (keep the whole order within it), a number of people (enough food for them), cheapest or best rated.
 A drink or side they name is its own line if it is a dish on the menu.
 missing = drinks or dishes they asked for that this menu doesn't have at all, in their words (e.g. "Diet Pepsi"). Never put something in missing that you added as a line. Never invent dishes.`;
