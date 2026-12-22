@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildVoiceLines, orderLinesPrompt, readUnderstood, type VoiceMenuItem } from "@/lib/voice-order";
+import { buildVoiceLines, optionLines, readUnderstood, type VoiceMenuItem } from "@/lib/voice-order";
 import { askModel } from "@/server/voice-order";
 
 const opt = (id: string, name: string, priceDeltaCents = 0, available = true) => ({ id, name, priceDeltaCents, available });
@@ -18,11 +18,14 @@ const menu: VoiceMenuItem[] = [
 ];
 
 describe("voice order lines", () => {
-  it("shows the menu with short ids for dishes and options", () => {
-    const p = orderLinesPrompt("Manousheh Corner", menu);
-    expect(p).toContain("d1: Zaatar Manousheh $1.50");
-    expect(p).toContain("d1g2o1=Vegetables (khodra) (+$0.25)");
-    expect(p).not.toContain("Labneh"); // unavailable options aren't offered
+  it("shows each dish's choices with short ids that read back to the same options", () => {
+    const lines = optionLines("d1", menu[0].groups, "USD");
+    expect(lines.join("\n")).toContain("d1g2o1=Vegetables (khodra) (+$0.25)");
+    expect(lines.join("\n")).not.toContain("Labneh"); // unavailable options aren't offered
+    // An unavailable option before an available one keeps its position, so ids match buildVoiceLines.
+    const dish: VoiceMenuItem = { id: "x", name: "X", description: null, priceCents: 100, groups: [{ id: "g", name: "Sauce", type: "SINGLE", required: false, minSelect: 0, maxSelect: 1, options: [opt("gone", "Gone", 0, false), opt("bbq", "BBQ")] }] };
+    expect(optionLines("d1", dish.groups, "USD")[0]).toContain("d1g1o2=BBQ");
+    expect(buildVoiceLines({ lines: [{ dish: "d1", quantity: 1, options: ["d1g1o2"], note: null }] }, [dish]).lines[0].selections).toEqual({ g: ["bbq"] });
   });
 
   it("builds priced cart lines and picks a required size the customer didn't say", () => {
