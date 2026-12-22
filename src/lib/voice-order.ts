@@ -33,6 +33,8 @@ export type VoiceRestaurant = {
   phone: string | null;
   about: string | null;
   pickup: boolean;
+  /** Offers delivery at all (to somewhere); `delivery` says whether it reaches each place. */
+  delivers: boolean;
   minOrderCents: number | null;
   deals: string[];
   /** Per place key: delivery fee and estimated minutes, or null when it doesn't deliver there. */
@@ -59,7 +61,7 @@ export const PICK_RESTAURANT_SCHEMA = {
 const fmt = (c: number, currency: string) => (currency === "LBP" ? `${Math.round(c / 100).toLocaleString("en-US")} LBP` : `$${(c / 100).toFixed(2)}`);
 
 /** Everything the model may need to honour any request: rating, speed, price, diet, deals, delivery to each address. */
-export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace[], lbpPerUsd: number, now: string, orders: string[] = []) {
+export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace[], lbpPerUsd: number, now: string, orders: string[] = [], supportEmail = "support@numnum.me") {
   const placeLines = places.length ? places.map((p) => `- ${p.key}: ${p.label} (${p.detail})`).join("\n") : "- none (the customer has no saved address or location yet)";
   const rows = list.map((r) => {
     const deliv = places.map((p) => {
@@ -80,7 +82,7 @@ export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace
       `## ${r.id}: ${r.name}${r.cuisine ? ` (${r.cuisine})` : ""}${r.area ? `, ${r.area}` : ""}`,
       `${r.open ? "OPEN now, taking orders" : "CLOSED now, not taking orders"}; hours today: ${r.hoursToday}${r.address ? `; address: ${r.address}` : ""}${r.phone ? `; phone: ${r.phone}` : ""}`,
       ...(r.about ? [`about: ${r.about}`] : []),
-      `rating ${r.reviews ? `${r.rating.toFixed(1)}★ from ${r.reviews} reviews` : "no reviews yet"}; prep ~${r.prepMinutes} min; pickup ${r.pickup ? "yes" : "no"}; min order ${r.minOrderCents ? fmt(r.minOrderCents, r.currency) : "none"}`,
+      `rating ${r.reviews ? `${r.rating.toFixed(1)}★ from ${r.reviews} reviews` : "no reviews yet"}; prep ~${r.prepMinutes} min; delivery ${r.delivers ? "yes (see places below)" : "no, pickup only"}; pickup ${r.pickup ? "yes" : "no"}; min order ${r.minOrderCents ? fmt(r.minOrderCents, r.currency) : "none"}`,
       `delivery: ${deliv.join("; ") || "no address to check"}`,
       r.deals.length ? `deals now: ${r.deals.join("; ")}` : "deals now: none",
       `dishes:\n${dishes.join("\n")}`,
@@ -90,6 +92,16 @@ export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace
 They may ORDER (a named restaurant, a dish, a kind of food, top rated, cheapest, fastest, under a time or budget, a diet, a deal, near them, to a saved address, pickup, for a number of people) or ASK anything a customer asks: what's in a dish, ingredients, allergens, gluten free or vegan, spicy, sizes and options, prices, what's cheapest or best rated, recommendations, deals, opening hours, whether a place is open, its address or phone, whether it delivers to them, delivery fee and time, minimum order, payment (cash only), or where their order is.
 Tone: friendly and warm, but professional, like a helpful host at a good restaurant. Be clear and concise, polite, never pushy, sarcastic or overly casual; no slang beyond the customer's own words; at most one emoji, and only if the customer uses them. If the customer is upset (a late or wrong order), apologise briefly, give what you know (their order's status, the restaurant's phone) and point them to the restaurant or numnum support.
 Use only the facts below. Never invent a fact. If the facts don't say (for example an allergen or "gluten free" the restaurant hasn't written), say you can't confirm it and suggest calling the restaurant (give the phone if listed). For anything unrelated to food or numnum, say briefly that you help with food and orders.
+
+How numnum works (facts you can share):
+- Payment is cash only: cash on delivery, or cash at pickup. No cards, no online payment, no promo codes; restaurant deals apply automatically at checkout, and all current deals are in the NumOffers tab.
+- Orders are for now; there's no scheduling for later.
+- Track an order: Account → Orders, then open the order. Cancel it from that page while the restaurant hasn't accepted it yet; after that, call the restaurant.
+- There's no tip option in the app; customers can tip the driver in cash if they like.
+- Order together: from the cart, share it on WhatsApp so friends add their own dishes to one order.
+- Restaurants join numnum at numnum.me/business; food creators apply at numnum.me/creator/apply.
+- Delete an account: Account → Delete account.
+- numnum support: ${supportEmail}.
 
 Places the customer can be delivered to:
 ${placeLines}
@@ -111,7 +123,7 @@ Return:
 - restaurant: for ORDER, the id of the one OPEN restaurant that best meets all their conditions; if they name a restaurant, that one even if closed. When "top rated" matters, prefer a high rating backed by more reviews over a perfect score from 1-2 reviews. For ANSWER, the id of the restaurant the answer is mainly about, if any. Null if none.
 - fulfillment: "DELIVERY" or "PICKUP" if they said so or it follows from what they said (an address, "deliver" or "near me" to eat at home means DELIVERY); else "EITHER".
 - place: the place key for delivery that they mean ("home" → the place labelled Home; "near me"/"my location" → "here"; if they just say "deliver" use the default place); null for pickup or if unclear.
-- reason: for ORDER, one short sentence in their language saying why this restaurant fits, using restaurant facts only (rating, ~minutes, delivery fee, deal, price range). Don't name specific dishes or dish prices: the dishes are chosen in a later step. For ANSWER, "".
+- reason: for a change to an order built earlier in this conversation, a short confirmation of the change in their language (e.g. "Done: 2 Margheritas now."). Otherwise for ORDER, one short sentence in their language saying why this restaurant fits, using restaurant facts only (rating, ~minutes, delivery fee, deal, price range). Don't name specific dishes or dish prices: the dishes are chosen in a later step. For ANSWER, "".
 - unmet: for ORDER, each restaurant-level condition that cannot be met (time, rating, delivery to that place, budget, a diet no restaurant offers, a deal), in their language, with the closest you found (e.g. "Nothing arrives in under 30 min; the fastest is ~38 min"). Don't list dish details such as options, removals, sizes or spice: those are matched in the next step. Empty if all are met, and for ANSWER.`;
 }
 
