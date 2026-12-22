@@ -8,7 +8,7 @@ import { MAX_SMART_TEXT } from "@/lib/smart-search";
 import { buildVoiceLines, ORDER_LINES_SCHEMA, orderLinesPrompt, PICK_RESTAURANT_SCHEMA, pickRestaurantPrompt, type VoiceMenuItem, type VoiceRestaurant } from "@/lib/voice-order";
 import { hoursToday, isOpenAt, type OpeningHours } from "@/lib/hours";
 import { formatMoney as fmtMoney } from "@/lib/money";
-import { quoteDelivery } from "@/lib/geo";
+import { normalizeZones, quoteDelivery } from "@/lib/geo";
 import { dealText } from "@/lib/deals";
 import { getCurrentUser } from "./auth";
 import { customerLocation } from "./location";
@@ -30,12 +30,12 @@ function priorMessages(history: Turn[]): Anthropic.MessageParam[] {
   return out;
 }
 
-async function ask(system: string, text: string, schema: Record<string, unknown>, history: Turn[] = []): Promise<unknown> {
+async function ask(system: string, text: string, schema: Record<string, unknown>, history: Turn[] = [], effort: "low" | "medium" = "low"): Promise<unknown> {
   try {
     const msg = await new Anthropic().messages.create({
       model: "claude-haiku-5-5",
       max_tokens: 4000,
-      output_config: { effort: "low", format: { type: "json_schema", schema } },
+      output_config: { effort, format: { type: "json_schema", schema } },
       system,
       messages: [...priorMessages(history), { role: "user", content: text }],
     });
@@ -117,7 +117,9 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     about: r.description ? r.description.slice(0, 160) : null,
     pickup: r.pickupEnabled,
     minOrderCents: r.minOrderCents,
-    deals: (deals.get(r.id) ?? []).map((d) => {
+    delivers: r.deliveryEnabled && normalizeZones(r.deliveryZones).length > 0 && r.latitude != null,
+    // A free-delivery deal means nothing at a pickup-only restaurant.
+    deals: (deals.get(r.id) ?? []).filter((d) => d.kind !== "FREE_DELIVERY" || (r.deliveryEnabled && normalizeZones(r.deliveryZones).length > 0)).map((d) => {
       const x = dealText(d, r.currency, d.menuItemId ? dishName.get(d.menuItemId) ?? null : null);
       return x.k.replace(/\{(\w+)\}/g, (_, k) => String(x.v[k] ?? ""));
     }),
@@ -144,7 +146,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
 
-  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines), said, PICK_RESTAURANT_SCHEMA, history)) as { intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
+  const pick = (await ask(pickRestaurantPrompt(list, places, settings.lbpPerUsd, nowText, orderLines, settings.supportEmail), said, PICK_RESTAURANT_SCHEMA, history, "medium")) as { intent?: unknown; answer?: unknown; restaurant?: unknown; fulfillment?: unknown; place?: unknown; reason?: unknown; unmet?: unknown; needLocation?: unknown };
   // "Near me" without a fresh position: the phone gets one and asks again.
   if (pick.needLocation === true && !gps) return { needLocation: true as const };
   const named = all.find((x) => x.id === pick.restaurant) ?? null;
