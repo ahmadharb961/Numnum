@@ -164,7 +164,20 @@ function AskChat({ transcribe, onClose }: { transcribe: boolean; onClose: () => 
     }
   }
 
-  const voice = useVoiceInput({ transcribe, overlay: false, hint: "", thinking: "", onText: ask });
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [keyboardMic, setKeyboardMic] = useState(false);
+  const voice = useVoiceInput({
+    transcribe,
+    overlay: false,
+    hint: "",
+    thinking: "",
+    onText: ask,
+    // No microphone here (the Android app): open the keyboard and point to its own mic key.
+    onNoMic: () => {
+      setKeyboardMic(true);
+      inputRef.current?.focus();
+    },
+  });
   const listening = voice.phase === "listening";
   const working = busy || voice.phase === "thinking";
 
@@ -239,8 +252,14 @@ function AskChat({ transcribe, onClose }: { transcribe: boolean; onClose: () => 
             ))}
           </div>
         )}
+        {keyboardMic && (
+          <p className="mb-2 flex items-center gap-1.5 rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700" data-testid="keyboard-mic-hint">
+            <Mic className="h-4 w-4 shrink-0" /> {t("Tap the mic on your keyboard and speak, then tap send.")}
+          </p>
+        )}
         <form onSubmit={submit} className="flex items-center gap-2">
           <input
+            ref={inputRef}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder={listening ? t("Listening… tap the mic when done") : t("Type or tap the mic")}

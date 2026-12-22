@@ -12,6 +12,12 @@ export function VoiceSearch({ onFilters, transcribe }: { onFilters: (f: SmartFil
     transcribe,
     hint: t("Try: “a chicken burger under $6 in Beirut”"),
     thinking: t("Finding it for you…"),
+    // No microphone here (the Android app): open the search box so the keyboard's own mic can be used.
+    onNoMic: () => {
+      const box = document.querySelector<HTMLInputElement>('input[type="search"]');
+      box?.focus();
+      box?.setAttribute("placeholder", t("Tap the mic on your keyboard and speak"));
+    },
     onText: async (said) => {
       const { filters } = await postJson<{ filters: SmartFilters }>("/api/search/understand", JSON.stringify({ text: said }), "application/json");
       onFilters(filters, said);

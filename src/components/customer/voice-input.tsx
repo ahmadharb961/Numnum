@@ -46,7 +46,17 @@ export async function postJson<T>(url: string, body: BodyInit, type: string): Pr
  * text then goes to `onText`, which throws an Error with a message to show when it fails.
  */
 /** `overlay: false`: the caller shows listening and thinking itself (the Ask numnum chat); only errors pop up. */
-export function useVoiceInput({ transcribe, onText, hint, thinking, overlay = true }: { transcribe: boolean; onText: (text: string) => Promise<void>; hint: string; thinking: string; overlay?: boolean }) {
+/**
+ * The Android store app has no microphone permission, so its web view can't record: there the mic
+ * hands over to the keyboard's own voice typing (Samsung and Gboard both have a mic key).
+ */
+export function micBlockedInApp(): boolean {
+  if (typeof navigator === "undefined" || !/NumnumApp\//.test(navigator.userAgent)) return false;
+  const cap = (window as unknown as { Capacitor?: { getPlatform(): string } }).Capacitor;
+  return cap ? cap.getPlatform() === "android" : /Android/i.test(navigator.userAgent);
+}
+
+export function useVoiceInput({ transcribe, onText, hint, thinking, overlay = true, onNoMic }: { transcribe: boolean; onText: (text: string) => Promise<void>; hint: string; thinking: string; overlay?: boolean; onNoMic?: () => void }) {
   const t = useT();
   const locale = useLocale();
   const [phase, setPhase] = useState<"idle" | "listening" | "thinking">("idle");
@@ -111,7 +121,8 @@ export function useVoiceInput({ transcribe, onText, hint, thinking, overlay = tr
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
       setPhase("idle");
-      setError(t("Allow the microphone to search by voice, or use the microphone on your keyboard."));
+      if (onNoMic) onNoMic();
+      else setError(t("Allow the microphone to search by voice, or use the microphone on your keyboard."));
       return;
     }
     const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((m) => MediaRecorder.isTypeSupported?.(m)) ?? "";
@@ -193,6 +204,11 @@ export function useVoiceInput({ transcribe, onText, hint, thinking, overlay = tr
 
   function start() {
     setError(null);
+    // Synchronous, inside the tap, so the keyboard opens.
+    if (onNoMic && micBlockedInApp()) {
+      onNoMic();
+      return;
+    }
     setHeard("");
     cancelled.current = false;
     setPhase("listening");
