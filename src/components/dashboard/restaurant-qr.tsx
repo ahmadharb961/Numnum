@@ -7,7 +7,7 @@ import { useToast } from "@/components/ui/toast";
 import { QrCard, qrCardPng, saveQrCard, type QrCardInfo } from "@/components/qr-card";
 import { useT } from "@/i18n/client";
 
-export function RestaurantQr({ url, name, logoUrl, slug }: { url: string; name: string; logoUrl: string | null; slug: string }) {
+export function RestaurantQr({ url, name, logoUrl, slug, svg }: { url: string; name: string; logoUrl: string | null; slug: string; svg?: string }) {
   const t = useT();
   const toast = useToast();
   const [busy, setBusy] = useState<"download" | "print" | null>(null);
@@ -58,7 +58,7 @@ export function RestaurantQr({ url, name, logoUrl, slug }: { url: string; name: 
 
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,22rem)_1fr] md:items-start">
-      <QrCard info={info} />
+      <QrCard info={info} initialSvg={svg} />
       <div className="space-y-3">
         <Button block onClick={download} loading={busy === "download"} disabled={!!busy} data-testid="qr-download">
           <Download className="h-4 w-4" /> {t("Download QR code")}
