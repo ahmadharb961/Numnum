@@ -8,7 +8,7 @@ import { playOrderSound, unlockOrderSound } from "./order-sound";
 import { useT } from "@/i18n/client";
 
 /**
- * Watches for new orders every 10 s while the dashboard is open: rings (loud, repeating until
+ * Watches for new orders every 3 s while the dashboard is on screen: rings (loud, repeating until
  * the orders are handled or "Stop ringing" is tapped), vibrates, updates the tab title and
  * refreshes the orders list.
  */
@@ -78,11 +78,29 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
         }
       } catch {}
     };
-    void tick();
-    const t = setInterval(tick, 10000);
+    // Every 3 s while the dashboard is on screen (a new order rings within ~3 s), every 15 s in
+    // the background, and at once when the restaurant comes back to it.
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let busy = false;
+    const loop = async () => {
+      if (busy || stop) return;
+      busy = true;
+      clearTimeout(t);
+      await tick();
+      busy = false;
+      if (!stop) t = setTimeout(loop, document.visibilityState === "visible" ? 3000 : 15000);
+    };
+    const back = () => {
+      if (document.visibilityState === "visible") void loop();
+    };
+    void loop();
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
     return () => {
       stop = true;
-      clearInterval(t);
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
     };
   }, [router, soundOn]);
 
