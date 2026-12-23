@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Megaphone } from "lucide-react";
+import { Clapperboard, Megaphone, Smartphone, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, Badge, EmptyState } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
@@ -35,6 +35,8 @@ export type AdRow = {
   paymentSubmittedAt: string | null;
   paymentRef: string | null;
 };
+
+export const PLACEMENT_ICON = { APP_OPEN: Smartphone, FEED: Clapperboard, RESTAURANTS_TOP: Star } as const;
 
 function runState(a: AdRow, now = Date.now()): { label: string; tone: "green" | "amber" | "gray" | "red" | "blue" | "purple" } {
   if (a.status === "REQUESTED") return { label: "Waiting for approval", tone: "amber" };
@@ -210,7 +212,7 @@ export function AdBookingForm({
 }
 
 /** Ads with their numbers. Restaurants can cancel a request; numnum approves, pauses and stops. */
-export function AdList({ ads, admin = false, showRestaurant = false, whish }: { ads: AdRow[]; admin?: boolean; showRestaurant?: boolean; whish?: { name: string; number: string; restaurant: string } }) {
+export function AdList({ ads, admin = false, showRestaurant = false, whish, empty }: { ads: AdRow[]; admin?: boolean; showRestaurant?: boolean; whish?: { name: string; number: string; restaurant: string }; empty?: string }) {
   const t = useT();
   const router = useRouter();
   const toast = useToast();
@@ -226,14 +228,18 @@ export function AdList({ ads, admin = false, showRestaurant = false, whish }: { 
       router.refresh();
     });
 
+  if (!ads.length && empty) return <p className="rounded-xl bg-cream px-4 py-6 text-center text-sm text-ink-muted">{empty}</p>;
   if (!ads.length) return <EmptyState icon={<Megaphone className="h-6 w-6" />} title={t("No ads yet")} body={t("Book an ad above: it shows here with its views, taps and orders.")} />;
   return (
     <ul className="space-y-3">
       {ads.map((a) => {
         const s = runState(a, now);
         return (
-          <li key={a.id} className="rounded-2xl border border-black/10 bg-white p-4" data-testid="ad-row">
-            <div className="flex flex-wrap items-start justify-between gap-2">
+          <li key={a.id} className="rounded-2xl border border-black/[0.07] bg-white p-4 shadow-sm transition hover:shadow-md" data-testid="ad-row">
+            <div className="flex items-start gap-3">
+              <AdThumb ad={a} />
+              <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 {showRestaurant && <p className="text-sm font-bold text-ink-soft">{a.restaurant}</p>}
                 <p className="text-base font-extrabold">
@@ -246,6 +252,8 @@ export function AdList({ ads, admin = false, showRestaurant = false, whish }: { 
                 </p>
               </div>
               <Badge tone={s.tone}>{t(s.label)}</Badge>
+              </div>
+              </div>
             </div>
             {a.rejectReason && <p className="mt-2 text-sm text-red-700">{t("Reason: {reason}", { reason: a.rejectReason })}</p>}
             {!admin && a.status === "AWAITING_PAYMENT" && whish && (
@@ -289,7 +297,7 @@ export function AdList({ ads, admin = false, showRestaurant = false, whish }: { 
               </p>
             )}
             {(a.status === "APPROVED" || a.status === "PAUSED" || a.status === "CANCELED") && (
-              <dl className="mt-3 grid grid-cols-3 gap-2 text-center sm:grid-cols-6">
+              <dl className="mt-3 grid grid-cols-3 divide-x divide-black/5 rounded-xl bg-cream py-2 text-center sm:grid-cols-5">
                 {[
                   [t("Reach"), a.reach.toLocaleString()],
                   [t("Views"), a.views.toLocaleString()],
@@ -297,20 +305,20 @@ export function AdList({ ads, admin = false, showRestaurant = false, whish }: { 
                   [t("Orders"), a.orders.toLocaleString()],
                   [t("Sales"), formatMoney(a.salesCents)],
                 ].map(([k, v]) => (
-                  <div key={k} className="rounded-xl bg-cream px-2 py-2">
-                    <dt className="text-[11px] font-semibold text-ink-muted">{k}</dt>
-                    <dd className="text-base font-black">{v}</dd>
+                  <div key={k} className="px-2 py-0.5">
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{k}</dt>
+                    <dd className="tabular text-lg font-black">{v}</dd>
                   </div>
                 ))}
               </dl>
             )}
-            {(a.status === "APPROVED" || a.status === "PAUSED" || a.status === "CANCELED") && a.views > 0 && (
-              <button type="button" onClick={() => setOpen(open === a.id ? null : a.id)} className="mt-2 text-sm font-bold text-brand-600" data-testid="ad-insights-toggle">
-                {open === a.id ? t("Hide insights") : t("See insights")}
-              </button>
-            )}
             {open === a.id && <AdInsights ad={a} />}
             <div className="mt-3 flex flex-wrap items-center gap-2">
+              {(a.status === "APPROVED" || a.status === "PAUSED" || a.status === "CANCELED") && a.views > 0 && (
+                <Button size="sm" variant={open === a.id ? "secondary" : "primary"} onClick={() => setOpen(open === a.id ? null : a.id)} data-testid="ad-insights-toggle">
+                  {open === a.id ? t("Hide insights") : t("See insights")}
+                </Button>
+              )}
               {admin && a.status === "AWAITING_PAYMENT" && (
                 <Button size="sm" loading={pending} onClick={() => window.confirm(`Did ${formatMoney(a.priceCents)} arrive on Whish?`) && run(() => confirmAdPaymentAction(a.id))} data-testid="ad-confirm-payment">
                   Confirm payment
@@ -363,34 +371,119 @@ export function AdList({ ads, admin = false, showRestaurant = false, whish }: { 
   );
 }
 
+function AdThumb({ ad }: { ad: AdRow }) {
+  const Icon = PLACEMENT_ICON[ad.placement];
+  return ad.reel?.posterUrl ? (
+    <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl bg-black">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={ad.reel.posterUrl} alt="" className="h-full w-full object-cover" />
+      <span className="absolute bottom-1 left-1 grid h-5 w-5 place-items-center rounded-md bg-white/90 text-ink">
+        <Icon className="h-3 w-3" />
+      </span>
+    </div>
+  ) : (
+    <div className="grid h-20 w-14 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
+      <Icon className="h-6 w-6" />
+    </div>
+  );
+}
+
+const TABS = [
+  { key: "live", label: "Running" },
+  { key: "next", label: "Scheduled" },
+  { key: "pay", label: "Waiting for payment" },
+  { key: "done", label: "Ended" },
+  { key: "all", label: "All" },
+] as const;
+
+/** Admin: every ad, in tabs by state. */
+export function AdBoard({ ads }: { ads: AdRow[] }) {
+  const now = useMemo(() => Date.now(), []);
+  const groups = useMemo(() => {
+    const live = (a: AdRow) => (a.status === "APPROVED" || a.status === "PAUSED") && Date.parse(a.startDate) <= now && Date.parse(a.endDate) >= now;
+    return {
+      live: ads.filter(live),
+      next: ads.filter((a) => a.status === "APPROVED" && Date.parse(a.startDate) > now),
+      pay: ads.filter((a) => a.status === "AWAITING_PAYMENT"),
+      done: ads.filter((a) => !live(a) && !["REQUESTED", "AWAITING_PAYMENT"].includes(a.status) && !(a.status === "APPROVED" && Date.parse(a.startDate) > now)),
+      all: ads,
+    };
+  }, [ads, now]);
+  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>(groups.live.length ? "live" : "all");
+  return (
+    <div>
+      <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-cream p-1">
+        {TABS.map((x) => (
+          <button
+            key={x.key}
+            type="button"
+            onClick={() => setTab(x.key)}
+            className={cn("shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold transition", tab === x.key ? "bg-white text-ink shadow-sm" : "text-ink-muted hover:text-ink")}
+          >
+            {x.label} <span className="tabular ml-1 text-xs text-ink-muted">{groups[x.key].length}</span>
+          </button>
+        ))}
+      </div>
+      <AdList ads={groups[tab]} admin showRestaurant empty="Nothing here." />
+    </div>
+  );
+}
+
 /** Admin: the per-day prices restaurants see. */
 export function AdPricesForm({ prices }: { prices: AdPrices }) {
   const t = useT();
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
-  const [v, setV] = useState<Record<AdPlacementName, string>>({ APP_OPEN: String(prices.perDayCents.APP_OPEN / 100), FEED: String(prices.perDayCents.FEED / 100), RESTAURANTS_TOP: String(prices.perDayCents.RESTAURANTS_TOP / 100) });
+  const initial = { APP_OPEN: String(prices.perDayCents.APP_OPEN / 100), FEED: String(prices.perDayCents.FEED / 100), RESTAURANTS_TOP: String(prices.perDayCents.RESTAURANTS_TOP / 100) };
+  const [v, setV] = useState<Record<AdPlacementName, string>>(initial);
+  const changed = AD_PLACEMENTS.some((p) => v[p] !== initial[p]);
   return (
-    <div className="flex flex-wrap items-end gap-3">
-      {AD_PLACEMENTS.map((p) => (
-        <label key={p} className="block w-40">
-          <span className="label">{t("{ad} ($ / day)", { ad: t(PLACEMENT_INFO[p].name) })}</span>
-          <input className="input" inputMode="decimal" value={v[p]} onChange={(e) => setV({ ...v, [p]: e.target.value })} data-testid={`ad-price-${p}`} />
-        </label>
-      ))}
-      <Button
-        loading={pending}
-        onClick={() =>
-          start(async () => {
-            const per = Object.fromEntries(AD_PLACEMENTS.map((p) => [p, Math.round(Number(v[p]) * 100)]));
-            const r = await saveAdPricesAction(per);
-            toast(t(r.ok ? r.message ?? "Saved" : r.error), r.ok ? "success" : "error");
-            router.refresh();
-          })
-        }
-      >
-        {t("Save prices")}
-      </Button>
+    <div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {AD_PLACEMENTS.map((p) => {
+          const Icon = PLACEMENT_ICON[p];
+          return (
+            <label key={p} className="flex flex-col rounded-2xl border border-black/[0.07] bg-cream/60 p-4 transition focus-within:border-brand-500 focus-within:bg-white">
+              <span className="flex items-center gap-2">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500 text-white">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="font-extrabold">{t(PLACEMENT_INFO[p].name)}</span>
+              </span>
+              <span className="mt-2 text-xs leading-relaxed text-ink-muted">{t(PLACEMENT_INFO[p].about)}</span>
+              <span className="mt-auto flex items-baseline gap-1 pt-3">
+                <span className="text-2xl font-black text-ink-muted">$</span>
+                <input
+                  className="w-full min-w-0 bg-transparent text-3xl font-black tabular outline-none"
+                  inputMode="decimal"
+                  value={v[p]}
+                  onChange={(e) => setV({ ...v, [p]: e.target.value })}
+                  data-testid={`ad-price-${p}`}
+                />
+                <span className="shrink-0 text-sm font-semibold text-ink-muted">{t("/ day")}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      <div className="mt-4 flex items-center justify-end gap-3">
+        {changed && <span className="text-sm text-ink-muted">{t("Unsaved changes")}</span>}
+        <Button
+          loading={pending}
+          disabled={!changed}
+          onClick={() =>
+            start(async () => {
+              const per = Object.fromEntries(AD_PLACEMENTS.map((p) => [p, Math.round(Number(v[p]) * 100)]));
+              const r = await saveAdPricesAction(per);
+              toast(t(r.ok ? r.message ?? "Saved" : r.error), r.ok ? "success" : "error");
+              router.refresh();
+            })
+          }
+        >
+          {t("Save prices")}
+        </Button>
+      </div>
     </div>
   );
 }

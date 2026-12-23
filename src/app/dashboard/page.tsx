@@ -78,7 +78,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
       {live && (
         <>
-      <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-ink-muted">{t("Engagement (all time)")}</h2>
+      <h2 className="mb-3 mt-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-ink before:h-4 before:w-1.5 before:rounded-full before:bg-brand-500">{t("Engagement (all time)")}</h2>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatCard label="Followers" value={compactNumber(r.followerCount)} sub="told about new reels and deals" />
         <StatCard label="Reel views" value={compactNumber(o.totals.reelViews)} sub="qualified views" />
@@ -87,7 +87,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         <StatCard label="Menu item views" value={compactNumber(o.totals.itemViews)} />
       </div>
 
-      <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-ink-muted">{t("Orders (last {n} days)", { n: days })}</h2>
+      <h2 className="mb-3 mt-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-ink before:h-4 before:w-1.5 before:rounded-full before:bg-brand-500">{t("Orders (last {n} days)", { n: days })}</h2>
       <div className="mb-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Orders received" value={o.period.placed} sub={t("{completed} completed · {rejected} rejected · {canceled} canceled", { completed: o.period.completed, rejected: o.period.rejected, canceled: o.period.canceled })} />
         <StatCard label="Cash sales (completed)" value={formatMoney(o.period.salesCents, o.rating.currency)} tone="green" />

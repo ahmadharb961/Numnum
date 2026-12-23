@@ -29,7 +29,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     prisma.reel.count({ where: { restaurantId: r.id, creatorId: { not: null }, tagStatus: "PENDING", status: "READY", creator: { status: "APPROVED" } } }),
   ]);
   return (
-    <div className="min-h-dvh bg-cream">
+    <div className="min-h-dvh bg-canvas">
       {ctx.asAdmin && (
         <form action="/admin/exit-restaurant" method="post" className="fixed inset-x-0 z-[70] mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-full bg-ink py-2 pe-2 ps-4 text-sm text-white shadow-lg" style={{ bottom: "calc(var(--safe-bottom) + 16px)" }}>
           <span className="truncate">
