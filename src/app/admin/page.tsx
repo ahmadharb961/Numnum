@@ -35,15 +35,15 @@ export default async function AdminOverview() {
   const receivable = openInvoices.reduce((s, i) => s + Math.max(0, i.totalDueCents - i.paidCents), 0);
   return (
     <DashPage title="Platform overview">
-      <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-ink-muted">Marketplace</h2>
+      <h2 className="mb-3 mt-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-ink before:h-4 before:w-1.5 before:rounded-full before:bg-brand-500">Marketplace</h2>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <StatCard label="Restaurants" value={restaurants} sub={`${active} active · ${verified} verified`} />
         <StatCard label="Menu items" value={compactNumber(items)} />
         <StatCard label="Published reels" value={compactNumber(reels)} />
         <StatCard label="Reel views" value={compactNumber(views._sum.viewCount ?? 0)} sub="qualified" />
-        <StatCard label="Orders (30 days)" value={compactNumber(orders30)} />
+        <StatCard label="Orders (30 days)" value={compactNumber(orders30)} tone="brand" />
       </div>
-      <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-ink-muted">Store apps</h2>
+      <h2 className="mb-3 mt-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-ink before:h-4 before:w-1.5 before:rounded-full before:bg-brand-500">Store apps</h2>
       <div className="mb-2 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="app-stats">
         <StatCard label="Android app installs" value={compactNumber(apps.android.installs)} sub={`${apps.android.active} active · ${apps.android.newThisWeek} new this week`} />
         <StatCard label="iPhone app installs" value={compactNumber(apps.ios.installs)} sub={`${apps.ios.active} active · ${apps.ios.newThisWeek} new this week`} />
@@ -53,9 +53,9 @@ export default async function AdminOverview() {
       <p className="mb-5 text-xs text-ink-muted">
         Phones that opened the numnum app{apps.since ? ` since ${formatDate(apps.since)}` : " (counting starts with the next app open)"}. Active = opened in the last {apps.activeDays} days. A reinstall counts again. Store download totals are in Google Play Console and App Store Connect.
       </p>
-      <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-ink-muted">Commercial outcomes</h2>
+      <h2 className="mb-3 mt-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-ink before:h-4 before:w-1.5 before:rounded-full before:bg-brand-500">Commercial outcomes</h2>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Completed orders" value={compactNumber(completed)} sub="cash collected by restaurants" />
+        <StatCard label="Completed orders" value={compactNumber(completed)} sub="cash collected by restaurants" tone="brand" />
         <StatCard label="Commissionable order volume" value={formatMoney(commissionable._sum.baseCents ?? 0)} sub={`${commissionable._count} orders`} />
         <StatCard label="Accrued (not invoiced)" value={formatMoney(accrued._sum.commissionCents ?? 0)} />
         <StatCard label="Total invoiced" value={formatMoney(invoiced._sum.totalDueCents ?? 0)} />

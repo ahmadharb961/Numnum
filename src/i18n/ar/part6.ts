@@ -811,4 +811,6 @@ export const AR6: Record<string, string> = {
   "Day by day": "يوم بيوم",
   "{v} views · {t} taps · {o} orders": "{v} مشاهدة · {t} كبسة · {o} طلب",
   "Orders count when someone taps the ad and orders from you within 24 hours on the same phone.": "الطلب بينحسب لما حدا يكبس عالإعلان ويطلب منك خلال 24 ساعة من نفس التلفون.",
+  "/ day": "/ يوم",
+  "Unsaved changes": "تغييرات مش محفوظة",
 };

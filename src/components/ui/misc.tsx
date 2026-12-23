@@ -100,10 +100,21 @@ export function Field({ label, error, hint, children, htmlFor }: { label: string
 export function StatCard({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "brand" | "green" | "red" }) {
   const t = useT();
   return (
-    <div className="card p-4">
-      <div className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{t(label)}</div>
-      <div className={cn("tabular mt-1 text-2xl font-extrabold", tone === "brand" && "text-brand-600", tone === "green" && "text-emerald-600", tone === "red" && "text-red-600")}>{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-ink-muted">{tr(t, sub)}</div>}
+    <div
+      className={cn(
+        "card relative overflow-hidden p-4 ps-5",
+        tone === "brand" && "bg-gradient-to-br from-brand-50 to-white",
+        tone === "green" && "bg-gradient-to-br from-emerald-50 to-white",
+        tone === "red" && "bg-gradient-to-br from-red-50 to-white",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn("absolute inset-y-3 start-0 w-1 rounded-e-full", tone === "brand" ? "bg-brand-500" : tone === "green" ? "bg-emerald-500" : tone === "red" ? "bg-red-500" : "bg-ink/15")}
+      />
+      <div className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">{t(label)}</div>
+      <div className={cn("tabular mt-1.5 text-[1.75rem] font-black leading-none text-ink", tone === "brand" && "text-brand-600", tone === "green" && "text-emerald-600", tone === "red" && "text-red-600")}>{value}</div>
+      {sub && <div className="mt-1.5 text-xs text-ink-soft">{tr(t, sub)}</div>}
     </div>
   );
 }

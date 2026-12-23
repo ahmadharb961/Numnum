@@ -25,7 +25,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       (SELECT count(*) FROM ad_campaigns WHERE status = 'REQUESTED' OR (status = 'AWAITING_PAYMENT' AND "paymentSubmittedAt" IS NOT NULL))::int AS "adRequests"`;
   return (
     // The admin panel stays in English, left to right, whatever language is chosen.
-    <div className="min-h-dvh bg-cream" dir="ltr" lang="en">
+    <div className="min-h-dvh bg-canvas" dir="ltr" lang="en">
       <I18nProvider locale="en" dict={null}>
       <AdminNav counts={c} />
       <FreshOnNavigate />

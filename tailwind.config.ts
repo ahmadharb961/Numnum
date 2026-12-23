@@ -23,6 +23,7 @@ export default {
           muted: "#7a716a",
         },
         cream: "#fbf8f5",
+        canvas: "#ece7e1",
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
