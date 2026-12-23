@@ -10,7 +10,7 @@ export const PLACEMENT_INFO: Record<AdPlacementName, { name: string; short: stri
 };
 
 export type AdPrices = { perDayCents: Record<AdPlacementName, number> };
-export const DEFAULT_AD_PRICES: AdPrices = { perDayCents: { APP_OPEN: 10000, FEED: 5000, RESTAURANTS_TOP: 3000 } };
+export const DEFAULT_AD_PRICES: AdPrices = { perDayCents: { APP_OPEN: 15000, FEED: 1500, RESTAURANTS_TOP: 3000 } };
 export const MAX_AD_DAYS = 30;
 
 /** Per-day price × days. No discounts. */

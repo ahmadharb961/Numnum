@@ -109,12 +109,25 @@ body {
   .input {
     @apply block h-12 w-full rounded-xl border border-black/10 bg-white px-3.5 text-[16px] text-ink outline-none transition placeholder:text-ink-muted/70 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 disabled:bg-black/5;
   }
-  /* Dates: the picked date sits in the middle of its box (iOS draws it off-centre otherwise). */
-  input.input[type="date"] {
+  /* Dates and times: iPhone draws the value high up and centred, unlike every other field. Keep it
+     vertically centred in the 48px box and aligned to the start, like the text fields. */
+  input.input[type="date"],
+  input.input[type="time"] {
     @apply appearance-none;
+    line-height: 46px;
+    padding-top: 0;
+    padding-bottom: 0;
   }
-  input.input[type="date"]::-webkit-date-and-time-value {
+  input.input[type="date"]::-webkit-date-and-time-value,
+  input.input[type="time"]::-webkit-date-and-time-value {
     margin: 0;
+    text-align: start;
+    line-height: 46px;
+  }
+  input.input[type="date"]::-webkit-datetime-edit,
+  input.input[type="time"]::-webkit-datetime-edit {
+    padding: 0;
+    line-height: 46px;
   }
   textarea.input {
     @apply h-auto min-h-[96px] py-3;
