@@ -1092,6 +1092,7 @@ model Notification {
   restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@index([restaurantId, readAt])
+  @@index([restaurantId, audience, createdAt])
   @@index([audience, readAt])
   @@map("notifications")
 }
