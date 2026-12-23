@@ -268,6 +268,7 @@ model Restaurant {
   searchName        String                   @default("")
   searchText        String                   @default("")
   searchedAt        DateTime?
+  adCampaigns       AdCampaign[]
   groupCarts        GroupCart[]
 
   @@index([status])
@@ -600,6 +601,7 @@ model Reel {
   videoAsset      MediaAsset        @relation(fields: [videoAssetId], references: [id])
   creator         Creator?          @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   views           ReelView[]
+  adCampaigns     AdCampaign[]
   likes           ReelLike[]
 
   @@index([visibility, status, publishedAt])
@@ -1367,4 +1369,56 @@ model RestaurantCreatorBlock {
 
   @@id([restaurantId, creatorId])
   @@map("restaurant_creator_blocks")
+}
+
+enum AdPlacement {
+  APP_OPEN
+  FEED
+  RESTAURANTS_TOP
+}
+
+enum AdStatus {
+  REQUESTED
+  /// Approved by numnum, waiting for the restaurant's Whish payment (paid in advance).
+  AWAITING_PAYMENT
+  APPROVED
+  PAUSED
+  REJECTED
+  CANCELED
+}
+
+/// A paid placement: the opening ad, a sponsored reel in the feed, or the featured card on the
+/// Restaurants tab. Runs from startDate to endDate (whole days, Beirut time) once approved and paid.
+model AdCampaign {
+  id            String      @id @default(cuid())
+  restaurantId  String
+  placement     AdPlacement
+  reelId        String?
+  startDate     DateTime
+  endDate       DateTime
+  /// Only customers within this distance of the restaurant; null = everyone.
+  radiusKm      Int?
+  priceCents    Int         @default(0)
+  currency      String      @default("USD")
+  status        AdStatus    @default(REQUESTED)
+  note          String?
+  rejectReason  String?
+  requestedById String?
+  approvedById  String?
+  approvedAt    DateTime?
+  /// Paid in advance by Whish: the restaurant says it sent the money, numnum confirms it.
+  paymentSubmittedAt DateTime?
+  paymentRef    String?
+  paidAt        DateTime?
+  views         Int         @default(0)
+  completes     Int         @default(0)
+  taps          Int         @default(0)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  restaurant    Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  reel          Reel?       @relation(fields: [reelId], references: [id], onDelete: SetNull)
+
+  @@index([placement, status, startDate, endDate])
+  @@index([restaurantId, createdAt])
+  @@map("ad_campaigns")
 }

@@ -234,12 +234,15 @@ export async function getFeed(opts: { cursor?: number; limit?: number; location?
   const at = openedAt(seed);
   // The candidate pool is shared by everyone for POOL_MS (one query per 30 s instead of one per feed
   // page per user); what's personal (blocked restaurants, reels to skip, distance) is applied here.
-  const [pool, blocked, key, self] = await Promise.all([
+  const [pool, blocked, key, self, ads] = await Promise.all([
     candidatePool(),
     opts.viewerId ? prisma.userBlock.findMany({ where: { userId: opts.viewerId, restaurantId: { not: null } }, select: { restaurantId: true } }) : [],
     viewerKey(),
     import("./reel-flags").then((m) => m.viewerSelf(opts.viewerId)),
+    import("./ads").then((m) => m.feedAds(opts.location)).catch(() => new Map<string, string>()),
   ]);
+  // Sponsored reels carry their ad id (the "Ad" label and its statistics).
+  const shape = (r: ReelCard) => ({ ...toPublicReel(r, opts.location), adId: ads.get(r.id) ?? null });
   const skip = new Set(opts.excludeIds ?? []);
   const blockedIds = new Set(blocked.map((b) => b.restaurantId));
   // Never the viewer's own reels (as a creator, or from a restaurant they work at).
@@ -254,7 +257,7 @@ export async function getFeed(opts: { cursor?: number; limit?: number; location?
       return c && !blockedIds.has(c.restaurant.id) && !own(c) ? [c] : []; // taken down meanwhile: left out
     });
     return {
-      reels: await attachDeals(page.map((r) => toPublicReel(r, opts.location))),
+      reels: await attachDeals(page.map(shape)),
       nextCursor: offset + limit < kept.length ? seed * SEED_STEP + offset + limit : null,
     };
   }
@@ -286,11 +289,14 @@ export async function getFeed(opts: { cursor?: number; limit?: number; location?
     settings.feedWeights,
     { now: at, preferredCategories: [...(opts.categories ?? []), ...taste.categories], seed: seed || undefined, seen: taste.seen, affinity },
   );
-  if (seed) keepOrder(orderId, ranked.map((r) => r.id));
-  const page = ranked.slice(offset, offset + limit);
+  // Sponsored reels: the 5th reel, then every 7th.
+  const { placeFeedAds } = await import("./ads");
+  const ordered = placeFeedAds(ranked, ads, seed);
+  if (seed) keepOrder(orderId, ordered.map((r) => r.id));
+  const page = ordered.slice(offset, offset + limit);
   return {
-    reels: await attachDeals(page.map((r) => toPublicReel(r, opts.location))),
-    nextCursor: offset + limit < ranked.length ? seed * SEED_STEP + offset + limit : null,
+    reels: await attachDeals(page.map(shape)),
+    nextCursor: offset + limit < ordered.length ? seed * SEED_STEP + offset + limit : null,
   };
 }
 

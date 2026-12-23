@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "@/components/link";
 import { useKeepLoaded } from "@/components/link-warmer";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, ClipboardList, Users, CreditCard, FileText, Flag, LayoutGrid, Menu, Scale, ScrollText, Settings, ShieldCheck, Store, Wallet, X, LogOut, Megaphone, Clapperboard } from "lucide-react";
+import { BarChart3, Bell, ClipboardList, Users, CreditCard, FileText, Flag, LayoutGrid, Menu, Scale, ScrollText, Settings, ShieldCheck, Store, Wallet, X, LogOut, Megaphone, Clapperboard, TvMinimalPlay } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/actions/auth";
 import { Logo } from "@/components/logo";
@@ -23,6 +23,7 @@ export function AdminNav({ counts }: { counts: Record<string, number> }) {
     { href: "/admin/invoices", label: "Invoices", icon: FileText, badge: counts.overdue },
     { href: "/admin/payments", label: "Whish payments", icon: Wallet, badge: counts.payments },
     { href: "/admin/disputes", label: "Disputes", icon: CreditCard, badge: counts.disputes },
+    { href: "/admin/ads", label: "Ads", icon: TvMinimalPlay, badge: counts.adRequests },
     { href: "/admin/moderation", label: "Moderation", icon: Flag, badge: counts.reports },
     { href: "/admin/categories", label: "Categories", icon: LayoutGrid },
     { href: "/admin/settings", label: "Settings", icon: Settings },

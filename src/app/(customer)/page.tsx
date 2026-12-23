@@ -2,6 +2,7 @@ import type { Viewport } from "next";
 import { firstReelBootScript, warmUpFirstReel } from "@/lib/reel-warmup";
 import { getCurrentUser } from "@/server/auth";
 import { ReelFeed } from "@/components/customer/reel-feed";
+import { OpeningAd } from "@/components/customer/opening-ad";
 import { getFeed } from "@/server/feed";
 import { withViewerFlags } from "@/server/reel-flags";
 import { getSettings } from "@/server/settings";
@@ -26,6 +27,7 @@ export default async function HomePage() {
         const boot = firstReelBootScript(feed.reels[0], 0);
         return <script dangerouslySetInnerHTML={{ __html: boot }} />;
       })()}
+      <OpeningAd />
       <ReelFeed locationLabel={loc?.label ?? null} initial={flagged} initialCursor={feed.nextCursor} minViewMs={settings.minViewMs} />
     </main>
   );

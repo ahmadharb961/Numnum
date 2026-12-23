@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: { default: "Admin", template: "%s · 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
   // The menu badges, all counted in one query (one database round trip on every admin page).
-  const [c] = await prisma.$queryRaw<Record<"pendingRestaurants" | "verifications" | "creators" | "suspicious" | "pendingAdjustments" | "overdue" | "payments" | "disputes" | "reports" | "notifications", number>[]>`
+  const [c] = await prisma.$queryRaw<Record<"pendingRestaurants" | "verifications" | "creators" | "suspicious" | "pendingAdjustments" | "overdue" | "payments" | "disputes" | "reports" | "notifications" | "adRequests", number>[]>`
     SELECT
       (SELECT count(*) FROM restaurants WHERE status = 'PENDING_APPROVAL')::int AS "pendingRestaurants",
       (SELECT count(*) FROM restaurants WHERE "verificationStatus" = 'PENDING')::int AS verifications,
@@ -21,7 +21,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       (SELECT count(*) FROM payments WHERE status = 'SUBMITTED')::int AS payments,
       (SELECT count(*) FROM commission_disputes WHERE status IN ('OPEN', 'UNDER_REVIEW'))::int AS disputes,
       (SELECT count(*) FROM reports WHERE status = 'OPEN')::int AS reports,
-      (SELECT count(*) FROM notifications WHERE audience = 'ADMIN' AND "readAt" IS NULL)::int AS notifications`;
+      (SELECT count(*) FROM notifications WHERE audience = 'ADMIN' AND "readAt" IS NULL)::int AS notifications,
+      (SELECT count(*) FROM ad_campaigns WHERE status = 'REQUESTED' OR (status = 'AWAITING_PAYMENT' AND "paymentSubmittedAt" IS NOT NULL))::int AS "adRequests"`;
   return (
     // The admin panel stays in English, left to right, whatever language is chosen.
     <div className="min-h-dvh bg-cream" dir="ltr" lang="en">
