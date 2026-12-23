@@ -5,14 +5,14 @@ import { placeFeedAds } from "@/server/ads";
 
 describe("ad pricing", () => {
   it("is the price per day times the days, with no discount", () => {
-    expect(quoteAd(DEFAULT_AD_PRICES, "APP_OPEN", 1).totalCents).toBe(10000);
-    expect(quoteAd(DEFAULT_AD_PRICES, "FEED", 7).totalCents).toBe(35000);
+    expect(quoteAd(DEFAULT_AD_PRICES, "APP_OPEN", 1).totalCents).toBe(15000);
+    expect(quoteAd(DEFAULT_AD_PRICES, "FEED", 7).totalCents).toBe(10500);
     expect(quoteAd(DEFAULT_AD_PRICES, "RESTAURANTS_TOP", 30).totalCents).toBe(90000);
     expect(quoteAd(DEFAULT_AD_PRICES, "FEED", 99).days).toBe(30);
   });
   it("keeps saved prices and falls back on bad ones", () => {
     const p = readAdPrices({ perDayCents: { APP_OPEN: 12000, FEED: -5, RESTAURANTS_TOP: "x" } });
-    expect(p.perDayCents).toEqual({ APP_OPEN: 12000, FEED: 5000, RESTAURANTS_TOP: 3000 });
+    expect(p.perDayCents).toEqual({ APP_OPEN: 12000, FEED: 1500, RESTAURANTS_TOP: 3000 });
   });
 });
 
