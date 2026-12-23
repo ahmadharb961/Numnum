@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useLinkStatus } from "next/link";
+import { Loader2 } from "lucide-react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -31,12 +33,25 @@ export function NotificationRow({ id, unread, href, children }: { id: string; un
     </>
   );
   return href ? (
-    <Link href={href} onClick={markRead} className={className} data-testid="notification-row" data-unread={!read}>
+    <Link
+      href={href}
+      onClick={markRead}
+      className={className}
+      data-testid="notification-row"
+      data-unread={!read}
+    >
       {body}
+      <Opening />
     </Link>
   ) : (
     <button type="button" onClick={markRead} className={className} data-testid="notification-row" data-unread={!read}>
       {body}
     </button>
   );
+}
+
+/** A spinner on the tapped notification while its page loads, so the tap is seen at once. */
+function Opening() {
+  const { pending } = useLinkStatus();
+  return pending ? <Loader2 className="mt-1 h-5 w-5 shrink-0 animate-spin text-brand-500" aria-label="Opening" /> : null;
 }
