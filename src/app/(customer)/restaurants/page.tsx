@@ -12,6 +12,8 @@ import { LocationChip } from "@/components/customer/location-picker";
 import { RestaurantsBrowser, type BrowseRestaurant } from "@/components/customer/restaurants-browser";
 import { getLocale, getT } from "@/i18n/server";
 import { localName } from "@/i18n/core";
+import { featuredRestaurantAd } from "@/server/ads";
+import { FeaturedAdCard } from "@/components/customer/featured-ad";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -21,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 export default async function RestaurantsPage({ searchParams }: { searchParams: Promise<{ area?: string; near?: string; category?: string }> }) {
   const [t, locale, sp, loc, blocks, f] = await Promise.all([getT(), getLocale(), searchParams, customerLocation(), getBlocks(), facets()]);
-  const [raw, offers] = await Promise.all([browseRestaurants(blocks.restaurantIds), offersCount(blocks.restaurantIds)]);
+  const [raw, offers, featured] = await Promise.all([browseRestaurants(blocks.restaurantIds), offersCount(blocks.restaurantIds), featuredRestaurantAd(loc, new Set(blocks.restaurantIds)).catch(() => null)]);
   // With a location: the distance on each card, and restaurants that deliver here first.
   const withQ = raw.map(({ latitude, longitude, deliveryZones, ...r }) => {
     const q = loc ? quoteDelivery({ latitude, longitude, deliveryZones }, loc) : null;
@@ -46,7 +48,9 @@ export default async function RestaurantsPage({ searchParams }: { searchParams: 
         </div>
       }
       banner={
-        // Two equal tiles: order by voice (AI fills the cart) and NumOffers (restaurants with deals now).
+        <div className="grid gap-3">
+        {featured && <FeaturedAdCard ad={featured} />}
+        {/* Two equal tiles: order by voice (AI fills the cart) and NumOffers (restaurants with deals now). */}
         <div className={smartSearchConfigured() && offers > 0 ? "grid grid-cols-2 gap-3" : "grid gap-3"}>
           {smartSearchConfigured() && <AiOrderButton transcribe={transcribeConfigured()} tile />}
           {offers > 0 && (
@@ -63,6 +67,7 @@ export default async function RestaurantsPage({ searchParams }: { searchParams: 
               </span>
             </Link>
           )}
+        </div>
         </div>
       }
       footer={

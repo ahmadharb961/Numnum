@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdHold } from "@/lib/ad-hold";
+import { adEvent } from "@/lib/ad-events";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prefetchPage } from "@/lib/prefetch";
 import Link from "@/components/link";
@@ -35,6 +37,8 @@ export type FeedReel = PublicReel & {
   following?: boolean;
   /** The viewer's own reel (their creator profile or their restaurant): nothing to follow. */
   mine?: boolean;
+  /** A sponsored reel: its ad (the "Ad" label and its statistics). */
+  adId?: string | null;
 };
 
 type Props = {
@@ -710,7 +714,11 @@ const ReelSlide = memo(function ReelSlide({
   const onSave = () => actions.current.save(reel);
   const onShare = () => actions.current.share(reel);
   const onRestaurant = () => actions.current.restaurant();
-  const onOpen = () => actions.current.open(reel);
+  const onOpen = () => {
+    adEvent(reel.adId, "tap");
+    actions.current.open(reel);
+  };
+  const adDone = useRef(false);
   const [justFollowed, setJustFollowed] = useState(false);
   const { following } = useFollowState(reel.restaurant.id, !!reel.following);
   const onFollow = () => {
@@ -722,6 +730,7 @@ const ReelSlide = memo(function ReelSlide({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [paused, setPaused] = useState(false);
+  const adHold = useAdHold();
   useReelTiming(active, videoEl, reel.id);
   const [buffering, setBuffering] = useState(false);
   // The loading circle only shows for a real wait, not a split-second one while a reel starts.
@@ -796,7 +805,7 @@ const ReelSlide = memo(function ReelSlide({
         // autoplay can be blocked (e.g. low-power mode); show play affordance
         setPaused(true);
       });
-    if (active && !paused) {
+    if (active && !paused && !adHold) {
       v.muted = muted; // a reel warmed up in advance was started muted
       attempt();
     } else {
@@ -809,7 +818,7 @@ const ReelSlide = memo(function ReelSlide({
       live = false;
       if (retry) v.removeEventListener("canplay", retry);
     };
-  }, [active, paused, near, mounted, videoEl]);
+  }, [active, paused, near, mounted, videoEl, adHold]);
 
   useEffect(() => {
     if (!active) setPaused(false);
@@ -949,6 +958,11 @@ const ReelSlide = memo(function ReelSlide({
     if (!viewSent.current && watched.current >= minViewMs && document.visibilityState === "visible") {
       viewSent.current = true;
       void fetch(`/api/reels/${reel.id}/view`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ watchMs: Math.round(watched.current) }), keepalive: true }).catch(() => {});
+      adEvent(reel.adId, "view");
+    }
+    if (reel.adId && !adDone.current && v.duration && v.currentTime >= v.duration - 0.6) {
+      adDone.current = true;
+      adEvent(reel.adId, "complete");
     }
   }
 
@@ -1137,7 +1151,9 @@ const ReelSlide = memo(function ReelSlide({
 
       {/* Info + order (pointer-events-none on the full-width panel so it never covers the action rail) */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-4 pe-20 *:pointer-events-auto" style={{ paddingBottom: "calc(var(--feed-bottom) + 14px)" }}>
-        {reel.sponsored && <span className="mb-2 inline-block rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur">{t("Sponsored")}</span>}
+        {reel.adId ? (
+          <span className="mb-2 inline-block rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-extrabold text-ink" data-testid="reel-ad-label">{t("Ad")}</span>
+        ) : reel.sponsored && <span className="mb-2 inline-block rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur">{t("Sponsored")}</span>}
         {/* A food creator's reel: who posted it first, then the restaurant whose dish it is. */}
         {reel.creator && (
           <Link prefetch={false} href={`/c/${reel.creator.handle}`} className="mb-1.5 flex w-fit max-w-full items-center gap-2 text-shadow" data-testid="reel-creator">
