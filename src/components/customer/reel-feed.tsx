@@ -6,7 +6,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { prefetchPage } from "@/lib/prefetch";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
-import { BadgePercent, Bookmark, Check, UserPlus, ChevronLeft, Eye, FastForward, Heart, Loader2, MapPin, Play, Plus, Send, Volume2, VolumeX, RotateCcw, X } from "lucide-react";
+import { BadgePercent, Bookmark, Check, UserPlus, ChevronLeft, ChevronRight, Eye, FastForward, Heart, Loader2, MapPin, Play, Plus, Send, Store, Volume2, VolumeX, RotateCcw, X } from "lucide-react";
 import type { PublicReel } from "@/server/feed";
 import { formatMoney } from "@/lib/money";
 import { dealText } from "@/lib/deals";
@@ -1360,8 +1360,10 @@ function RestaurantPanel({ reel, onClose, onItem }: { reel: FeedReel; onClose: (
             {r.avgPrepMinutes > 0 && <span className="text-ink-muted">{t("{a}–{b} mins", { a: r.avgPrepMinutes, b: r.avgPrepMinutes + 15 })}</span>}
           </div>
           {menu?.description && <p className="mt-3 text-sm text-ink-soft">{menu.description}</p>}
-          <Link prefetch href={`/r/${r.slug}`} className="mt-4 flex h-10 items-center justify-center rounded-xl border border-black/10 text-sm font-bold hover:bg-black/5">
+          <Link prefetch href={`/r/${r.slug}`} className="mt-4 flex h-11 items-center justify-center gap-2 rounded-xl bg-ink text-sm font-bold text-white shadow-sm transition hover:bg-ink/85 active:scale-[0.99]" data-testid="open-restaurant-page">
+            <Store className="h-4 w-4" />
             {t("Open restaurant page")}
+            <ChevronRight className="h-4 w-4 rtl:rotate-180" />
           </Link>
         </div>
         <div className="border-t border-black/5 px-5 pb-8 pt-4">
