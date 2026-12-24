@@ -443,11 +443,11 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
             </Link>
           )}
         </Card>
-        <Card title={t("How you compare")} sub={t("You vs the average numnum restaurant, last 30 days")} testid="resto-compare">
+        <Card title={t("How you compare")} sub={t("You vs a typical numnum restaurant (middle value), last 30 days")} testid="resto-compare">
           <ul className="space-y-3 text-sm">
             {[
               { k: "Time to accept", me: x.compare.mine.acceptMin, all: x.compare.everyone.acceptMin, f: (v: number) => t("{n} min", { n: v < 1 ? "<1" : Math.round(v) }), better: "low" },
-              { k: "Average order", me: x.compare.mine.avgCents, all: x.compare.everyone.avgCents, f: (v: number) => formatMoney(Math.round(v), "USD"), better: "high" },
+              { k: "Typical order", me: x.compare.mine.avgCents, all: x.compare.everyone.avgCents, f: (v: number) => formatMoney(Math.round(v), "USD"), better: "high" },
               { k: "Orders rejected", me: x.compare.mine.rejectRate, all: x.compare.everyone.rejectRate, f: (v: number) => `${Math.round(v * 100)}%`, better: "low" },
             ].map((r) => {
               const enough = x.compare.everyone.restaurants >= 3;
@@ -459,9 +459,9 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
                   <div className="text-xs font-semibold text-[var(--c-muted)]">{t(r.k)}</div>
                   <div className="mt-0.5 flex items-baseline justify-between gap-2">
                     <span className={cn("text-lg font-extrabold tabular-nums", judged && (good ? "text-[var(--c-up)]" : "text-[var(--c-down)]"))}>{r.me != null ? r.f(r.me) : "–"}</span>
-                    <span className="text-xs text-[var(--c-muted)]">{t("average: {v}", { v: r.all != null ? r.f(r.all) : "–" })}</span>
+                    <span className="text-xs text-[var(--c-muted)]">{t("typical: {v}", { v: r.all != null ? r.f(r.all) : "–" })}</span>
                   </div>
-                  {enough && r.me != null && r.all != null && <div className="text-[11px] font-semibold text-[var(--c-text2)]">{t(same ? "Same as average" : good ? "Better than average" : "Below average")}</div>}
+                  {enough && r.me != null && r.all != null && <div className="text-[11px] font-semibold text-[var(--c-text2)]">{t(same ? "About the same as others" : good ? "Better than most" : "Behind most")}</div>}
                 </li>
               );
             })}
