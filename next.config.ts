@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
     const keep = [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }];
     return [
       ...["categories", "icons", "logo", "illustrations", "demo"].map((dir) => ({ source: `/${dir}/:path*`, headers: keep })),
+      // Light reel test files: never change, so the CDN and phones keep them.
+      { source: "/reeltest/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       {
         source: "/(.*)",
         headers: [
