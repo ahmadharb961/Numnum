@@ -54,7 +54,7 @@ function MoneyTile({ label, m, cmp, cmpLabel, hero, testid }: { label: string; m
       <div className="text-xs text-[var(--c-muted)]">commission earned</div>
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--c-text2)]">
         <span>{m.orders} orders</span>
-        <span>{money(m.gmvCents)} sales</span>
+        <span>{money(m.gmvCents)} food sales</span>
         {m.adCents > 0 && <span>+ {money(m.adCents)} ads</span>}
       </div>
       {cmp && cmpLabel && (
@@ -173,7 +173,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
             <DailyBars
               kind="money"
               selected={day ?? undefined}
-              points={o.days.map((d) => ({ day: d.day, value: d.commissionCents, lines: [`Commission ${money(d.commissionCents)}`, `${d.orders} orders · ${money(d.gmvCents)} sales`, ...(d.adCents ? [`Ads ${money(d.adCents)}`] : [])] }))}
+              points={o.days.map((d) => ({ day: d.day, value: d.commissionCents, lines: [`Commission ${money(d.commissionCents)}`, `${d.orders} orders · ${money(d.gmvCents)} food sales`, ...(d.adCents ? [`Ads ${money(d.adCents)}`] : [])] }))}
             />
           </Card>
           <Card title="Revenue" sub={`Last ${range} days`}>
@@ -183,10 +183,10 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
               {[
                 ["Commission", money(o.period.commissionCents)],
                 ["Ads", money(o.period.adCents)],
-                ["Order sales (restaurants)", money(o.period.gmvCents)],
-                ["Average order", money(avgOrder)],
+                ["Food sales (before delivery)", money(o.period.gmvCents)],
+                ["Average food order", money(avgOrder)],
                 ["Commission per order", money(avgCommission)],
-                ["Commission rate", `${settings.defaultCommissionRateBps / 100}%`],
+                ["Default commission rate", `${settings.defaultCommissionRateBps / 100}%`],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between border-b border-[var(--c-line)] pb-2 last:border-0">
                   <dt className="text-[var(--c-muted)]">{k}</dt>
@@ -275,7 +275,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                       {r.name}
                     </Link>
                     <div className="text-[11px] text-[var(--c-muted)]">
-                      {r.orders} orders · {compactNumber(r.views)} views · {money(r.sales)} sales
+                      {r.orders} orders · {compactNumber(r.views)} views · {money(r.sales)} food sales
                     </div>
                   </div>
                   <div className="text-end font-black tabular-nums">{money(r.commission)}</div>

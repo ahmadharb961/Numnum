@@ -48,8 +48,8 @@ function MoneyTile({ t, label, m, cur, cmp, cmpLabel, hero, testid }: { t: T; la
       <div className={cn("mt-1 font-black tabular-nums tracking-tight", hero ? "text-4xl" : "text-3xl")}>{formatMoney(m.salesCents, cur)}</div>
       <div className="text-xs text-[var(--c-muted)]">{t("cash sales (completed orders)")}</div>
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--c-text2)]">
-        <span>{t("{n} orders", { n: m.orders })}</span>
-        <span>{t("avg {v}", { v: formatMoney(m.avgCents, cur) })}</span>
+        <span>{t("{c} completed of {n} orders", { c: m.completed, n: m.orders })}</span>
+        {m.completed > 0 && <span>{t("avg {v}", { v: formatMoney(m.avgCents, cur) })}</span>}
         {m.newCustomers > 0 && <span>{t("{n} new customers", { n: m.newCustomers })}</span>}
       </div>
       {cmp && cmpLabel && (
@@ -90,7 +90,7 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
   for (const off of offline.slice(0, 2))
     tips.push({ Icon: Power, text: t("You were Offline {day} at {hour}, one of your busiest hours (usually {n} orders).", { day: t(DAYS[off.dow - 1]), hour: hourLabel(off.hour), n: off.usual }), href: "/dashboard", cta: t("Stay online at busy hours") });
   if (oc.missedOrders) tips.push({ Icon: TrendingDown, text: t("You missed {n} orders worth {v} ({period}): rejected or not delivered.", { n: oc.missedOrders, v: formatMoney(oc.missedCents, cur), period: lastN }), href: "/dashboard/orders?status=REJECTED", cta: t("See why") });
-  if (oc.acceptMin != null && oc.acceptMin > 3) tips.push({ Icon: Clock, text: t("Customers wait {n} min on average before you accept. Under 2 minutes keeps them happy.", { n: Math.round(oc.acceptMin) }), href: "/dashboard/orders", cta: t("Turn on the order sound") });
+  if (oc.acceptMin != null && oc.acceptMin > 3) tips.push({ Icon: Clock, text: t("Customers usually wait {n} min before you accept. Under 2 minutes keeps them happy.", { n: Math.round(oc.acceptMin) }), href: "/dashboard/orders", cta: t("Turn on the order sound") });
   if (o.lookNoOrder[0]) tips.push({ Icon: Sparkles, text: t("\"{dish}\" was opened {n} times but rarely ordered: check its photo, price or add a deal.", { dish: o.lookNoOrder[0].name, n: o.lookNoOrder[0].views }), href: `/dashboard/menu/${o.lookNoOrder[0].id}`, cta: t("Edit dish") });
   if (o.lapsed.length) tips.push({ Icon: UserMinus, text: t("{n} regular customers haven't ordered in 30 days.", { n: o.lapsed.length }), href: "#lapsed", cta: t("See who") });
   if (reelCount && o.topDishes.length && !tips.length) tips.push({ Icon: Star, text: t("Great work! Post a new reel of your best seller to keep orders coming."), href: "/dashboard/reels/new", cta: t("Upload a reel") });
@@ -109,7 +109,8 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
   const hours = Array.from({ length: 24 }, (_, h) => h);
 
   // ── Money numnum brought
-  const kept = o.brought.baseCents - o.brought.commissionCents;
+  // Commission is charged in US dollars on the food (before delivery); "kept" only makes sense in one currency.
+  const kept = cur === "USD" ? o.period.salesCents - o.brought.commissionCents : null;
   const perDollar = o.brought.commissionCents ? o.brought.baseCents / o.brought.commissionCents : null;
 
   const ended = [
@@ -143,21 +144,23 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
         <div className="mt-3 grid gap-3 rounded-2xl border border-[var(--c-line)] bg-[var(--c-card)] p-5 md:grid-cols-4" data-testid="resto-brought">
           <div className="md:col-span-1">
             <div className="text-xs font-bold uppercase tracking-wider text-[var(--c-muted)]">{t("numnum brought you")}</div>
-            <div className="mt-1 text-3xl font-black tabular-nums">{formatMoney(o.brought.baseCents, cur)}</div>
-            <div className="text-xs text-[var(--c-muted)]">{t("in sales, {period}", { period: lastN })}</div>
+            <div className="mt-1 text-3xl font-black tabular-nums">{formatMoney(o.period.salesCents, cur)}</div>
+            <div className="text-xs text-[var(--c-muted)]">{t("in completed orders, {period}", { period: lastN })}</div>
           </div>
           <div className="rounded-xl bg-[var(--c-soft)] p-3">
             <div className="text-xs text-[var(--c-muted)]">{t("numnum commission")}</div>
-            <div className="text-xl font-extrabold tabular-nums">{formatMoney(o.brought.commissionCents, cur)}</div>
+            <div className="text-xl font-extrabold tabular-nums">{formatMoney(o.brought.commissionCents, "USD")}</div>
           </div>
           <div className="rounded-xl bg-[var(--c-soft)] p-3">
             <div className="text-xs text-[var(--c-muted)]">{t("You kept")}</div>
-            <div className="text-xl font-extrabold tabular-nums text-[var(--c-up)]">{formatMoney(kept, cur)}</div>
+            <div className="text-xl font-extrabold tabular-nums text-[var(--c-up)]">{kept != null ? formatMoney(kept, cur) : "–"}</div>
+            <div className="text-[11px] text-[var(--c-muted)]">{t("after numnum commission")}</div>
           </div>
           <div className="rounded-xl bg-[var(--c-soft)] p-3">
-            <div className="text-xs text-[var(--c-muted)]">{t("New customers from numnum")}</div>
+            <div className="text-xs text-[var(--c-muted)]">{t("New customers")}</div>
             <div className="text-xl font-extrabold tabular-nums">{o.period.newCustomers}</div>
-            {perDollar != null && <div className="text-[11px] text-[var(--c-muted)]">{t("{v} in sales for every 1 of commission", { v: perDollar.toFixed(1) })}</div>}
+            <div className="text-[11px] text-[var(--c-muted)]">{t("first completed order with you")}</div>
+            {perDollar != null && <div className="text-[11px] text-[var(--c-muted)]">{t("${v} of food sold for every $1 of commission", { v: perDollar.toFixed(1) })}</div>}
           </div>
         </div>
       )}
@@ -256,11 +259,11 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
           <div className="mt-4 grid grid-cols-2 gap-2 text-center">
             <div className="rounded-xl bg-[var(--c-soft)] p-2">
               <div className="text-lg font-extrabold tabular-nums">{oc.acceptMin != null ? t("{n} min", { n: oc.acceptMin < 1 ? "<1" : Math.round(oc.acceptMin) }) : "–"}</div>
-              <div className="text-[11px] text-[var(--c-muted)]">{t("average time to accept")}</div>
+              <div className="text-[11px] text-[var(--c-muted)]">{t("typical time to accept")}</div>
             </div>
             <div className="rounded-xl bg-[var(--c-soft)] p-2">
               <div className="text-lg font-extrabold tabular-nums">{oc.tookMin != null ? t("{n} min", { n: Math.round(oc.tookMin) }) : "–"}</div>
-              <div className="text-[11px] text-[var(--c-muted)]">{oc.promisedMin != null ? t("from accept to done (you promise {n})", { n: Math.round(oc.promisedMin) }) : t("from accept to done")}</div>
+              <div className="text-[11px] text-[var(--c-muted)]">{oc.promisedMin != null ? t("typical from accept to done (you promise {n} min)", { n: Math.round(oc.promisedMin) }) : t("typical from accept to done")}</div>
             </div>
           </div>
           {oc.missedOrders > 0 && (
@@ -528,14 +531,14 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-2xl border border-[var(--c-line)] bg-[var(--c-card)] p-5">
               <div className="text-xs font-bold uppercase tracking-wider text-[var(--c-muted)]">{t("Commission this month")}</div>
-              <div className="mt-1 text-2xl font-black tabular-nums">{formatMoney(o.commissionMonthCents, cur)}</div>
+              <div className="mt-1 text-2xl font-black tabular-nums">{formatMoney(o.commissionMonthCents, "USD")}</div>
               <div className="text-xs text-[var(--c-muted)]">{t("Only completed orders are charged.")}</div>
             </div>
             <Link href="/dashboard/billing" className="rounded-2xl border border-[var(--c-line)] bg-[var(--c-card)] p-5">
               <div className="text-xs font-bold uppercase tracking-wider text-[var(--c-muted)]">{t("Next invoice")}</div>
               {o.nextInvoice ? (
                 <>
-                  <div className="mt-1 text-2xl font-black tabular-nums">{formatMoney(o.nextInvoice.dueCents, cur)}</div>
+                  <div className="mt-1 text-2xl font-black tabular-nums">{formatMoney(o.nextInvoice.dueCents, "USD")}</div>
                   <div className="text-xs text-[var(--c-muted)]">
                     {o.nextInvoice.number} · {t("due {d}", { d: new Date(o.nextInvoice.dueDate).toLocaleDateString(locale === "ar" ? "ar-LB" : "en-GB", { day: "numeric", month: "short", timeZone: "Asia/Beirut" }) })}
                   </div>

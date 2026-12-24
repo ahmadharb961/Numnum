@@ -42,7 +42,7 @@ export async function restoOverview(rid: string, range: number, now = new Date()
   const lastMonthStart = m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, "0")}-01`;
   const lastMonthSame = addDays(lastMonthStart, Number(today.slice(8)));
 
-  const [todayM, yesterdayM, mtd, lastMtd, period, prevPeriod, days, heat, outcome, brought, dishes, regulars, lapsed, commissionMonth, nextInvoice] = await Promise.all([
+  const [todayM, yesterdayM, mtd, lastMtd, period, prevPeriod, days, heat, outcome, brought, dishes, regulars, lapsed, commissionMonth, times, nextInvoice] = await Promise.all([
     money(rid, beirutDayStart(today), tomorrow),
     money(rid, beirutDayStart(addDays(today, -1)), beirutDayStart(today)),
     money(rid, beirutDayStart(monthStart), tomorrow),
@@ -63,7 +63,7 @@ export async function restoOverview(rid: string, range: number, now = new Date()
         avg("estimatedMinutes") FILTER (WHERE status = 'COMPLETED' AND NOT "autoCompleted" AND "estimatedMinutes" IS NOT NULL) AS promised,
         avg(extract(epoch FROM ("completedAt" - "acceptedAt")) / 60) FILTER (WHERE status = 'COMPLETED' AND NOT "autoCompleted" AND "acceptedAt" IS NOT NULL) AS took
       FROM orders WHERE "restaurantId" = ${rid} AND "createdAt" >= ${from} GROUP BY 1`,
-    prisma.commissionEvent.aggregate({ where: { restaurantId: rid, status: { not: "VOIDED" }, createdAt: { gte: from } }, _sum: { baseCents: true, commissionCents: true } }),
+    prisma.commissionEvent.aggregate({ where: { restaurantId: rid, status: { not: "VOIDED" }, order: { status: "COMPLETED", createdAt: { gte: from, lt: tomorrow } } }, _sum: { baseCents: true, commissionCents: true } }),
     prisma.$queryRaw<{ id: string; name: string; image: string | null; qty: number; sales: number; views: number }[]>`
       SELECT m.id, m.name, (SELECT coalesce(a."thumbUrl", a.url) FROM menu_item_images i JOIN media_assets a ON a.id = i."assetId" WHERE i."menuItemId" = m.id ORDER BY i."isMain" DESC, i."sortOrder" LIMIT 1) AS image,
         coalesce(s.qty, 0)::int AS qty, coalesce(s.sales, 0)::int AS sales, coalesce(v.n, 0)::int AS views
@@ -84,6 +84,11 @@ export async function restoOverview(rid: string, range: number, now = new Date()
       GROUP BY ${CUSTOMER} HAVING count(*) >= 3 AND max(o."createdAt") < ${new Date(now.getTime() - 30 * 86_400_000)}
       ORDER BY count(*) DESC LIMIT 20`,
     prisma.commissionEvent.aggregate({ where: { restaurantId: rid, status: { not: "VOIDED" }, createdAt: { gte: beirutDayStart(monthStart) } }, _sum: { commissionCents: true } }),
+    prisma.$queryRaw<{ accept: number | null; took: number | null; promised: number | null }[]>`
+      SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM ("acceptedAt" - "createdAt")) / 60) FILTER (WHERE "acceptedAt" IS NOT NULL) AS accept,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM ("completedAt" - "acceptedAt")) / 60) FILTER (WHERE status = 'COMPLETED' AND NOT "autoCompleted" AND "acceptedAt" IS NOT NULL AND "completedAt" IS NOT NULL) AS took,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY "estimatedMinutes") FILTER (WHERE status = 'COMPLETED' AND NOT "autoCompleted" AND "acceptedAt" IS NOT NULL AND "completedAt" IS NOT NULL AND "estimatedMinutes" IS NOT NULL) AS promised
+      FROM orders WHERE "restaurantId" = ${rid} AND "createdAt" >= ${from}`,
     prisma.invoice.findFirst({ where: { restaurantId: rid, status: { notIn: ["PAID", "DRAFT"] } }, orderBy: { dueDate: "asc" }, select: { dueDate: true, totalDueCents: true, paidCents: true, number: true } }),
   ]);
 
@@ -96,8 +101,6 @@ export async function restoOverview(rid: string, range: number, now = new Date()
   const st = (s: string[]) => outcome.filter((x) => s.includes(x.status));
   const sum = (rows: typeof outcome, k: "n" | "total") => rows.reduce((a, r) => a + r[k], 0);
   const placed = sum(outcome, "n");
-  const acceptRows = outcome.filter((x) => x.accept != null);
-  const acceptSec = acceptRows.length ? acceptRows.reduce((a, r) => a + (r.accept ?? 0) * r.n, 0) / acceptRows.reduce((a, r) => a + r.n, 0) : null;
   const done = outcome.find((x) => x.status === "COMPLETED");
   const missed = st(["REJECTED", "FAILED"]);
   const canceled = st(["CANCELED"]);
@@ -126,9 +129,9 @@ export async function restoOverview(rid: string, range: number, now = new Date()
       failed: sum(st(["FAILED"]), "n"),
       canceled: sum(canceled, "n"),
       inProgress: sum(st([...LIVE_STATUSES]), "n"),
-      acceptMin: acceptSec == null ? null : acceptSec / 60,
-      promisedMin: done?.promised ?? null,
-      tookMin: done?.took ?? null,
+      acceptMin: times[0]?.accept ?? null,
+      promisedMin: times[0]?.promised ?? null,
+      tookMin: times[0]?.took ?? null,
       missedOrders: sum(missed, "n"),
       missedCents: sum(missed, "total"),
     },
