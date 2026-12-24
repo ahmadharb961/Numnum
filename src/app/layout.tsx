@@ -16,6 +16,7 @@ import { AppLinksProvider } from "@/components/app-links";
 import { getSettings } from "@/server/settings";
 import { dirOf } from "@/i18n/core";
 import { ERROR_REPORTER_SCRIPT } from "@/lib/error-reporter-script";
+import { APP_SPLASH_CSS, APP_SPLASH_SCRIPT } from "@/lib/app-splash";
 import { dictFor, getLocale } from "@/i18n/server";
 
 const appUrl = process.env.APP_URL || "http://localhost:3000";
@@ -60,6 +61,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/* Listens for page errors before anything else runs (reported to Admin → Settings → App health). */}
         <script dangerouslySetInnerHTML={{ __html: ERROR_REPORTER_SCRIPT }} />
+        {/* The store app's opening animation (logo drops in) while the first page loads. */}
+        <style dangerouslySetInnerHTML={{ __html: APP_SPLASH_CSS }} />
+        <script dangerouslySetInnerHTML={{ __html: APP_SPLASH_SCRIPT }} />
       </head>
       <body>
         <I18nProvider locale={locale} dict={dictFor(locale)}>

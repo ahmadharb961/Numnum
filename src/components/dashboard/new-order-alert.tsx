@@ -25,6 +25,9 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
   countRef.current = count;
   const [soundOn, setSoundOn] = useState(false);
   const [ringing, setRinging] = useState(false);
+  // Read by the repeating ring, so a tap on Accept stops it even before React re-renders.
+  const ringingRef = useRef(false);
+  ringingRef.current = ringing;
   const [needsTap, setNeedsTap] = useState(false);
 
   useEffect(() => {
@@ -47,12 +50,10 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
 
   // Accept or Reject tapped on this device: silence the ring that is playing, drop that order from
   // the waiting count at once, and check the server right away (other orders may still be waiting).
-  const [handledAt, setHandledAt] = useState(0);
-  const quietUntil = useRef(0);
   useEffect(() => {
     const onHandled = (e: Event) => {
       const id = (e as CustomEvent<{ id: string }>).detail?.id;
-      quietUntil.current = Date.now() + 8000;
+      ringingRef.current = false;
       stopOrderSound();
       navigator.vibrate?.(0);
       if (id) handled.current.add(id);
@@ -61,20 +62,10 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
         setCount((c) => Math.max(0, c - 1));
       }
       setRinging(false);
-      setHandledAt(Date.now());
     };
     window.addEventListener("nn:order-handled", onHandled);
     return () => window.removeEventListener("nn:order-handled", onHandled);
   }, []);
-
-  // Other orders still waiting after a tap: start reminding again after a short pause.
-  useEffect(() => {
-    if (!handledAt) return;
-    const t = setTimeout(() => {
-      if (countRef.current > 0) setRinging(true);
-    }, 8000);
-    return () => clearTimeout(t);
-  }, [handledAt]);
 
   // Ring now and every 6 s while new orders are waiting.
   useEffect(() => {
@@ -84,8 +75,8 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
       return;
     }
     const ring = () => {
-      // Never ring right after Accept/Reject, or when no order is waiting any more.
-      if (Date.now() < quietUntil.current || countRef.current === 0) return;
+      if (countRef.current === 0) return; // nothing waiting any more
+      if (!ringingRef.current) return; // stopped by Accept / Reject
       void playOrderSound().then((ok) => !ok && setNeedsTap(true));
       navigator.vibrate?.([400, 150, 400, 150, 400]);
     };
