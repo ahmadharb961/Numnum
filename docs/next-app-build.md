@@ -41,3 +41,18 @@ Until then, unaccepted orders re-alert every minute for 5 minutes (`src/server/o
   created. Send new-order pushes on that channel with `sound: "order"`.
 - Optional: the "Time Sensitive" notifications capability on iPhone, so new orders get through
   Focus modes (`"interruption-level": "time-sensitive"` in the push).
+
+## 4. Android opening screen (same look as the iPhone)
+
+On Android 12 and newer, the system draws the opening screen itself: it shows the app icon (the
+small orange square) in the middle, because the launch theme sets no splash colour or icon
+(`android/app/src/main/res/values/styles.xml`, `AppTheme.NoActionBarLaunch`). The iPhone shows the
+orange screen with the white logo (`ios/App/App/Assets.xcassets/Splash.imageset`).
+
+- In `AppTheme.NoActionBarLaunch` add
+  `<item name="windowSplashScreenBackground">#ff5412</item>`,
+  `<item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>` (a vector of the white
+  logo `public/logo/numnum-stack-white.svg`, sized for Android's 240 dp icon area: logo about
+  96 dp wide, centred) and `<item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>`.
+- Make the logo on the iPhone splash images (and Android's older `splash.png`) the same smaller
+  size as the web opening animation chosen in December 2026, so the hand-over is seamless.
