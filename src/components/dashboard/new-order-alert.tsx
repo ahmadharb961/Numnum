@@ -4,7 +4,7 @@ import Link from "@/components/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { BellOff, BellRing, Volume2 } from "lucide-react";
-import { playOrderSound, unlockOrderSound } from "./order-sound";
+import { playOrderSound, stopOrderSound, unlockOrderSound } from "./order-sound";
 import { useT } from "@/i18n/client";
 
 /**
@@ -17,7 +17,12 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
   const router = useRouter();
   const pathname = usePathname();
   const known = useRef<Set<string> | null>(null);
+  // Orders accepted/rejected on this device: never "new" again, even if a check that started
+  // before the tap still lists them.
+  const handled = useRef<Set<string>>(new Set());
   const [count, setCount] = useState(initialCount);
+  const countRef = useRef(initialCount);
+  countRef.current = count;
   const [soundOn, setSoundOn] = useState(false);
   const [ringing, setRinging] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
@@ -40,13 +45,47 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
     return () => events.forEach((e) => window.removeEventListener(e, unlock, { capture: true }));
   }, [soundOn]);
 
+  // Accept or Reject tapped on this device: silence the ring that is playing, drop that order from
+  // the waiting count at once, and check the server right away (other orders may still be waiting).
+  const [handledAt, setHandledAt] = useState(0);
+  const quietUntil = useRef(0);
+  useEffect(() => {
+    const onHandled = (e: Event) => {
+      const id = (e as CustomEvent<{ id: string }>).detail?.id;
+      quietUntil.current = Date.now() + 8000;
+      stopOrderSound();
+      navigator.vibrate?.(0);
+      if (id) handled.current.add(id);
+      if (id && known.current?.has(id)) {
+        known.current.delete(id);
+        setCount((c) => Math.max(0, c - 1));
+      }
+      setRinging(false);
+      setHandledAt(Date.now());
+    };
+    window.addEventListener("nn:order-handled", onHandled);
+    return () => window.removeEventListener("nn:order-handled", onHandled);
+  }, []);
+
+  // Other orders still waiting after a tap: start reminding again after a short pause.
+  useEffect(() => {
+    if (!handledAt) return;
+    const t = setTimeout(() => {
+      if (countRef.current > 0) setRinging(true);
+    }, 8000);
+    return () => clearTimeout(t);
+  }, [handledAt]);
+
   // Ring now and every 6 s while new orders are waiting.
   useEffect(() => {
     if (!ringing || !soundOn || count === 0) {
+      stopOrderSound();
       if (count === 0) setRinging(false);
       return;
     }
     const ring = () => {
+      // Never ring right after Accept/Reject, or when no order is waiting any more.
+      if (Date.now() < quietUntil.current || countRef.current === 0) return;
       void playOrderSound().then((ok) => !ok && setNeedsTap(true));
       navigator.vibrate?.([400, 150, 400, 150, 400]);
     };
@@ -68,9 +107,11 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
         if (!r.ok) return;
         const { count: c, ids } = (await r.json()) as { count: number; ids: string[] };
         if (stop) return;
-        const fresh = known.current ? ids.filter((id) => !known.current!.has(id)) : [];
-        known.current = new Set(ids);
-        setCount(c);
+        const open = ids.filter((id) => !handled.current.has(id));
+        const fresh = known.current ? open.filter((id) => !known.current!.has(id)) : [];
+        known.current = new Set(open);
+        setCount(Math.min(c, open.length + Math.max(0, c - ids.length)));
+        if (c === 0) stopOrderSound();
         if (fresh.length) {
           setRinging(true);
           if (!soundOn) navigator.vibrate?.([400, 150, 400]);
@@ -113,7 +154,7 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
         </Link>
       )}
       {ringing && soundOn && count > 0 && (
-        <button onClick={() => setRinging(false)} className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white">
+        <button onClick={() => { stopOrderSound(); setRinging(false); }} className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white">
           <BellOff className="h-4 w-4" /> {t("Stop ringing")}
         </button>
       )}
@@ -128,7 +169,10 @@ export function NewOrderAlert({ initialCount }: { initialCount: number }) {
             unlockOrderSound(); // inside the tap, as phones require
             setNeedsTap(false);
             void playOrderSound(); // test ring
-          } else setRinging(false);
+          } else {
+            stopOrderSound();
+            setRinging(false);
+          }
         }}
         className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold ${soundOn && !needsTap ? "bg-emerald-50 text-emerald-700" : soundOn ? "bg-amber-50 text-amber-800" : "bg-black/5 text-ink-muted"}`}
         aria-pressed={soundOn}
