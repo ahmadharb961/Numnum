@@ -20,7 +20,7 @@ type Tab = "dishes" | "reels" | "restaurants" | "creators";
 export type ExploreDish = { id: string; name: string; description: string | null; priceCents: number; currency: string; ratingAvg: number; ratingCount: number; available: boolean; image: { url: string; thumbUrl: string | null } | null; restaurant: { slug: string; displayName: string; verificationStatus: string } };
 export type ExploreRestaurant = { id: string; slug: string; displayName: string; logoUrl: string | null; coverUrl: string | null; cuisine: string | null; area: string | null; city: string | null; verificationStatus: string; ratingAvg: number; ratingCount: number; deliveryEnabled: boolean; pickupEnabled: boolean; openingHours: unknown; avgPrepMinutes: number | null; delivery: { km: number | null; deliverable: boolean; feeCents: number | null } | null };
 export type ExploreReel = { id: string; posterUrl: string | null; views: number; label: string; priceCents: number; currency: string; restaurantName: string };
-export type ExploreCreator = { id: string; handle: string; displayName: string; avatarUrl: string | null; bio: string | null; area: string | null; verified: boolean; followerCount: number; reelCount: number };
+export type ExploreCreator = { id: string; handle: string; displayName: string; avatarUrl: string | null; bannerUrl: string | null; bio: string | null; area: string | null; verified: boolean; followerCount: number; reelCount: number };
 export type ExploreResult = {
   q: string;
   type: Tab;
@@ -198,7 +198,7 @@ type CreatorRow = Omit<ExploreCreator, "verified"> & { verification: string };
 function creatorRows(p: SearchParams, query: Query, limit: number, offset: number) {
   const nameMatch = nameFirst('c."searchName"', query, false);
   return prisma.$queryRaw<CreatorRow[]>`
-    SELECT c."id", c."handle", c."displayName", c."avatarUrl", left(c."bio", 160) AS "bio", c."area", c."verification"::text AS "verification", c."followerCount",
+    SELECT c."id", c."handle", c."displayName", c."avatarUrl", c."bannerUrl", left(c."bio", 160) AS "bio", c."area", c."verification"::text AS "verification", c."followerCount",
       (SELECT count(*)::int FROM "reels" rl JOIN "restaurants" r ON r."id" = rl."restaurantId" JOIN "menu_items" m ON m."id" = rl."menuItemId"
         WHERE rl."creatorId" = c."id" AND rl."tagStatus" = 'ACCEPTED' AND rl."visibility" = 'PUBLISHED' AND rl."status" = 'READY' AND r."status" = 'ACTIVE' AND m."archived" = false) AS "reelCount"
     FROM "creators" c
