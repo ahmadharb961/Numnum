@@ -7,7 +7,7 @@ import { attention, ceoOverview, dayMoney, funnel, leaders, quietRestaurants } f
 import { visitorsByDay } from "@/server/presence";
 import { DailyBars, DayPicker, LivePanel } from "@/components/admin/ceo";
 import { formatMoney } from "@/lib/money";
-import { addDays, beirutDayStart, isYmd } from "@/lib/ads";
+import { addDays, beirutDayStart, beirutToday, isYmd } from "@/lib/ads";
 import { cn, compactNumber } from "@/lib/utils";
 
 export const metadata = { title: "Overview" };
@@ -73,20 +73,23 @@ function Rank({ i }: { i: number }) {
 export default async function AdminOverview({ searchParams }: { searchParams: Promise<{ range?: string; day?: string }> }) {
   const sp = await searchParams;
   const range = RANGES.find((r) => String(r) === sp.range) ?? 30;
-  const settings = await getSettings();
-  const o = await ceoOverview(range);
-  const day = isYmd(sp.day) && sp.day <= o.today ? sp.day : null;
-  const from = beirutDayStart(addDays(o.today, -(range - 1)));
-  const [picked, pickedBefore, visits, steps, top, need, quiet, apps, suspicious] = await Promise.all([
+  // One round of parallel queries, so the page appears at once.
+  const today = beirutToday();
+  const day = isYmd(sp.day) && sp.day <= today ? sp.day : null;
+  const from = beirutDayStart(addDays(today, -(range - 1)));
+  const settingsP = getSettings();
+  const [o, settings, picked, pickedBefore, visits, steps, top, need, quiet, apps, suspicious] = await Promise.all([
+    ceoOverview(range),
+    settingsP,
     day ? dayMoney(day) : null,
     day ? dayMoney(addDays(day, -7)) : null,
-    visitorsByDay(addDays(o.today, -(range - 1))),
+    visitorsByDay(addDays(today, -(range - 1))),
     funnel(from),
     leaders(from),
     attention(),
     quietRestaurants(from),
     appStats(),
-    suspiciousRestaurants(settings.suspiciousRejectRate),
+    settingsP.then((st) => suspiciousRestaurants(st.suspiciousRejectRate)),
   ]);
   const vMap = new Map(visits.map((v) => [v.day, v]));
   const q = (patch: Record<string, string | number | null>) => {

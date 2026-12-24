@@ -414,3 +414,12 @@ input[type="search"]::-webkit-search-decoration {
 .admin-light [class~="hover:bg-brand-600"]:hover {
   background-color: #c0340a;
 }
+.admin-light [class~="bg-emerald-600"] {
+  background-color: #047857;
+}
+.admin-light [class~="text-[#128C4A]"] {
+  color: #0f7a40;
+}
+.admin-light [class~="opacity-60"]:not(:disabled) {
+  opacity: 0.8;
+}
