@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: [
+          // Browsers open numnum only over HTTPS for a year after a visit (no subdomains: only the site itself).
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
