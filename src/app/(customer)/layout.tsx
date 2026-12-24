@@ -6,6 +6,7 @@ import { prisma } from "@/server/db";
 import { customerLocation } from "@/server/location";
 import { getCurrentUser } from "@/server/auth";
 import { LoginGateProvider } from "@/components/customer/login-gate";
+import { PresencePing } from "@/components/customer/presence-ping";
 
 export default async function CustomerLayout({ children }: { children: React.ReactNode }) {
   const [categories, loc, user] = await Promise.all([prisma.foodCategory.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { slug: true, name: true, nameAr: true, emoji: true, imageUrl: true } }), customerLocation(), getCurrentUser()]);
@@ -17,6 +18,7 @@ export default async function CustomerLayout({ children }: { children: React.Rea
       <BottomNav warmImages={categories.flatMap((c) => (c.imageUrl ? [c.imageUrl] : []))} />
       <ReviewPrompt />
       <QueryToast />
+      <PresencePing />
     </LoginGateProvider>
   );
 }
