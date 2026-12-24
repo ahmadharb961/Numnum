@@ -85,6 +85,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           range={days}
           day={day}
           owner={owner}
+          manager={canAccess(ctx.staffRole, "MANAGER")}
           online={r.orderingEnabled}
           orderingReady={!!r.agreementAcceptedAt && r.status === "ACTIVE"}
         />

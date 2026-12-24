@@ -317,3 +317,20 @@ export async function resendVerifyEmailAction(): Promise<ActionResult> {
   const sent = await sendVerifyEmail(ctx.user.id);
   return sent ? { ok: true, message: "Sent: check your inbox (and spam)" } : { ok: false, error: "We couldn't send the email right now. Try again later." };
 }
+
+/** The monthly goal on the overview: a number of orders or an amount of sales (empty clears it). */
+export async function saveGoalAction(kind: "ORDERS" | "SALES", value: string): Promise<ActionResult> {
+  const ctx = await requireRestaurant("MANAGER");
+  const r = ctx.restaurant;
+  const raw = value.trim();
+  if (!raw) {
+    await prisma.restaurant.update({ where: { id: r.id }, data: { goalKind: null, goalTarget: null } });
+    revalidatePath("/dashboard");
+    return { ok: true, message: "Goal removed" };
+  }
+  const target = kind === "ORDERS" ? Math.round(Number(raw)) : parseAmount(raw, r.currency);
+  if (target == null || !Number.isFinite(target) || target <= 0 || target > (kind === "ORDERS" ? 100_000 : 2_000_000_000)) return { ok: false, error: kind === "ORDERS" ? "Enter a number of orders" : "Enter an amount" };
+  await prisma.restaurant.update({ where: { id: r.id }, data: { goalKind: kind, goalTarget: target } });
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Goal saved" };
+}
