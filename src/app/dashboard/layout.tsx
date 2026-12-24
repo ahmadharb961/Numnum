@@ -10,6 +10,8 @@ import { FreshOnNavigate } from "@/components/fresh-on-navigate";
 import { InstallGate } from "@/components/dashboard/install-gate";
 import { getT } from "@/i18n/server";
 import { VerifyEmailBanner } from "@/components/dashboard/verify-email-banner";
+import { cookies } from "next/headers";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: { default: "Dashboard", template: "%s · numnum for restaurants" },
@@ -28,8 +30,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
     prisma.user.findUnique({ where: { id: ctx.user.id }, select: { email: true, emailVerifiedAt: true } }),
     prisma.reel.count({ where: { restaurantId: r.id, creatorId: { not: null }, tagStatus: "PENDING", status: "READY", creator: { status: "APPROVED" } } }),
   ]);
+  // Light by default; "Dark mode" in the menu switches the whole dashboard (remembered per device).
+  const dark = (await cookies()).get("nn_dash_theme")?.value === "dark";
   return (
-    <div className="min-h-dvh bg-canvas">
+    <div className={cn("flow-root min-h-dvh", dark ? "admin-dark" : "bg-canvas")}>
       {ctx.asAdmin && (
         <form action="/admin/exit-restaurant" method="post" className="fixed inset-x-0 z-[70] mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-full bg-ink py-2 pe-2 ps-4 text-sm text-white shadow-lg" style={{ bottom: "calc(var(--safe-bottom) + 16px)" }}>
           <span className="truncate">
@@ -41,7 +45,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </form>
       )}
       <InstallGate bypass={ctx.asAdmin}>
-      <DashboardNav restaurantName={r.displayName} slug={r.slug} role={ctx.staffRole} memberships={ctx.memberships} currentId={r.id} unread={unread} pendingOrders={pendingOrders} creatorTags={creatorTags} />
+      <DashboardNav restaurantName={r.displayName} slug={r.slug} role={ctx.staffRole} memberships={ctx.memberships} currentId={r.id} unread={unread} pendingOrders={pendingOrders} creatorTags={creatorTags} dark={dark} />
       <div className="lg:ps-64">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 lg:px-8">
           {/* Online / Offline for orders: on every page, never buried in settings. Shown once the restaurant is live. */}

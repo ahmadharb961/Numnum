@@ -29,7 +29,7 @@ export function DayPicker({ day, today }: { day: string; today: string }) {
   const go = useGo();
   return (
     <label className="flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-white/80">
-      <span className="text-white/50">Day</span>
+      <span className="text-white/60">Day</span>
       <input
         type="date"
         value={day}
@@ -116,7 +116,7 @@ export function DailyBars({ points, kind, selected, height = 220 }: { points: Ba
               {l}
             </div>
           ))}
-          <div className="mt-1 text-[10px] text-white/45">Tap to open this day</div>
+          <div className="mt-1 text-[10px] text-white/60">Tap to open this day</div>
         </div>
       )}
     </div>
@@ -182,7 +182,7 @@ export function LivePanel() {
             { k: "Android app", v: l?.android, Icon: Smartphone },
           ].map(({ k, v, Icon }) => (
             <div key={k} className="rounded-xl bg-white/5 px-2 py-2">
-              <Icon className="mx-auto h-4 w-4 text-white/50" />
+              <Icon className="mx-auto h-4 w-4 text-white/60" />
               <div className="mt-1 text-lg font-extrabold tabular-nums">{v ?? "–"}</div>
               <div className="text-[11px] text-white/55">{k}</div>
             </div>
@@ -213,16 +213,16 @@ export function LivePanel() {
             ))}
           </ul>
         ) : (
-          <p className="mt-3 text-sm text-white/50">{l ? "Nobody on numnum this minute." : "Loading…"}</p>
+          <p className="mt-3 text-sm text-white/60">{l ? "Nobody on numnum this minute." : "Loading…"}</p>
         )}
         <div className="mt-4 grid grid-cols-2 gap-2">
           <div className="rounded-xl bg-white/5 p-3">
-            <ChefHat className="h-4 w-4 text-white/50" />
+            <ChefHat className="h-4 w-4 text-white/60" />
             <div className="mt-1 text-xl font-extrabold tabular-nums">{d ? d.activeOrders : "–"}</div>
             <div className="text-[11px] text-white/55">orders in kitchens now</div>
           </div>
           <div className="rounded-xl bg-white/5 p-3">
-            <Radio className="h-4 w-4 text-white/50" />
+            <Radio className="h-4 w-4 text-white/60" />
             <div className="mt-1 text-xl font-extrabold tabular-nums">{d ? formatMoney(d.today.commissionCents) : "–"}</div>
             <div className="text-[11px] text-white/55">commission today · {d ? d.today.orders : "–"} orders</div>
           </div>
@@ -235,7 +235,7 @@ export function LivePanel() {
             <li key={o.id} className="flex items-center justify-between gap-2 py-2 text-sm">
               <div className="min-w-0">
                 <div className="truncate font-semibold">{o.restaurant}</div>
-                <div className="text-[11px] text-white/50">
+                <div className="text-[11px] text-white/60">
                   #{o.reference} · {o.fulfillment === "DELIVERY" ? "Delivery" : "Pickup"} · {ago(o.createdAt)}
                 </div>
               </div>
@@ -247,7 +247,7 @@ export function LivePanel() {
               </div>
             </li>
           ))}
-          {d && !d.latest.length && <li className="py-2 text-sm text-white/50">No orders yet.</li>}
+          {d && !d.latest.length && <li className="py-2 text-sm text-white/60">No orders yet.</li>}
         </ul>
       </div>
     </div>

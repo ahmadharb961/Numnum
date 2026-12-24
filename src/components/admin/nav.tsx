@@ -48,7 +48,7 @@ export function AdminNav({ counts, dark }: { counts: Record<string, number>; dar
             <Link key={i.href} href={i.href} onClick={() => setOpen(false)} className={cn("flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition", active ? "bg-white/10 text-white" : "text-white/65 hover:bg-white/5 hover:text-white")}>
               <i.icon className="h-[18px] w-[18px]" />
               <span className="flex-1">{i.label}</span>
-              {!!i.badge && <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-brand-500 px-1.5 text-[11px] font-bold text-white">{i.badge}</span>}
+              {!!i.badge && <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-[#d93d0b] px-1.5 text-[11px] font-bold text-white">{i.badge}</span>}
             </Link>
           );
         })}
