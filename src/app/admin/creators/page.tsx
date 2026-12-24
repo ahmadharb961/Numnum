@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import type { Prisma } from "@prisma/client";
-import { BadgeCheck, ExternalLink, UserRound } from "lucide-react";
+import { BadgeCheck, ExternalLink, Settings2, UserRound } from "lucide-react";
+import { buttonClass } from "@/components/ui/button";
 import { prisma } from "@/server/db";
 import { DashPage } from "@/components/dashboard/page";
 import { ActionButton } from "@/components/admin/action-button";
@@ -102,6 +103,11 @@ export default async function AdminCreatorsPage({ searchParams }: { searchParams
                 </div>
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
+                <form action={`/admin/creators/${c.id}/manage`} method="post">
+                  <button type="submit" className={buttonClass("secondary", "sm")} data-testid="creator-manage">
+                    <Settings2 className="h-4 w-4" /> Manage as admin
+                  </button>
+                </form>
                 {c.status === "PENDING" && (
                   <>
                     <ActionButton variant="primary" action={decideCreatorAction.bind(null, c.id, true)} confirm={`Approve @${c.handle}? They'll get the welcome email.`}>

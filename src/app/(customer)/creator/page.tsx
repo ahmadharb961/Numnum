@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { BadgeCheck, BarChart3, ChevronRight, ExternalLink, Pencil, Plus, Store, UserRound } from "lucide-react";
-import { requireUser } from "@/server/auth";
+import { requireCreatorUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { syncStreamReels } from "@/server/stream";
 import { PIN_MAX, TAG_DAYS } from "@/server/creators";
@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CreatorStudioPage() {
   const t = await getT();
-  const me = await requireUser("/creator");
+  const me = await requireCreatorUser("/creator");
   const c = await prisma.creator.findUnique({ where: { userId: me.id } });
   if (!c || c.status === "PENDING" || c.status === "DECLINED") redirect("/creator/apply");
   // Videos still processing on Cloudflare move on (no webhook needed).

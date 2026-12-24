@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/server/auth";
+import { requireCreatorUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { restaurantsForCreator } from "@/server/creators";
 import { customerLocation } from "@/server/location";
@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** Every restaurant on numnum a creator can film and tag, nearest first when we know where they are. */
 export default async function CreatorRestaurantsPage() {
-  const me = await requireUser("/creator/restaurants");
+  const me = await requireCreatorUser("/creator/restaurants");
   const c = await prisma.creator.findUnique({ where: { userId: me.id }, select: { status: true } });
   if (c?.status !== "APPROVED" && c?.status !== "SUSPENDED") redirect("/creator");
   const [rows, loc] = await Promise.all([restaurantsForCreator(me.id), customerLocation()]);

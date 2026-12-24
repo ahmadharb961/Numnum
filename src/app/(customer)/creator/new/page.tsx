@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/server/auth";
+import { requireCreatorUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { streamConfigured } from "@/server/stream";
 import { DAILY_REELS, dishesToTag } from "@/server/creators";
@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewCreatorReelPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const me = await requireUser("/creator/new");
+  const me = await requireCreatorUser("/creator/new");
   const c = await prisma.creator.findUnique({ where: { userId: me.id }, select: { id: true, status: true } });
   if (c?.status !== "APPROVED") redirect("/creator");
   // From "Restaurants to shoot": the dish search starts with that restaurant.

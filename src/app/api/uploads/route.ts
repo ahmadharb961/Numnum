@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { getCurrentUser, getRestaurantContext, hasRole, canAccess } from "@/server/auth";
+import { getCreatorActor, getCurrentUser, getRestaurantContext, hasRole, canAccess } from "@/server/auth";
 import { errorResponse, json, limit } from "@/server/http";
 import { MAX_DOC_BYTES, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, processImage, storePrivateDocument, storeRawVideo, streamToTempFile } from "@/server/media";
 import { attachImage } from "@/server/menu";
@@ -28,6 +28,8 @@ export async function PUT(req: Request) {
 
     // Food creators: their reel videos and profile photo (also while applying), not tied to a restaurant.
     if (url.searchParams.get("scope") === "creator") {
+      // An admin managing a creator uploads as that creator.
+      const user = (await getCreatorActor()) ?? (await getCurrentUser())!;
       if (kind === "image") {
         await limit(`creator-img:${user.id}`, 30, 60 * 60_000);
         const { file } = await streamToTempFile(req.body, MAX_IMAGE_BYTES);

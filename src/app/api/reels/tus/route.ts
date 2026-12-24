@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/server/db";
-import { getCurrentUser, getRestaurantContext, canAccess } from "@/server/auth";
+import { getCreatorActor, getRestaurantContext, canAccess } from "@/server/auth";
 import { createTusUpload, parseTusMetadata, STREAM_MAX_BYTES } from "@/server/stream";
 
 export const runtime = "nodejs";
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   let owner: string;
   let asset;
   if (req.nextUrl.searchParams.get("scope") === "creator") {
-    const user = await getCurrentUser();
+    const user = await getCreatorActor();
     const creator = user && (await prisma.creator.findUnique({ where: { userId: user.id }, select: { id: true, status: true } }));
     if (!user || creator?.status !== "APPROVED") return new NextResponse("Unauthorized", { status: 401 });
     owner = `creator:${creator.id}`;

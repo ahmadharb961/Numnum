@@ -3,7 +3,7 @@ import { formatDate } from "@/lib/utils";
 import { getLocale } from "@/i18n/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/server/auth";
+import { requireCreatorUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { PageHeader } from "@/components/customer/page-header";
 import { CreatorProfileForm } from "@/components/creator/profile-form";
@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CreatorProfileEditPage() {
-  const me = await requireUser("/creator/profile");
+  const me = await requireCreatorUser("/creator/profile");
   const c = await prisma.creator.findUnique({ where: { userId: me.id } });
   if (c?.status !== "APPROVED") redirect("/creator");
   const [lang, next] = [await getLocale(), nextHandleChange(c)];

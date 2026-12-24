@@ -86,6 +86,32 @@ export async function requireUser(next = "/login"): Promise<CurrentUser> {
   return u;
 }
 
+/** Set by "Manage as admin" on a creator: the creator an admin is currently working as. */
+export const ADMIN_AS_CREATOR_COOKIE = "nn_admin_creator";
+
+export type CreatorActor = CurrentUser & { asAdmin?: { adminId: string; creatorId: string; handle: string; name: string } };
+
+/**
+ * Who the creator studio works for: the logged-in creator, or (an admin who tapped "Manage as
+ * admin") that creator, so the admin can edit their profile, reels and see their insights.
+ */
+export const getCreatorActor = cache(async (): Promise<CreatorActor | null> => {
+  const u = await getCurrentUser();
+  if (!u) return null;
+  const id = (await cookies()).get(ADMIN_AS_CREATOR_COOKIE)?.value;
+  if (id && hasRole(u, "ADMIN")) {
+    const c = await prisma.creator.findUnique({ where: { id }, select: { id: true, userId: true, handle: true, displayName: true } });
+    if (c) return { ...u, id: c.userId, asAdmin: { adminId: u.id, creatorId: c.id, handle: c.handle, name: c.displayName } };
+  }
+  return u;
+});
+
+export async function requireCreatorUser(next = "/creator"): Promise<CreatorActor> {
+  const u = await getCreatorActor();
+  if (!u) redirect(`/login?next=${encodeURIComponent(next)}`);
+  return u;
+}
+
 export async function requireAdmin(): Promise<CurrentUser> {
   const u = await getCurrentUser();
   if (!u) redirect("/login?next=/admin");

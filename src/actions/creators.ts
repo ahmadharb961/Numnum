@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
 import { prisma } from "@/server/db";
-import { getCurrentUser, requireAdmin, requireRestaurant, requireUser } from "@/server/auth";
+import { audit } from "@/server/audit";
+import { getCurrentUser, requireAdmin, requireCreatorUser, requireRestaurant, requireUser } from "@/server/auth";
 import { streamConfigured } from "@/server/stream";
 import { rateLimit } from "@/server/rate-limit";
 import { clearResultsCache } from "@/server/creator-results";
@@ -68,10 +69,11 @@ export async function checkHandleAction(handle: string): Promise<{ handle: strin
 }
 
 export async function updateCreatorProfileAction(input: unknown): Promise<CreatorResult> {
-  const me = await requireUser("/creator");
+  const me = await requireCreatorUser("/creator");
   try {
     const before = await prisma.creator.findUnique({ where: { userId: me.id }, select: { handle: true } });
     const c = await updateCreatorProfile(me.id, input);
+    if (me.asAdmin) await audit({ actorId: me.asAdmin.adminId, action: "creator.admin_edit_profile", entityType: "creator", entityId: me.asAdmin.creatorId });
     refreshCreator(c.handle);
     if (before && before.handle !== c.handle) revalidatePath(`/c/${before.handle}`); // now redirects
     return { ok: true, message: "Profile saved" };
@@ -81,7 +83,7 @@ export async function updateCreatorProfileAction(input: unknown): Promise<Creato
 }
 
 export async function requestVerificationAction(note: string): Promise<CreatorResult> {
-  const me = await requireUser("/creator");
+  const me = await requireCreatorUser("/creator");
   try {
     await requestVerification(me.id, String(note ?? ""));
     refreshCreator();
@@ -93,7 +95,7 @@ export async function requestVerificationAction(note: string): Promise<CreatorRe
 
 /** The placeholder asset a Cloudflare Stream (tus) upload attaches to (same as restaurants). */
 export async function startCreatorStreamUploadAction(fileName: string, sizeBytes: number): Promise<CreatorResult<string>> {
-  const me = await requireUser("/creator");
+  const me = await requireCreatorUser("/creator");
   try {
     await approvedCreator(me.id);
     if (!streamConfigured()) return { ok: false, error: "Video uploads are not configured" };
@@ -107,7 +109,7 @@ export async function startCreatorStreamUploadAction(fileName: string, sizeBytes
 }
 
 export async function createCreatorReelAction(input: unknown): Promise<CreatorResult<string>> {
-  const me = await requireUser("/creator");
+  const me = await requireCreatorUser("/creator");
   try {
     const reel = await createCreatorReel(me.id, input);
     refreshCreator();
@@ -118,7 +120,7 @@ export async function createCreatorReelAction(input: unknown): Promise<CreatorRe
 }
 
 export async function retagReelAction(reelId: string, menuItemId: string, paidPartnership: boolean): Promise<CreatorResult> {
-  const me = await requireUser("/creator");
+  const me = await requireCreatorUser("/creator");
   try {
     await retagReel(me.id, reelId, menuItemId, !!paidPartnership);
     refreshCreator();
@@ -129,9 +131,10 @@ export async function retagReelAction(reelId: string, menuItemId: string, paidPa
 }
 
 export async function deleteCreatorReelAction(reelId: string): Promise<CreatorResult> {
-  const me = await requireUser("/creator");
+  const me = await requireCreatorUser("/creator");
   try {
     await deleteCreatorReel(me.id, reelId);
+    if (me.asAdmin) await audit({ actorId: me.asAdmin.adminId, action: "creator.admin_delete_reel", entityType: "reel", entityId: reelId });
     const c = await prisma.creator.findUnique({ where: { userId: me.id }, select: { handle: true } });
     refreshCreator(c?.handle);
     return { ok: true, message: "Reel deleted" };
@@ -141,7 +144,7 @@ export async function deleteCreatorReelAction(reelId: string): Promise<CreatorRe
 }
 
 export async function pinReelAction(reelId: string, pin: boolean): Promise<CreatorResult> {
-  const me = await requireUser("/creator");
+  const me = await requireCreatorUser("/creator");
   try {
     await pinReel(me.id, reelId, pin);
     const c = await prisma.creator.findUnique({ where: { userId: me.id }, select: { handle: true } });
@@ -154,7 +157,7 @@ export async function pinReelAction(reelId: string, pin: boolean): Promise<Creat
 
 /** Dishes to tag, by dish or restaurant name (see dishesToTag). */
 export async function searchDishesAction(q: string) {
-  const me = await requireUser("/creator");
+  const me = await requireCreatorUser("/creator");
   return dishesToTag(me.id, q);
 }
 
@@ -246,7 +249,7 @@ export async function decideVerificationAction(creatorId: string, approve: boole
 
 /** Show (or hide) my results to restaurants: the public results page and Find creators. */
 export async function setShareResultsAction(share: boolean): Promise<CreatorResult<{ handle: string }>> {
-  const me = await requireUser("/creator/insights");
+  const me = await requireCreatorUser("/creator/insights");
   const c = await prisma.creator.findUnique({ where: { userId: me.id }, select: { id: true, handle: true, status: true } });
   if (!c || c.status !== "APPROVED") return { ok: false, error: "Only approved creators can share their results" };
   await prisma.creator.update({ where: { id: c.id }, data: { shareResults: share } });
