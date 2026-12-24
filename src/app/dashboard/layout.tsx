@@ -71,6 +71,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         )}
         <FreshOnNavigate />
         {children}
+        {/* Room under the page so the "Back to admin" bar never covers its last lines. */}
+        {ctx.asAdmin && <div aria-hidden className="h-20" />}
       </div>
       </InstallGate>
     </div>
