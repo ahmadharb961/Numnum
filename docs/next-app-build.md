@@ -54,5 +54,7 @@ orange screen with the white logo (`ios/App/App/Assets.xcassets/Splash.imageset`
   `<item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>` (a vector of the white
   logo `public/logo/numnum-stack-white.svg`, sized for Android's 240 dp icon area: logo about
   96 dp wide, centred) and `<item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>`.
-- Make the logo on the iPhone splash images (and Android's older `splash.png`) the same smaller
-  size as the web opening animation chosen in December 2026, so the hand-over is seamless.
+- iPhone: the owner wants the big logo gone from the very first screen. Replace every image in
+  `ios/App/App/Assets.xcassets/Splash.imageset` with a plain orange (#ff5412) image, no logo, and
+  on Android use a transparent `windowSplashScreenAnimatedIcon` (and a plain orange `splash.png`).
+  Then the only logo anyone sees is the web opening animation (small logo dropping in).
