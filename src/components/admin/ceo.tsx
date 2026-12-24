@@ -28,14 +28,14 @@ function useGo() {
 export function DayPicker({ day, today }: { day: string; today: string }) {
   const go = useGo();
   return (
-    <label className="flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-white/80">
-      <span className="text-white/60">Day</span>
+    <label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--c-line)] bg-[var(--c-soft)] px-3 text-sm text-[var(--c-text2)]">
+      <span className="text-[var(--c-muted)]">Day</span>
       <input
         type="date"
         value={day}
         max={today}
         onChange={(e) => e.target.value && go({ day: e.target.value === today ? null : e.target.value })}
-        className="bg-transparent font-semibold text-white outline-none [color-scheme:dark]"
+        className="bg-transparent font-semibold text-[var(--c-text)] outline-none"
         data-testid="ceo-day"
       />
     </label>
@@ -70,8 +70,8 @@ export function DailyBars({ points, kind, selected, height = 220 }: { points: Ba
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" onMouseLeave={() => setHover(null)}>
         {[0, 1, 2, 3].map((i) => (
           <g key={i}>
-            <line x1={pad.l} x2={W - pad.r} y1={y(nice.step * i)} y2={y(nice.step * i)} stroke="rgba(255,255,255,0.07)" />
-            <text x={pad.l - 8} y={y(nice.step * i) + 4} textAnchor="end" fontSize="11" fill="rgba(255,255,255,0.45)">
+            <line x1={pad.l} x2={W - pad.r} y1={y(nice.step * i)} y2={y(nice.step * i)} style={{ stroke: "var(--c-grid)" }} />
+            <text x={pad.l - 8} y={y(nice.step * i) + 4} textAnchor="end" fontSize="11" style={{ fill: "var(--c-axis)" }}>
               {fmt(nice.step * i)}
             </text>
           </g>
@@ -83,10 +83,10 @@ export function DailyBars({ points, kind, selected, height = 220 }: { points: Ba
           const dim = (selected && p.day !== selected) || (hover != null && hover !== i);
           return (
             <g key={p.day}>
-              {hover === i && <rect x={pad.l + slot * i} y={pad.t} width={slot} height={H - pad.t - pad.b} fill="rgba(255,255,255,0.05)" />}
+              {hover === i && <rect x={pad.l + slot * i} y={pad.t} width={slot} height={H - pad.t - pad.b} style={{ fill: "var(--c-soft)" }} />}
               {hgt > 0 && <path d={`M${x},${H - pad.b} V${top + Math.min(4, hgt)} Q${x},${top} ${x + Math.min(4, bw / 2)},${top} H${x + bw - Math.min(4, bw / 2)} Q${x + bw},${top} ${x + bw},${top + Math.min(4, hgt)} V${H - pad.b} Z`} fill={ORANGE} opacity={dim ? 0.45 : 1} />}
               {i % every === 0 && (
-                <text x={pad.l + slot * i + slot / 2} y={H - 8} textAnchor="middle" fontSize="11" fill="rgba(255,255,255,0.45)">
+                <text x={pad.l + slot * i + slot / 2} y={H - 8} textAnchor="middle" fontSize="11" style={{ fill: "var(--c-axis)" }}>
                   {fmtDay(p.day)}
                 </text>
               )}
@@ -103,7 +103,7 @@ export function DailyBars({ points, kind, selected, height = 220 }: { points: Ba
             </g>
           );
         })}
-        <line x1={pad.l} x2={W - pad.r} y1={H - pad.b} y2={H - pad.b} stroke="rgba(255,255,255,0.18)" />
+        <line x1={pad.l} x2={W - pad.r} y1={H - pad.b} y2={H - pad.b} style={{ stroke: "var(--c-axisline)" }} />
       </svg>
       {h && hover != null && (
         <div
@@ -163,8 +163,8 @@ export function LivePanel() {
   const l = d?.live;
   return (
     <div className="grid gap-3 lg:grid-cols-3" data-testid="live-panel">
-      <div className="rounded-2xl border border-white/10 bg-[#1b1714] p-5">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white/60">
+      <div className="rounded-2xl border border-[var(--c-line)] bg-[var(--c-card)] p-5">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--c-muted)]">
           <span className="relative flex h-2.5 w-2.5">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
@@ -173,7 +173,7 @@ export function LivePanel() {
         </div>
         <div className="mt-2 flex items-end gap-2">
           <span className="text-5xl font-black tabular-nums" data-testid="live-now">{l ? l.now : "–"}</span>
-          <span className="pb-1.5 text-sm text-white/60">people on numnum</span>
+          <span className="pb-1.5 text-sm text-[var(--c-muted)]">people on numnum</span>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center">
           {[
@@ -181,14 +181,14 @@ export function LivePanel() {
             { k: "iPhone app", v: l?.ios, Icon: Smartphone },
             { k: "Android app", v: l?.android, Icon: Smartphone },
           ].map(({ k, v, Icon }) => (
-            <div key={k} className="rounded-xl bg-white/5 px-2 py-2">
-              <Icon className="mx-auto h-4 w-4 text-white/60" />
+            <div key={k} className="rounded-xl bg-[var(--c-soft)] px-2 py-2">
+              <Icon className="mx-auto h-4 w-4 text-[var(--c-muted)]" />
               <div className="mt-1 text-lg font-extrabold tabular-nums">{v ?? "–"}</div>
-              <div className="text-[11px] text-white/55">{k}</div>
+              <div className="text-[11px] text-[var(--c-muted)]">{k}</div>
             </div>
           ))}
         </div>
-        <div className="mt-3 flex justify-between text-xs text-white/60">
+        <div className="mt-3 flex justify-between text-xs text-[var(--c-muted)]">
           <span>
             <Users className="me-1 inline h-3.5 w-3.5" />
             {l ? `${l.loggedIn} logged in` : "–"}
@@ -196,8 +196,8 @@ export function LivePanel() {
           <span>{l ? `${l.todayVisitors} visitors today · ${l.todayNew} new` : ""}</span>
         </div>
       </div>
-      <div className="rounded-2xl border border-white/10 bg-[#1b1714] p-5">
-        <div className="text-xs font-bold uppercase tracking-wider text-white/60">What they&apos;re looking at</div>
+      <div className="rounded-2xl border border-[var(--c-line)] bg-[var(--c-card)] p-5">
+        <div className="text-xs font-bold uppercase tracking-wider text-[var(--c-muted)]">What they&apos;re looking at</div>
         {l && l.topPages.length ? (
           <ul className="mt-3 space-y-2">
             {l.topPages.map((p) => (
@@ -206,48 +206,48 @@ export function LivePanel() {
                   <span className="truncate">{p.label}</span>
                   <span className="font-bold tabular-nums">{p.n}</span>
                 </div>
-                <div className="mt-1 h-1.5 rounded-full bg-white/10">
+                <div className="mt-1 h-1.5 rounded-full bg-[var(--c-soft2)]">
                   <div className="h-1.5 rounded-full" style={{ width: `${(p.n / Math.max(1, l.now)) * 100}%`, background: ORANGE }} />
                 </div>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-3 text-sm text-white/60">{l ? "Nobody on numnum this minute." : "Loading…"}</p>
+          <p className="mt-3 text-sm text-[var(--c-muted)]">{l ? "Nobody on numnum this minute." : "Loading…"}</p>
         )}
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <div className="rounded-xl bg-white/5 p-3">
-            <ChefHat className="h-4 w-4 text-white/60" />
+          <div className="rounded-xl bg-[var(--c-soft)] p-3">
+            <ChefHat className="h-4 w-4 text-[var(--c-muted)]" />
             <div className="mt-1 text-xl font-extrabold tabular-nums">{d ? d.activeOrders : "–"}</div>
-            <div className="text-[11px] text-white/55">orders in kitchens now</div>
+            <div className="text-[11px] text-[var(--c-muted)]">orders in kitchens now</div>
           </div>
-          <div className="rounded-xl bg-white/5 p-3">
-            <Radio className="h-4 w-4 text-white/60" />
+          <div className="rounded-xl bg-[var(--c-soft)] p-3">
+            <Radio className="h-4 w-4 text-[var(--c-muted)]" />
             <div className="mt-1 text-xl font-extrabold tabular-nums">{d ? formatMoney(d.today.commissionCents) : "–"}</div>
-            <div className="text-[11px] text-white/55">commission today · {d ? d.today.orders : "–"} orders</div>
+            <div className="text-[11px] text-[var(--c-muted)]">commission today · {d ? d.today.orders : "–"} orders</div>
           </div>
         </div>
       </div>
-      <div className="rounded-2xl border border-white/10 bg-[#1b1714] p-5">
-        <div className="text-xs font-bold uppercase tracking-wider text-white/60">Latest orders</div>
-        <ul className="mt-3 divide-y divide-white/5">
+      <div className="rounded-2xl border border-[var(--c-line)] bg-[var(--c-card)] p-5">
+        <div className="text-xs font-bold uppercase tracking-wider text-[var(--c-muted)]">Latest orders</div>
+        <ul className="mt-3 divide-y divide-[var(--c-line)]">
           {(d?.latest ?? []).map((o) => (
             <li key={o.id} className="flex items-center justify-between gap-2 py-2 text-sm">
               <div className="min-w-0">
                 <div className="truncate font-semibold">{o.restaurant}</div>
-                <div className="text-[11px] text-white/60">
+                <div className="text-[11px] text-[var(--c-muted)]">
                   #{o.reference} · {o.fulfillment === "DELIVERY" ? "Delivery" : "Pickup"} · {ago(o.createdAt)}
                 </div>
               </div>
               <div className="text-end">
                 <div className="font-bold tabular-nums">{formatMoney(o.totalCents, o.currency)}</div>
-                <div className={cn("text-[11px]", o.status === "COMPLETED" ? "text-emerald-400" : ["REJECTED", "CANCELED", "FAILED"].includes(o.status) ? "text-red-400" : "text-sky-300")}>
+                <div className={cn("text-[11px]", o.status === "COMPLETED" ? "text-[var(--c-up)]" : ["REJECTED", "CANCELED", "FAILED"].includes(o.status) ? "text-[var(--c-down)]" : "text-[var(--c-info)]")}>
                   {STATUS[o.status] ?? o.status}
                 </div>
               </div>
             </li>
           ))}
-          {d && !d.latest.length && <li className="py-2 text-sm text-white/60">No orders yet.</li>}
+          {d && !d.latest.length && <li className="py-2 text-sm text-[var(--c-muted)]">No orders yet.</li>}
         </ul>
       </div>
     </div>

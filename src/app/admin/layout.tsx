@@ -33,7 +33,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <I18nProvider locale="en" dict={null}>
       <AdminNav counts={c} dark={dark} />
       <FreshOnNavigate />
-      <div className={cn("min-h-dvh lg:pl-60", dark && "admin-dark")}>{children}</div>
+      <div className={cn("min-h-dvh lg:pl-60", dark ? "admin-dark" : "admin-light")}>{children}</div>
       </I18nProvider>
     </div>
   );
