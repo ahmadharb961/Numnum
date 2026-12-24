@@ -9,7 +9,7 @@ export function CreatorCard({ c }: { c: ExploreCreator }) {
   const t = useT();
   return (
     <Link prefetch href={`/c/${c.handle}`} className="card block min-w-0 overflow-hidden transition active:scale-[0.99]" data-testid="creator-result">
-      <div className="relative aspect-[16/9] bg-gradient-to-br from-brand-100 via-brand-200 to-[#ff8a3d]">
+      <div className="relative aspect-[16/9] overflow-hidden bg-gradient-to-br from-brand-100 via-brand-200 to-[#ff8a3d]">
         {c.bannerUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={c.bannerUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
