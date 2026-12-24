@@ -41,6 +41,25 @@ export function unlockOrderSound() {
   void c?.resume();
 }
 
+// Each ring plays through its own gain "bus", so stopOrderSound() can silence it mid-ring.
+let bus: GainNode | null = null;
+const live = new Set<GainNode>();
+
+/** Silences any ring that is playing now (e.g. the moment an order is accepted). */
+export function stopOrderSound() {
+  const c = ctx;
+  live.forEach((g) => {
+    try {
+      if (c) {
+        g.gain.cancelScheduledValues(c.currentTime);
+        g.gain.setValueAtTime(0, c.currentTime);
+      }
+      g.disconnect();
+    } catch {}
+  });
+  live.clear();
+}
+
 function tone(c: Ctx, at: number, freq: number, dur: number, peak: number, type: OscillatorType = "sine") {
   const o = c.createOscillator();
   const g = c.createGain();
@@ -50,7 +69,7 @@ function tone(c: Ctx, at: number, freq: number, dur: number, peak: number, type:
   g.gain.exponentialRampToValueAtTime(peak, at + 0.005);
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   o.connect(g);
-  g.connect(out!);
+  g.connect(bus!);
   o.start(at);
   o.stop(at + dur + 0.02);
 }
@@ -70,7 +89,7 @@ function click(c: Ctx, at: number) {
   g.gain.value = 1.4;
   src.connect(bp);
   bp.connect(g);
-  g.connect(out!);
+  g.connect(bus!);
   src.start(at);
 }
 
@@ -99,6 +118,11 @@ export async function playOrderSound(): Promise<boolean> {
 }
 
 function schedule(c: Ctx) {
+  bus = c.createGain();
+  bus.connect(out!);
+  const mine = bus;
+  live.add(mine);
+  setTimeout(() => live.delete(mine), 3500);
   const t = c.currentTime + 0.05;
   // "ka-ching"
   click(c, t);

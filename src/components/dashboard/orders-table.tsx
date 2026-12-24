@@ -79,13 +79,17 @@ export function OrdersTable({ orders, defaultEta, restaurantName }: { orders: Or
   const router = useRouter();
   const toast = useToast();
 
-  const act = (id: string, a: "ACCEPT" | "REJECT" | "PREPARING" | "DISPATCH" | "COMPLETE" | "FAIL", opts: { reason?: string; etaMinutes?: number } = {}) =>
+  const act = (id: string, a: "ACCEPT" | "REJECT" | "PREPARING" | "DISPATCH" | "COMPLETE" | "FAIL", opts: { reason?: string; etaMinutes?: number } = {}) => {
+    // Accept / Reject stops the new-order ringing at once, before the server answers (on a slow
+    // connection that takes seconds). Sent outside the transition so it isn't held back with it.
+    if (a === "ACCEPT" || a === "REJECT") window.dispatchEvent(new CustomEvent("nn:order-handled", { detail: { id } }));
     start(async () => {
       const r = await orderAction(id, a, opts);
       if (r.ok) toast(r.message ?? "Done", "success");
       else toast(r.error, "error");
       router.refresh();
     });
+  };
 
   if (!orders.length) return <div className="card"><EmptyState title="No orders here" body="New orders appear here instantly, with a sound alert if you turn it on." /></div>;
 
