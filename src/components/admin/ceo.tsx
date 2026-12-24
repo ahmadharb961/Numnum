@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useLocale, useT } from "@/i18n/client";
 import { Globe, Smartphone, Users, ChefHat, Radio } from "lucide-react";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -9,27 +10,29 @@ import { cn } from "@/lib/utils";
 // Owner overview: live strip, day-by-day charts (tap a bar to see that day), and the day picker.
 
 const ORANGE = "#e76624";
-const fmtDay = (d: string, long = false) =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", long ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short" });
+const fmtDay = (d: string, long = false, locale = "en") =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString(locale === "ar" ? "ar-LB" : "en-GB", long ? { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" } : { day: "numeric", month: "short", timeZone: "UTC" });
 
 function useGo() {
   const router = useRouter();
   const sp = useSearchParams();
+  const pathname = usePathname();
   return (patch: Record<string, string | null>) => {
     const q = new URLSearchParams(sp.toString());
     for (const [k, v] of Object.entries(patch)) {
       if (v == null) q.delete(k);
       else q.set(k, v);
     }
-    router.push(`/admin?${q.toString()}`, { scroll: false });
+    router.push(`${pathname}?${q.toString()}`, { scroll: false });
   };
 }
 
 export function DayPicker({ day, today }: { day: string; today: string }) {
   const go = useGo();
+  const t = useT();
   return (
     <label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--c-line)] bg-[var(--c-soft)] px-3 text-sm text-[var(--c-text2)]">
-      <span className="text-[var(--c-muted)]">Day</span>
+      <span className="text-[var(--c-muted)]">{t("Day")}</span>
       <input
         type="date"
         value={day}
@@ -45,8 +48,10 @@ export function DayPicker({ day, today }: { day: string; today: string }) {
 export type BarPoint = { day: string; value: number; lines: string[] };
 
 /** One series per day. Hover shows the details; tapping a bar opens that day at the top of the page. */
-export function DailyBars({ points, kind, selected, height = 220 }: { points: BarPoint[]; kind: "money" | "count"; selected?: string; height?: number }) {
+export function DailyBars({ points, kind, selected, height = 220, currency = "USD" }: { points: BarPoint[]; kind: "money" | "count"; selected?: string; height?: number; currency?: string }) {
   const go = useGo();
+  const t = useT();
+  const locale = useLocale();
   const [hover, setHover] = useState<number | null>(null);
   const W = 720;
   const H = height;
@@ -58,7 +63,12 @@ export function DailyBars({ points, kind, selected, height = 220 }: { points: Ba
     const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
     return { step, top: step * 3 };
   }, [max]);
-  const fmt = (v: number) => (kind === "money" ? (v >= 100000 ? `$${Math.round(v / 100000)}k` : `$${Math.round(v / 100)}`) : String(Math.round(v)));
+  const fmt = (v: number) => {
+    if (kind !== "money") return String(Math.round(v));
+    const major = currency === "LBP" ? v : v / 100;
+    const n = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(major);
+    return currency === "LBP" ? n : `$${n}`;
+  };
   const n = points.length;
   const slot = (W - pad.l - pad.r) / n;
   const bw = Math.max(3, Math.min(22, slot - 2));
@@ -87,7 +97,7 @@ export function DailyBars({ points, kind, selected, height = 220 }: { points: Ba
               {hgt > 0 && <path d={`M${x},${H - pad.b} V${top + Math.min(4, hgt)} Q${x},${top} ${x + Math.min(4, bw / 2)},${top} H${x + bw - Math.min(4, bw / 2)} Q${x + bw},${top} ${x + bw},${top + Math.min(4, hgt)} V${H - pad.b} Z`} fill={ORANGE} opacity={dim ? 0.45 : 1} />}
               {i % every === 0 && (
                 <text x={pad.l + slot * i + slot / 2} y={H - 8} textAnchor="middle" fontSize="11" style={{ fill: "var(--c-axis)" }}>
-                  {fmtDay(p.day)}
+                  {fmtDay(p.day, false, locale)}
                 </text>
               )}
               <rect
@@ -110,13 +120,13 @@ export function DailyBars({ points, kind, selected, height = 220 }: { points: Ba
           className="pointer-events-none absolute top-1 z-10 min-w-40 rounded-xl border border-white/10 bg-[#0c0a09]/95 px-3 py-2 text-xs text-white shadow-xl"
           style={{ left: `${Math.min(78, Math.max(2, ((pad.l + slot * hover) / W) * 100 - 8))}%` }}
         >
-          <div className="font-bold">{fmtDay(h.day, true)}</div>
+          <div className="font-bold">{fmtDay(h.day, true, locale)}</div>
           {h.lines.map((l) => (
             <div key={l} className="text-white/75">
               {l}
             </div>
           ))}
-          <div className="mt-1 text-[10px] text-white/60">Tap to open this day</div>
+          <div className="mt-1 text-[10px] text-white/60">{t("Tap to open this day")}</div>
         </div>
       )}
     </div>

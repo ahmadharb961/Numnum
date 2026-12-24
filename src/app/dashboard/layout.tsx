@@ -33,7 +33,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Light by default; "Dark mode" in the menu switches the whole dashboard (remembered per device).
   const dark = (await cookies()).get("nn_dash_theme")?.value === "dark";
   return (
-    <div className={cn("flow-root min-h-dvh", dark ? "admin-dark" : "bg-canvas")}>
+    <div className={cn("flow-root min-h-dvh", dark ? "admin-dark" : "admin-light bg-canvas")}>
       {ctx.asAdmin && (
         <form action="/admin/exit-restaurant" method="post" className="fixed inset-x-0 z-[70] mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-full bg-ink py-2 pe-2 ps-4 text-sm text-white shadow-lg" style={{ bottom: "calc(var(--safe-bottom) + 16px)" }}>
           <span className="truncate">
