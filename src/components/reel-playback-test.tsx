@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import type Hls from "hls.js";
 
-export type TestReel = { id: string; name: string; hls: string; poster: string | null };
+export type TestReel = { id: string; name: string; hls: string; mp4: string; poster: string | null };
 type Mode = "today" | "new";
 type Result = { startMs: number | null; freezes: number; frozenMs: number };
 type Player = { reel: TestReel; v: HTMLVideoElement; hls: Hls | null; warmed: boolean };
@@ -13,9 +13,8 @@ const START_LIMIT_MS = 20_000; // counted as "didn't start" after this
 const WALL_LIMIT_MS = 35_000; // one reel never takes longer than this
 const TICK_MS = 250;
 const FREEZE_MIN_MS = 500; // a stop shorter than this isn't counted as a freeze
-const NEW_AHEAD_SEC = 2; // New: the next reel loads once the reel on screen is playing with this much ready
 
-const LABEL: Record<Mode, string> = { today: "Today", new: "New" };
+const LABEL: Record<Mode, string> = { today: "Today (Cloudflare)", new: "Light MP4" };
 
 /**
  * How each way starts and loads ahead:
@@ -31,14 +30,6 @@ const sec = (ms: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const nativeHls = () => !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
 
-function aheadSec(v: HTMLVideoElement) {
-  for (let i = 0; i < v.buffered.length; i++) {
-    if (v.buffered.start(i) <= v.currentTime + 0.1 && v.buffered.end(i) >= v.currentTime) return v.buffered.end(i) - v.currentTime;
-  }
-  return 0;
-}
-const fullyLoaded = (v: HTMLVideoElement) => v.duration > 0 && v.buffered.length > 0 && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.5;
-
 async function makePlayer(reel: TestReel, mode: Mode, onScreen: boolean): Promise<Player> {
   const v = document.createElement("video");
   v.muted = true;
@@ -50,7 +41,10 @@ async function makePlayer(reel: TestReel, mode: Mode, onScreen: boolean): Promis
   if (!onScreen) v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
   if (reel.poster) v.poster = reel.poster;
   let hls: Hls | null = null;
-  if (nativeHls()) {
+  if (mode === "new") {
+    // The light way: one small ready-to-play MP4 file (TikTok-style encoding), straight from numnum.me.
+    v.src = reel.mp4;
+  } else if (nativeHls()) {
     v.src = `${reel.hls}?clientBandwidthHint=${START_HINT[mode]}`;
   } else {
     const { default: HlsLib } = await import("hls.js");
@@ -112,7 +106,7 @@ async function runFeed(box: HTMLDivElement, reels: TestReel[], mode: Mode, onRes
       onNow(`${LABEL[mode]} — ${reels[i].name}`);
       // The swipe: what's left behind stops (New) or stays loaded (Today: only the reel just left).
       for (const [j, p] of players) {
-        if (j < i - (mode === "today" ? 1 : 0)) {
+        if (j < i - 1) {
           destroy(p);
           players.delete(j);
         } else if (j < i) p.v.pause();
@@ -137,7 +131,7 @@ async function runFeed(box: HTMLDivElement, reels: TestReel[], mode: Mode, onRes
         await sleep(TICK_MS);
         const now = performance.now();
         // Loading ahead.
-        if (mode === "today") {
+        if (mode === "today" || mode === "new") {
           if (now - t0 > 250) {
             const next = await get(i + 1, false);
             if (next) warm(next);
@@ -146,9 +140,6 @@ async function runFeed(box: HTMLDivElement, reels: TestReel[], mode: Mode, onRes
               if (after) warm(after);
             }
           }
-        } else if (startMs != null && (aheadSec(p.v) >= NEW_AHEAD_SEC || fullyLoaded(p.v))) {
-          const next = await get(i + 1, false);
-          if (next) warm(next);
         }
         if (startMs == null) {
           if (p.v.currentTime > 0.1) {
@@ -232,7 +223,7 @@ export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
   return (
     <div className="mt-4 space-y-4">
       <p className="text-sm text-black/70">
-        Plays {reels.length} reels like the feed, {WATCH_SEC} seconds each then a swipe, muted: first the new way, then the way the app works today. Takes about 2–3 minutes. Keep the screen on and this page open.
+        Plays {reels.length} reels like the feed, {WATCH_SEC} seconds each then a swipe, muted: first the light MP4 files, then the Cloudflare videos the app plays today. Takes about 2–3 minutes. Keep the screen on and this page open.
       </p>
       <button type="button" onClick={run} disabled={running} className="w-full rounded-full bg-brand-500 px-5 py-3 font-semibold text-white disabled:opacity-50">
         {running ? "Testing…" : done ? "Run again" : "Start the test"}
