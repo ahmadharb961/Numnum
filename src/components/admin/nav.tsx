@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "@/components/link";
 import { useKeepLoaded } from "@/components/link-warmer";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, ClipboardList, Users, CreditCard, FileText, Flag, LayoutGrid, Menu, Scale, ScrollText, Settings, ShieldCheck, Store, Wallet, X, LogOut, Megaphone, Clapperboard, TvMinimalPlay } from "lucide-react";
+import { BarChart3, Bell, ClipboardList, Users, CreditCard, FileText, Flag, LayoutGrid, Menu, Scale, ScrollText, Settings, ShieldCheck, Store, Wallet, X, LogOut, Megaphone, Clapperboard, TvMinimalPlay, House } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/actions/auth";
 import { Logo } from "@/components/logo";
@@ -54,6 +54,9 @@ export function AdminNav({ counts, dark }: { counts: Record<string, number>; dar
         })}
       </nav>
       <div className="border-t border-white/10 p-3 pb-0">
+        <Link href="/" data-testid="admin-home-feed" className="flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-white/65 hover:bg-white/5">
+          <House className="h-[18px] w-[18px]" /> Home feed
+        </Link>
         <AdminThemeToggle dark={dark} />
       </div>
       <form action={logoutAction} className="p-3 pt-0">
