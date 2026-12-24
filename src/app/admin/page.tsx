@@ -19,24 +19,24 @@ const pct = (a: number, b: number) => (b ? (a - b) / b : a ? 1 : 0);
 const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
 function Delta({ now, before, label }: { now: number; before: number; label: string }) {
-  if (!now && !before) return <span className="text-xs text-white/60">no change {label}</span>;
+  if (!now && !before) return <span className="text-xs text-[var(--c-muted)]">no change {label}</span>;
   const p = pct(now, before);
   const up = p >= 0;
   return (
-    <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold", up ? "text-emerald-400" : "text-red-400")}>
+    <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold", up ? "text-[var(--c-up)]" : "text-[var(--c-down)]")}>
       {up ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
-      {before ? `${Math.abs(Math.round(p * 100))}%` : "new"} <span className="font-medium text-white/60">{label}</span>
+      {before ? `${Math.abs(Math.round(p * 100))}%` : "new"} <span className="font-medium text-[var(--c-muted)]">{label}</span>
     </span>
   );
 }
 
 function Card({ title, sub, children, className, action }: { title: string; sub?: string; children: React.ReactNode; className?: string; action?: React.ReactNode }) {
   return (
-    <section className={cn("rounded-2xl border border-white/10 bg-[#1b1714] p-5", className)}>
+    <section className={cn("rounded-2xl border border-[var(--c-line)] bg-[var(--c-card)] p-5", className)}>
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
           <h2 className="text-base font-extrabold">{title}</h2>
-          {sub && <p className="text-xs text-white/50">{sub}</p>}
+          {sub && <p className="text-xs text-[var(--c-muted)]">{sub}</p>}
         </div>
         {action}
       </div>
@@ -48,11 +48,11 @@ function Card({ title, sub, children, className, action }: { title: string; sub?
 type M = { commissionCents: number; gmvCents: number; orders: number; adCents: number; billable: number };
 function MoneyTile({ label, m, cmp, cmpLabel, hero, testid }: { label: string; m: M; cmp?: M; cmpLabel?: string; hero?: boolean; testid?: string }) {
   return (
-    <div className={cn("rounded-2xl border p-5", hero ? "border-[#e76624]/50 bg-gradient-to-br from-[#e76624]/25 to-[#1b1714]" : "border-white/10 bg-[#1b1714]")} data-testid={testid}>
-      <div className="text-xs font-bold uppercase tracking-wider text-white/60">{label}</div>
+    <div className={cn("rounded-2xl border p-5", hero ? "border-[#e76624]/50 bg-gradient-to-br from-[#e76624]/25 to-[var(--c-card)]" : "border-[var(--c-line)] bg-[var(--c-card)]")} data-testid={testid}>
+      <div className="text-xs font-bold uppercase tracking-wider text-[var(--c-muted)]">{label}</div>
       <div className={cn("mt-1 font-black tabular-nums tracking-tight", hero ? "text-4xl" : "text-3xl")}>{money(m.commissionCents)}</div>
-      <div className="text-xs text-white/55">commission earned</div>
-      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-white/70">
+      <div className="text-xs text-[var(--c-muted)]">commission earned</div>
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--c-text2)]">
         <span>{m.orders} orders</span>
         <span>{money(m.gmvCents)} sales</span>
         {m.adCents > 0 && <span>+ {money(m.adCents)} ads</span>}
@@ -67,7 +67,7 @@ function MoneyTile({ label, m, cmp, cmpLabel, hero, testid }: { label: string; m
 }
 
 function Rank({ i }: { i: number }) {
-  return <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-black", i === 0 ? "bg-[#e76624] text-white" : "bg-white/10 text-white/70")}>{i + 1}</span>;
+  return <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-black", i === 0 ? "bg-[#d93d0b] text-white" : "bg-[var(--c-soft2)] text-[var(--c-text2)]")}>{i + 1}</span>;
 }
 
 export default async function AdminOverview({ searchParams }: { searchParams: Promise<{ range?: string; day?: string }> }) {
@@ -121,18 +121,18 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
   const conv = steps[0].n ? Math.min(1, steps[4].n / steps[0].n) : 0;
 
   return (
-    <div className="min-h-dvh bg-[#110e0c] text-white" data-testid="ceo-overview">
+    <div className="ceo min-h-dvh bg-[var(--c-bg)] text-[var(--c-text)]" data-testid="ceo-overview">
       <div className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 lg:px-8">
         {/* Header and filters */}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-black tracking-tight">Overview</h1>
-            <p className="text-sm text-white/55">numnum at a glance · {dayLabel(o.today)} · Beirut time</p>
+            <p className="text-sm text-[var(--c-muted)]">numnum at a glance · {dayLabel(o.today)} · Beirut time</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-xl border border-white/10 bg-white/5 p-1">
+            <div className="flex rounded-xl border border-[var(--c-line)] bg-[var(--c-soft)] p-1">
               {RANGES.map((r) => (
-                <Link key={r} href={q({ range: r === 30 ? null : r })} scroll={false} className={cn("rounded-lg px-3 py-1.5 text-sm font-bold", r === range ? "bg-[#e76624] text-white" : "text-white/65 hover:text-white")}>
+                <Link key={r} href={q({ range: r === 30 ? null : r })} scroll={false} className={cn("rounded-lg px-3 py-1.5 text-sm font-bold", r === range ? "bg-[#d93d0b] text-white" : "text-[var(--c-text2)] hover:text-[var(--c-text)]")}>
                   {r} days
                 </Link>
               ))}
@@ -148,7 +148,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
           {picked && day ? (
             <div className="relative">
               <MoneyTile label={dayLabel(day)} m={picked} cmp={pickedBefore ?? undefined} cmpLabel="vs same day last week" testid="ceo-picked" />
-              <Link href={q({ day: null })} scroll={false} className="absolute end-3 top-3 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white/70 hover:bg-white/20">
+              <Link href={q({ day: null })} scroll={false} className="absolute end-3 top-3 rounded-full bg-[var(--c-soft2)] px-2 py-0.5 text-[11px] font-bold text-[var(--c-text2)] hover:bg-[var(--c-soft2)]">
                 Clear
               </Link>
             </div>
@@ -157,14 +157,14 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
           )}
           <MoneyTile label="This month so far" m={o.mtd} cmp={o.lastMtd} cmpLabel="vs same point last month" />
         </div>
-        <p className="mt-2 text-xs text-white/60">Tip: pick any day above, or tap a bar in the charts, to see what numnum earned that day.</p>
+        <p className="mt-2 text-xs text-[var(--c-muted)]">Tip: pick any day above, or tap a bar in the charts, to see what numnum earned that day.</p>
 
         {/* Live */}
-        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Right now</h2>
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-[var(--c-text2)]">Right now</h2>
         <LivePanel />
 
         {/* Money and orders over time */}
-        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Last {range} days</h2>
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-[var(--c-text2)]">Last {range} days</h2>
         <div className="grid gap-3 lg:grid-cols-3">
           <Card title="Commission per day" sub={`${money(o.period.commissionCents)} in ${range} days`} className="lg:col-span-2">
             <DailyBars
@@ -175,7 +175,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
           </Card>
           <Card title="Revenue" sub={`Last ${range} days`}>
             <div className="text-4xl font-black tabular-nums">{money(revenue)}</div>
-            <div className="mb-4 text-xs text-white/50">numnum revenue</div>
+            <div className="mb-4 text-xs text-[var(--c-muted)]">numnum revenue</div>
             <dl className="space-y-2.5 text-sm">
               {[
                 ["Commission", money(o.period.commissionCents)],
@@ -185,8 +185,8 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                 ["Commission per order", money(avgCommission)],
                 ["Commission rate", `${settings.defaultCommissionRateBps / 100}%`],
               ].map(([k, v]) => (
-                <div key={k} className="flex justify-between border-b border-white/5 pb-2 last:border-0">
-                  <dt className="text-white/60">{k}</dt>
+                <div key={k} className="flex justify-between border-b border-[var(--c-line)] pb-2 last:border-0">
+                  <dt className="text-[var(--c-muted)]">{k}</dt>
                   <dd className="font-bold tabular-nums">{v}</dd>
                 </div>
               ))}
@@ -202,24 +202,24 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
           <Card title="How orders ended" sub={`Last ${range} days`}>
             <div className="flex items-center gap-4">
               <svg viewBox="0 0 36 36" className="h-24 w-24 -rotate-90">
-                <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="3.2" />
+                <circle cx="18" cy="18" r="15.9" fill="none" style={{ stroke: "var(--c-soft2)" }} strokeWidth="3.2" />
                 <circle cx="18" cy="18" r="15.9" fill="none" stroke="#0aac23" strokeWidth="3.2" strokeLinecap="round" strokeDasharray={`${(o.fulfillment ?? 0) * 100} 100`} pathLength={100} />
               </svg>
               <div>
                 <div className="text-3xl font-black tabular-nums">{o.fulfillment == null ? "–" : `${Math.round(o.fulfillment * 100)}%`}</div>
-                <div className="text-xs text-white/55">of finished orders were completed</div>
+                <div className="text-xs text-[var(--c-muted)]">of finished orders were completed</div>
               </div>
             </div>
             <ul className="mt-4 space-y-2.5">
               {statusRows.map((r) => (
                 <li key={r.k} className="text-sm">
                   <div className="flex justify-between">
-                    <span className="flex items-center gap-2 text-white/75">
+                    <span className="flex items-center gap-2 text-[var(--c-text2)]">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: r.c }} />
                       {r.k}
                     </span>
                     <span className="font-bold tabular-nums">
-                      {r.n} <span className="font-normal text-white/60">{statusTotal ? `${Math.round((r.n / statusTotal) * 100)}%` : ""}</span>
+                      {r.n} <span className="font-normal text-[var(--c-muted)]">{statusTotal ? `${Math.round((r.n / statusTotal) * 100)}%` : ""}</span>
                     </span>
                   </div>
                 </li>
@@ -239,26 +239,26 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
               {steps.map((s, i) => (
                 <li key={s.label}>
                   <div className="flex justify-between text-sm">
-                    <span className="text-white/75">{s.label}</span>
+                    <span className="text-[var(--c-text2)]">{s.label}</span>
                     <span className="font-bold tabular-nums">
                       {s.n}
-                      {i > 0 && steps[0].n > 0 && <span className="ms-1 text-xs font-normal text-white/60">{Math.min(100, Math.round((s.n / steps[0].n) * 100))}%</span>}
+                      {i > 0 && steps[0].n > 0 && <span className="ms-1 text-xs font-normal text-[var(--c-muted)]">{Math.min(100, Math.round((s.n / steps[0].n) * 100))}%</span>}
                     </span>
                   </div>
-                  <div className="mt-1 h-2 rounded-full bg-white/10">
+                  <div className="mt-1 h-2 rounded-full bg-[var(--c-soft2)]">
                     <div className="h-2 rounded-full bg-[#e76624]" style={{ width: `${steps[0].n ? Math.min(100, Math.max(2, (s.n / steps[0].n) * 100)) : 0}%` }} />
                   </div>
                 </li>
               ))}
             </ul>
             <p className="mt-4 text-sm">
-              <b className="text-2xl font-black">{(conv * 100).toFixed(1)}%</b> <span className="text-white/55">of visitors ordered</span>
+              <b className="text-2xl font-black">{(conv * 100).toFixed(1)}%</b> <span className="text-[var(--c-muted)]">of visitors ordered</span>
             </p>
           </Card>
         </div>
 
         {/* Leaderboards */}
-        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Top performers · last {range} days</h2>
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-[var(--c-text2)]">Top performers · last {range} days</h2>
         <div className="grid gap-3 lg:grid-cols-3">
           <Card title="Restaurants" sub="By commission, then orders">
             <ul className="space-y-3" data-testid="top-restaurants">
@@ -266,19 +266,19 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                 <li key={r.id} className="flex items-center gap-3">
                   <Rank i={i} />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {r.logo ? <img src={r.logo} alt="" className="h-9 w-9 rounded-full object-cover" /> : <Store className="h-9 w-9 rounded-full bg-white/10 p-2 text-white/50" />}
+                  {r.logo ? <img src={r.logo} alt="" className="h-9 w-9 rounded-full object-cover" /> : <Store className="h-9 w-9 rounded-full bg-[var(--c-soft2)] p-2 text-[var(--c-muted)]" />}
                   <div className="min-w-0 flex-1">
-                    <Link href={`/admin/restaurants/${r.id}`} className="block truncate font-bold hover:text-[#ff9a5c]">
+                    <Link href={`/admin/restaurants/${r.id}`} className="block truncate font-bold hover:text-[var(--c-accent)]">
                       {r.name}
                     </Link>
-                    <div className="text-[11px] text-white/55">
+                    <div className="text-[11px] text-[var(--c-muted)]">
                       {r.orders} orders · {compactNumber(r.views)} views · {money(r.sales)} sales
                     </div>
                   </div>
                   <div className="text-end font-black tabular-nums">{money(r.commission)}</div>
                 </li>
               ))}
-              {!top.restaurants.length && <li className="text-sm text-white/50">No live restaurants yet.</li>}
+              {!top.restaurants.length && <li className="text-sm text-[var(--c-muted)]">No live restaurants yet.</li>}
             </ul>
           </Card>
           <Card title="Reels" sub="By orders they brought, then views">
@@ -287,10 +287,10 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                 <li key={r.id} className="flex items-center gap-3">
                   <Rank i={i} />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {r.poster ? <img src={r.poster} alt="" className="h-12 w-9 rounded-md object-cover" /> : <Clapperboard className="h-12 w-9 rounded-md bg-white/10 p-2 text-white/50" />}
+                  {r.poster ? <img src={r.poster} alt="" className="h-12 w-9 rounded-md object-cover" /> : <Clapperboard className="h-12 w-9 rounded-md bg-[var(--c-soft2)] p-2 text-[var(--c-muted)]" />}
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-bold">{r.dish}</div>
-                    <div className="truncate text-[11px] text-white/55">
+                    <div className="truncate text-[11px] text-[var(--c-muted)]">
                       {r.restaurant}
                       {r.creator ? ` · by ${r.creator}` : ""}
                     </div>
@@ -300,14 +300,14 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                       <ShoppingBag className="me-0.5 inline h-3 w-3" />
                       {r.orders}
                     </div>
-                    <div className="text-white/55 tabular-nums">
+                    <div className="text-[var(--c-muted)] tabular-nums">
                       <Eye className="me-0.5 inline h-3 w-3" />
                       {compactNumber(r.views)}
                     </div>
                   </div>
                 </li>
               ))}
-              {!top.reels.length && <li className="text-sm text-white/50">No published reels yet.</li>}
+              {!top.reels.length && <li className="text-sm text-[var(--c-muted)]">No published reels yet.</li>}
             </ul>
           </Card>
           <Card title="Food creators" sub="By orders from their reels, then views">
@@ -316,10 +316,10 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                 <li key={c.id} className="flex items-center gap-3">
                   <Rank i={i} />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {c.avatar ? <img src={c.avatar} alt="" className="h-9 w-9 rounded-full object-cover" /> : <Users className="h-9 w-9 rounded-full bg-white/10 p-2 text-white/50" />}
+                  {c.avatar ? <img src={c.avatar} alt="" className="h-9 w-9 rounded-full object-cover" /> : <Users className="h-9 w-9 rounded-full bg-[var(--c-soft2)] p-2 text-[var(--c-muted)]" />}
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-bold">{c.name}</div>
-                    <div className="text-[11px] text-white/55">
+                    <div className="text-[11px] text-[var(--c-muted)]">
                       @{c.handle} · {c.reels} reels · {compactNumber(c.followers)} followers
                     </div>
                   </div>
@@ -328,20 +328,20 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                       <ShoppingBag className="me-0.5 inline h-3 w-3" />
                       {c.orders}
                     </div>
-                    <div className="text-white/55 tabular-nums">
+                    <div className="text-[var(--c-muted)] tabular-nums">
                       <Eye className="me-0.5 inline h-3 w-3" />
                       {compactNumber(c.views)}
                     </div>
                   </div>
                 </li>
               ))}
-              {!top.creators.length && <li className="text-sm text-white/50">No approved creators yet.</li>}
+              {!top.creators.length && <li className="text-sm text-[var(--c-muted)]">No approved creators yet.</li>}
             </ul>
           </Card>
         </div>
 
         {/* Growth */}
-        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Growth · last {range} days vs the {range} before</h2>
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-[var(--c-text2)]">Growth · last {range} days vs the {range} before</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {[
             { k: "New customer accounts", v: g.users, b: g.usersPrev, Icon: Users },
@@ -350,10 +350,10 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
             { k: "Phones that ordered", v: g.buyers, b: null, Icon: ShoppingBag },
             { k: "App phones active", v: g.activeApps, b: null, Icon: BadgeCheck },
           ].map(({ k, v, b, Icon }) => (
-            <div key={k} className="rounded-2xl border border-white/10 bg-[#1b1714] p-4">
-              <Icon className="h-5 w-5 text-[#ff9a5c]" />
+            <div key={k} className="rounded-2xl border border-[var(--c-line)] bg-[var(--c-card)] p-4">
+              <Icon className="h-5 w-5 text-[var(--c-accent)]" />
               <div className="mt-2 text-3xl font-black tabular-nums">{compactNumber(v)}</div>
-              <div className="text-xs text-white/60">{k}</div>
+              <div className="text-xs text-[var(--c-muted)]">{k}</div>
               {b != null && (
                 <div className="mt-1">
                   <Delta now={v} before={b} label="vs before" />
@@ -368,15 +368,15 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
               {o.topAreas.map((a) => (
                 <li key={a.area} className="text-sm">
                   <div className="flex justify-between">
-                    <span className="text-white/75">{a.area}</span>
+                    <span className="text-[var(--c-text2)]">{a.area}</span>
                     <span className="font-bold tabular-nums">{a.n}</span>
                   </div>
-                  <div className="mt-1 h-1.5 rounded-full bg-white/10">
+                  <div className="mt-1 h-1.5 rounded-full bg-[var(--c-soft2)]">
                     <div className="h-1.5 rounded-full bg-[#e76624]" style={{ width: `${(a.n / Math.max(1, o.topAreas[0]?.n ?? 1)) * 100}%` }} />
                   </div>
                 </li>
               ))}
-              {!o.topAreas.length && <li className="text-sm text-white/50">No orders yet.</li>}
+              {!o.topAreas.length && <li className="text-sm text-[var(--c-muted)]">No orders yet.</li>}
             </ul>
           </Card>
           <Card title="Store apps" sub="Phones that opened the numnum app">
@@ -387,10 +387,10 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                 ["Notifications on", apps.android.notifications + apps.ios.notifications, `${apps.android.notifications} Android · ${apps.ios.notifications} iPhone`],
                 ["Logged-in app users", apps.loggedIn, `last ${apps.activeDays} days`],
               ].map(([k, v, s]) => (
-                <div key={k as string} className="rounded-xl bg-white/5 p-3">
+                <div key={k as string} className="rounded-xl bg-[var(--c-soft)] p-3">
                   <div className="text-2xl font-black tabular-nums">{compactNumber(v as number)}</div>
-                  <div className="text-xs font-semibold text-white/70">{k}</div>
-                  <div className="text-[10px] text-white/60">{s}</div>
+                  <div className="text-xs font-semibold text-[var(--c-text2)]">{k}</div>
+                  <div className="text-[10px] text-[var(--c-muted)]">{s}</div>
                 </div>
               ))}
             </div>
@@ -402,35 +402,35 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                 ["Overdue invoices", String(o.overdue)],
                 ["Verified payments (all time)", money(o.verifiedCents)],
               ].map(([k, v]) => (
-                <div key={k} className="flex justify-between border-b border-white/5 pb-2 last:border-0">
-                  <dt className="text-white/60">{k}</dt>
-                  <dd className={cn("font-bold tabular-nums", k === "Overdue invoices" && o.overdue ? "text-red-400" : "")}>{v}</dd>
+                <div key={k} className="flex justify-between border-b border-[var(--c-line)] pb-2 last:border-0">
+                  <dt className="text-[var(--c-muted)]">{k}</dt>
+                  <dd className={cn("font-bold tabular-nums", k === "Overdue invoices" && o.overdue ? "text-[var(--c-down)]" : "")}>{v}</dd>
                 </div>
               ))}
             </dl>
-            <Link href="/admin/invoices" className="mt-3 inline-block text-sm font-bold text-[#ff9a5c]">
+            <Link href="/admin/invoices" className="mt-3 inline-block text-sm font-bold text-[var(--c-accent)]">
               Open invoices →
             </Link>
           </Card>
         </div>
 
         {/* What you're missing */}
-        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Needs your attention</h2>
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-[var(--c-text2)]">Needs your attention</h2>
         <div className="grid gap-3 lg:grid-cols-3">
           <Card title="To do and missed opportunities" className="lg:col-span-2">
             {missing.length ? (
               <ul className="grid gap-2 sm:grid-cols-2" data-testid="attention">
                 {missing.map((m) => (
                   <li key={m.text}>
-                    <Link href={m.href} className="flex items-center gap-3 rounded-xl bg-white/5 p-3 hover:bg-white/10">
-                      <span className={cn("grid h-9 min-w-9 place-items-center rounded-lg px-2 text-base font-black", m.urgent ? "bg-[#e76624] text-white" : "bg-white/10 text-white")}>{m.n}</span>
-                      <span className="text-sm text-white/80">{m.text}</span>
+                    <Link href={m.href} className="flex items-center gap-3 rounded-xl bg-[var(--c-soft)] p-3 hover:bg-[var(--c-soft2)]">
+                      <span className={cn("grid h-9 min-w-9 place-items-center rounded-lg px-2 text-base font-black", m.urgent ? "bg-[#d93d0b] text-white" : "bg-[var(--c-soft2)] text-[var(--c-text)]")}>{m.n}</span>
+                      <span className="text-sm text-[var(--c-text2)]">{m.text}</span>
                     </Link>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-white/55">Nothing waiting on you. 🎉</p>
+              <p className="text-sm text-[var(--c-muted)]">Nothing waiting on you. 🎉</p>
             )}
           </Card>
           <Card title="Restaurants with no orders" sub={`Last ${range} days: call them`}>
@@ -438,36 +438,36 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
               <ul className="space-y-2 text-sm">
                 {quiet.map((r) => (
                   <li key={r.id} className="flex justify-between gap-2">
-                    <Link href={`/admin/restaurants/${r.id}`} className="truncate font-semibold hover:text-[#ff9a5c]">
+                    <Link href={`/admin/restaurants/${r.id}`} className="truncate font-semibold hover:text-[var(--c-accent)]">
                       {r.displayName}
                     </Link>
-                    <span className={cn("text-xs", r.orderingEnabled ? "text-white/60" : "text-red-400")}>{r.orderingEnabled ? "online" : "offline"}</span>
+                    <span className={cn("text-xs", r.orderingEnabled ? "text-[var(--c-muted)]" : "text-[var(--c-down)]")}>{r.orderingEnabled ? "online" : "offline"}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-white/55">Every live restaurant got orders.</p>
+              <p className="text-sm text-[var(--c-muted)]">Every live restaurant got orders.</p>
             )}
           </Card>
         </div>
 
         {suspicious.length > 0 && (
           <Card title="Suspicious activity" sub={`≥${Math.round(settings.suspiciousRejectRate * 100)}% of orders rejected or not delivered (30 days, min 5), or customers disagreed 2+ times`} className="mt-3">
-            <ul className="divide-y divide-white/5 text-sm">
+            <ul className="divide-y divide-[var(--c-line)] text-sm">
               {suspicious.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <Link href={`/admin/restaurants/${s.id}`} className="flex items-center gap-2 font-bold hover:text-[#ff9a5c]">
-                    <AlertTriangle className="h-4 w-4 text-red-400" /> {s.name}
+                  <Link href={`/admin/restaurants/${s.id}`} className="flex items-center gap-2 font-bold hover:text-[var(--c-accent)]">
+                    <AlertTriangle className="h-4 w-4 text-[var(--c-down)]" /> {s.name}
                   </Link>
-                  <span className="text-white/65">
-                    {s.total} orders · {s.rejected} rejected · {s.failed} not delivered · {s.contradicted} disputed · <b className="text-red-400">{Math.round(s.rate * 100)}%</b>
+                  <span className="text-[var(--c-text2)]">
+                    {s.total} orders · {s.rejected} rejected · {s.failed} not delivered · {s.contradicted} disputed · <b className="text-[var(--c-down)]">{Math.round(s.rate * 100)}%</b>
                   </span>
                 </li>
               ))}
             </ul>
           </Card>
         )}
-        <p className="mt-6 flex items-center gap-1.5 text-xs text-white/60">
+        <p className="mt-6 flex items-center gap-1.5 text-xs text-[var(--c-muted)]">
           <CircleDollarSign className="h-3.5 w-3.5" /> Commission is counted on the day the order became billable. Voided commissions are left out.
         </p>
       </div>
