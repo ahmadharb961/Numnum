@@ -80,11 +80,28 @@ export function previousPage(): string | null {
 
 /** Back to the previous numnum page, or to `fallback` when there's none. */
 export function goBack(router: { back: () => void; push: (href: string) => void }, fallback = "/") {
-  const prev = previousPage();
+  const here = typeof window === "undefined" ? "" : window.location.pathname;
+  let prev = previousPage();
+  // Never back "down" into a page below this one: that's the page we came up from, and returning to
+  // it would bounce between the two forever.
+  if (prev && here && (prev === here || prev.startsWith(here + "/"))) prev = null;
   if (!prev) return router.push(fallback);
   const raw = read(RAW);
   if (raw[raw.length - 2] === prev) router.back();
   else router.push(prev);
+}
+
+/**
+ * Back that can never loop: to the previous numnum page unless that page sits below this one (a
+ * detail page you came up from), else one level up. Coming up from a detail page and pressing Back
+ * again therefore keeps going up instead of returning to the detail page.
+ */
+export function goUp(router: { back: () => void; push: (href: string) => void }, pathname: string, parent: string) {
+  const prev = previousPage();
+  const raw = read(RAW);
+  const target = prev && prev !== pathname && !prev.startsWith(pathname + "/") ? prev : parent;
+  if (raw[raw.length - 2] === target) router.back();
+  else router.push(target);
 }
 
 export function BackButton({ fallback = "/", className = "-ms-2 grid h-10 w-10 place-items-center rounded-full hover:bg-black/5" }: { fallback?: string; className?: string }) {
