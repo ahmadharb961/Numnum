@@ -23,6 +23,8 @@ export default async function CreatorLayout({ children }: { children: React.Reac
         </form>
       )}
       {children}
+      {/* Room under the page so the bar never covers its last lines. */}
+      {me?.asAdmin && <div aria-hidden className="h-16" />}
     </>
   );
 }
