@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Users } from "lucide-react";
-import { requireUser } from "@/server/auth";
+import { requireCreatorUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { followerName } from "@/server/creators";
 import { PageHeader } from "@/components/customer/page-header";
@@ -20,7 +20,7 @@ const SHOW = 500;
 /** Who follows the creator, newest first (only the creator sees this). */
 export default async function CreatorFollowersPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const [t, lang, sp] = await Promise.all([getT(), getLocale(), searchParams]);
-  const me = await requireUser("/creator/followers");
+  const me = await requireCreatorUser("/creator/followers");
   const c = await prisma.creator.findUnique({ where: { userId: me.id }, select: { id: true, status: true, followerCount: true } });
   if (!c || c.status === "PENDING" || c.status === "DECLINED") redirect("/creator/apply");
   const rows = await prisma.creatorFollow.findMany({

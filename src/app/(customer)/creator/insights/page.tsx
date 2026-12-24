@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/link";
 import { redirect } from "next/navigation";
 import { Eye, Heart, MousePointerClick, Send, ShoppingBag, Users } from "lucide-react";
-import { requireUser } from "@/server/auth";
+import { requireCreatorUser } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { creatorInsights, parseRange } from "@/server/insights";
 import { creatorResults, recentCreatorOrders } from "@/server/creator-results";
@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /** A creator's numbers: big totals, the daily trend, then each reel. */
 export default async function CreatorInsightsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const t = await getT();
-  const me = await requireUser("/creator/insights");
+  const me = await requireCreatorUser("/creator/insights");
   const c = await prisma.creator.findUnique({ where: { userId: me.id }, select: { id: true, status: true, handle: true, shareResults: true } });
   if (c?.status !== "APPROVED" && c?.status !== "SUSPENDED") redirect("/creator");
   const sp = await searchParams;
