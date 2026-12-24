@@ -215,3 +215,73 @@ export async function restoLive(rid: string, slug: string, now = new Date()) {
     latest: latest.map((o) => ({ ...o, createdAt: o.createdAt.toISOString() })),
   };
 }
+
+/** The six quick extras: top extras, dishes ordered together, menu score, badges, goal progress, comparison. */
+export async function restoExtras(rid: string, range: number, now = new Date()) {
+  const today = beirutToday(now);
+  const from = beirutDayStart(addDays(today, -(range - 1)));
+  const week = new Date(now.getTime() - 7 * 86_400_000);
+  const d30 = new Date(now.getTime() - 30 * 86_400_000);
+  const monthStart = beirutDayStart(`${today.slice(0, 7)}-01`);
+  const [extras, pairs, items, reelItems, weekOrders, restaurant, month, mine, everyone] = await Promise.all([
+    prisma.$queryRaw<{ name: string; n: number }[]>`
+      SELECT c."optionName" AS name, sum(oi.quantity)::int AS n
+      FROM order_item_customizations c JOIN order_items oi ON oi.id = c."orderItemId" JOIN orders o ON o.id = oi."orderId"
+      WHERE o."restaurantId" = ${rid} AND o.status = 'COMPLETED' AND o."createdAt" >= ${from}
+      GROUP BY 1 ORDER BY 2 DESC LIMIT 5`,
+    prisma.$queryRaw<{ a: string; b: string; n: number }[]>`
+      SELECT x.name AS a, y.name AS b, count(DISTINCT x."orderId")::int AS n
+      FROM order_items x JOIN order_items y ON y."orderId" = x."orderId" AND x.name < y.name
+      JOIN orders o ON o.id = x."orderId"
+      WHERE o."restaurantId" = ${rid} AND o.status = 'COMPLETED' AND o."createdAt" >= ${from}
+      GROUP BY 1, 2 HAVING count(DISTINCT x."orderId") >= 2 ORDER BY 3 DESC LIMIT 4`,
+    prisma.menuItem.findMany({ where: { restaurantId: rid, archived: false }, select: { id: true, description: true, _count: { select: { images: true, customizations: true } } } }),
+    prisma.reel.findMany({ where: { restaurantId: rid, status: "READY", visibility: "PUBLISHED" }, select: { menuItemId: true }, distinct: ["menuItemId"] }),
+    prisma.order.findMany({ where: { restaurantId: rid, createdAt: { gte: week } }, select: { status: true, createdAt: true, acceptedAt: true } }),
+    prisma.restaurant.findUnique({ where: { id: rid }, select: { ratingAvg: true, ratingCount: true, goalKind: true, goalTarget: true, currency: true } }),
+    prisma.order.aggregate({ where: { restaurantId: rid, status: "COMPLETED", createdAt: { gte: monthStart } }, _sum: { totalCents: true }, _count: true }),
+    compareRow(rid, d30),
+    compareRow(null, d30),
+  ]);
+
+  // Menu score: photo, description, reel and options per dish.
+  const withReel = new Set(reelItems.map((r) => r.menuItemId));
+  const total = items.length || 1;
+  const parts = {
+    photos: items.filter((i) => i._count.images > 0).length,
+    descriptions: items.filter((i) => (i.description ?? "").trim().length >= 15).length,
+    reels: items.filter((i) => withReel.has(i.id)).length,
+    options: items.filter((i) => i._count.customizations > 0).length,
+  };
+  const score = items.length ? Math.round(((parts.photos * 0.4 + parts.descriptions * 0.25 + parts.reels * 0.25 + parts.options * 0.1) / total) * 100) : 0;
+
+  // Badges from the last 7 days and the rating.
+  const accepted = weekOrders.filter((o) => o.acceptedAt);
+  const badges: { key: string; title: string; sub: string }[] = [];
+  if (accepted.length >= 3 && accepted.every((o) => o.acceptedAt!.getTime() - o.createdAt.getTime() <= 3 * 60_000)) badges.push({ key: "fast", title: "Fast responder", sub: "Every order accepted in under 3 minutes this week" });
+  if (weekOrders.length >= 3 && !weekOrders.some((o) => o.status === "REJECTED")) badges.push({ key: "reliable", title: "Always says yes", sub: "No rejected orders in 7 days" });
+  if ((restaurant?.ratingCount ?? 0) >= 5 && (restaurant?.ratingAvg ?? 0) >= 4.5) badges.push({ key: "loved", title: "Customers love you", sub: "Rated 4.5★ or more" });
+  if (weekOrders.filter((o) => o.status === "COMPLETED").length >= 20) badges.push({ key: "busy", title: "On fire", sub: "20+ completed orders this week" });
+
+  const goal =
+    restaurant?.goalKind && restaurant.goalTarget
+      ? { kind: restaurant.goalKind as "ORDERS" | "SALES", target: restaurant.goalTarget, current: restaurant.goalKind === "ORDERS" ? month._count : month._sum.totalCents ?? 0 }
+      : null;
+
+  return { extras, pairs, menu: { score, total: items.length, ...parts }, badges, goal, compare: { mine, everyone } };
+}
+
+/** Accept time, average order and rejection rate for one restaurant, or the average across live restaurants. */
+async function compareRow(rid: string | null, since: Date) {
+  const rows = await prisma.$queryRaw<{ accept: number | null; avg: number | null; rejected: number; finished: number; restaurants: number }[]>`
+    SELECT avg(extract(epoch FROM ("acceptedAt" - "createdAt")) / 60) FILTER (WHERE "acceptedAt" IS NOT NULL) AS accept,
+      avg("totalCents") FILTER (WHERE status = 'COMPLETED' AND currency = 'USD') AS avg,
+      count(*) FILTER (WHERE status = 'REJECTED')::int AS rejected,
+      count(*) FILTER (WHERE status IN ('COMPLETED', 'REJECTED', 'CANCELED', 'FAILED'))::int AS finished,
+      count(DISTINCT "restaurantId")::int AS restaurants
+    FROM orders WHERE "createdAt" >= ${since} AND (${rid}::text IS NULL OR "restaurantId" = ${rid})`;
+  const r = rows[0];
+  return { acceptMin: r?.accept ?? null, avgCents: r?.avg != null ? Math.round(r.avg) : null, rejectRate: r && r.finished ? r.rejected / r.finished : null, restaurants: r?.restaurants ?? 0 };
+}
+
+export type RestoExtras = Awaited<ReturnType<typeof restoExtras>>;

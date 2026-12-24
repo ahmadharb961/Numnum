@@ -231,6 +231,9 @@ model Restaurant {
   agreementVersion    String?
   agreementAcceptedBy String?
   orderingEnabled     Boolean            @default(false) // "accepting orders" switch
+  // Monthly goal the restaurant sets on its overview: "ORDERS" or "SALES" (minor units), and the target.
+  goalKind            String?
+  goalTarget          Int?
   avgPrepMinutes      Int                @default(30)
   restrictReels       Boolean            @default(false)
   restrictPromotion   Boolean            @default(false)

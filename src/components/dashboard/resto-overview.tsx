@@ -1,7 +1,8 @@
 import Link from "@/components/link";
-import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Camera, Clock, Film, Lightbulb, Power, Sparkles, Star, TrendingDown, UserMinus, Users } from "lucide-react";
+import { AlertTriangle, Award, Download, Plus, ArrowDownRight, ArrowRight, ArrowUpRight, Camera, Clock, Film, Lightbulb, Power, Sparkles, Star, TrendingDown, UserMinus, Users } from "lucide-react";
 import { prisma } from "@/server/db";
-import { restoDayMoney, restoLive, restoOverview, offlineInBusyHours, offlineLog, busySlots, type RMoney } from "@/server/resto-overview";
+import { restoDayMoney, restoExtras, restoLive, restoOverview, offlineInBusyHours, offlineLog, busySlots, type RMoney } from "@/server/resto-overview";
+import { GoalCard } from "@/components/dashboard/goal-card";
 import { DailyBars, DayPicker } from "@/components/admin/ceo";
 import { RestoLivePanel } from "@/components/dashboard/resto-live";
 import { formatMoney } from "@/lib/money";
@@ -63,8 +64,8 @@ function MoneyTile({ t, label, m, cur, cmp, cmpLabel, hero, testid }: { t: T; la
 type Tip = { Icon: typeof Lightbulb; text: string; href: string; cta: string; urgent?: boolean };
 
 /** The restaurant's own overview, below the header. Everything loads in one round of parallel queries. */
-export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day, owner, online, orderingReady }: { t: T; locale: string; rid: string; slug: string; cur: string; range: number; day?: string; owner: boolean; online: boolean; orderingReady: boolean }) {
-  const [o, live, picked, noPhoto, reelCount, topReels, offLog] = await Promise.all([
+export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day, owner, manager, online, orderingReady }: { t: T; locale: string; rid: string; slug: string; cur: string; range: number; day?: string; owner: boolean; manager: boolean; online: boolean; orderingReady: boolean }) {
+  const [o, live, picked, noPhoto, reelCount, topReels, offLog, x] = await Promise.all([
     restoOverview(rid, range),
     restoLive(rid, slug),
     day ? restoDayMoney(rid, day) : Promise.resolve(null),
@@ -72,6 +73,7 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
     prisma.reel.count({ where: { restaurantId: rid, status: "READY", visibility: "PUBLISHED" } }),
     prisma.reel.findMany({ where: { restaurantId: rid, status: "READY", visibility: "PUBLISHED" }, orderBy: [{ orderInits: "desc" }, { viewCount: "desc" }], take: 5, select: { id: true, posterUrl: true, viewCount: true, orderInits: true, creatorId: true, menuItem: { select: { name: true } } } }),
     offlineLog(rid),
+    restoExtras(rid, range),
   ]);
   const offline = offlineInBusyHours(offLog, o.heat);
   const oc = o.outcome;
@@ -92,6 +94,9 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
   if (o.lookNoOrder[0]) tips.push({ Icon: Sparkles, text: t("\"{dish}\" was opened {n} times but rarely ordered: check its photo, price or add a deal.", { dish: o.lookNoOrder[0].name, n: o.lookNoOrder[0].views }), href: `/dashboard/menu/${o.lookNoOrder[0].id}`, cta: t("Edit dish") });
   if (o.lapsed.length) tips.push({ Icon: UserMinus, text: t("{n} regular customers haven't ordered in 30 days.", { n: o.lapsed.length }), href: "#lapsed", cta: t("See who") });
   if (reelCount && o.topDishes.length && !tips.length) tips.push({ Icon: Star, text: t("Great work! Post a new reel of your best seller to keep orders coming."), href: "/dashboard/reels/new", cta: t("Upload a reel") });
+
+  const [yy, mm] = o.today.split("-").map(Number);
+  const daysLeft = new Date(Date.UTC(yy, mm, 0)).getUTCDate() - Number(o.today.slice(8));
 
   // ── Charts
   const salesPts = o.series.map((d) => ({ day: d.day, value: d.sales, lines: [formatMoney(d.sales, cur), t("{n} orders", { n: d.orders })] }));
@@ -118,6 +123,12 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
   return (
     <div className="ceo" data-testid="resto-overview">
       <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
+        {manager && (
+          <a href={`/api/dashboard/export?days=${range}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--c-line)] bg-[var(--c-soft)] px-3 text-sm font-semibold" data-testid="resto-export">
+            <Download className="h-4 w-4" />
+            {t("Download orders (spreadsheet)")}
+          </a>
+        )}
         <DayPicker day={day ?? o.today} today={o.today} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -150,6 +161,57 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
           </div>
         </div>
       )}
+
+      <Head>{t("Your progress")}</Head>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <GoalCard goal={x.goal} currency={cur} canEdit={manager} daysLeft={daysLeft} />
+        <Card title={t("Badges")} sub={t("Earned from your last 7 days and reviews")} testid="resto-badges">
+          {x.badges.length ? (
+            <ul className="space-y-2">
+              {x.badges.map((b) => (
+                <li key={b.key} className="flex items-center gap-3 rounded-xl bg-[var(--c-soft)] p-2.5">
+                  <Award className="h-6 w-6 shrink-0 text-[var(--c-accent)]" />
+                  <span>
+                    <span className="block text-sm font-bold">{t(b.title)}</span>
+                    <span className="block text-xs text-[var(--c-muted)]">{t(b.sub)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[var(--c-muted)]">{t("Accept every order in under 3 minutes and don't reject any this week to earn your first badges.")}</p>
+          )}
+        </Card>
+        <Card title={t("Menu score")} sub={t("{n} dishes on your menu", { n: x.menu.total })} testid="resto-menu-score">
+          <div className="flex items-center gap-4">
+            <div className="relative h-20 w-20 shrink-0">
+              <svg viewBox="0 0 36 36" className="h-20 w-20 -rotate-90">
+                <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="4" style={{ stroke: "var(--c-soft2)" }} />
+                <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="4" strokeLinecap="round" stroke={ORANGE} strokeDasharray={`${(x.menu.score / 100) * 97.4} 97.4`} />
+              </svg>
+              <span className="absolute inset-0 grid place-items-center text-lg font-black tabular-nums">{x.menu.score}%</span>
+            </div>
+            <ul className="flex-1 space-y-1 text-xs">
+              {[
+                { k: "with a photo", v: x.menu.photos, href: "/dashboard/menu/photos" },
+                { k: "with a description", v: x.menu.descriptions, href: "/dashboard/menu" },
+                { k: "with a reel", v: x.menu.reels, href: "/dashboard/reels/new" },
+                { k: "with options or extras", v: x.menu.options, href: "/dashboard/customizations" },
+              ].map((r) => (
+                <li key={r.k}>
+                  <Link href={r.href} className="flex justify-between gap-2">
+                    <span className="text-[var(--c-text2)]">{t(r.k)}</span>
+                    <b className={cn("tabular-nums", r.v < x.menu.total && "text-[var(--c-accent)]")}>
+                      {r.v}/{x.menu.total}
+                    </b>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {x.menu.score < 100 && x.menu.total > 0 && <p className="mt-3 text-xs text-[var(--c-muted)]">{t("Photos count most, then descriptions and reels. Tap a line to fix it.")}</p>}
+        </Card>
+      </div>
 
       <Head>{t("Right now")}</Head>
       <RestoLivePanel initial={live} />
@@ -331,6 +393,82 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
               </Link>
             </p>
           )}
+        </Card>
+      </div>
+
+      <Head>{t("Ideas from your orders")}</Head>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <Card title={t("What customers add")} sub={t("Most chosen options and extras, {period}", { period: lastN })} testid="resto-extras">
+          {x.extras.length ? (
+            <ul className="space-y-2">
+              {x.extras.map((e) => (
+                <li key={e.name} className="text-sm">
+                  <div className="flex justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5 truncate">
+                      <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--c-muted)]" />
+                      {e.name}
+                    </span>
+                    <b className="tabular-nums">{e.n}</b>
+                  </div>
+                  <div className="mt-1 h-1.5 rounded-full bg-[var(--c-soft2)]">
+                    <div className="h-1.5 rounded-full" style={{ width: `${(e.n / Math.max(1, x.extras[0].n)) * 100}%`, background: ORANGE }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[var(--c-muted)]">{t("No options chosen yet. Add extras (cheese, sauces, sizes) to your dishes to raise the order value.")}</p>
+          )}
+        </Card>
+        <Card title={t("Ordered together")} sub={t("Make these a combo or a deal")} testid="resto-pairs">
+          {x.pairs.length ? (
+            <ul className="space-y-2.5">
+              {x.pairs.map((p) => (
+                <li key={p.a + p.b} className="flex items-center justify-between gap-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{p.a}</span>
+                    <span className="block truncate text-[var(--c-text2)]">+ {p.b}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-[var(--c-muted)] tabular-nums">{t("{n} orders", { n: p.n })}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[var(--c-muted)]">{t("Dishes ordered together appear here after a few orders.")}</p>
+          )}
+          {x.pairs.length > 0 && (
+            <Link href="/dashboard/deals" className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[var(--c-accent)]">
+              {t("Create a deal")}
+              <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+            </Link>
+          )}
+        </Card>
+        <Card title={t("How you compare")} sub={t("You vs the average numnum restaurant, last 30 days")} testid="resto-compare">
+          <ul className="space-y-3 text-sm">
+            {[
+              { k: "Time to accept", me: x.compare.mine.acceptMin, all: x.compare.everyone.acceptMin, f: (v: number) => t("{n} min", { n: v < 1 ? "<1" : Math.round(v) }), better: "low" },
+              { k: "Average order", me: x.compare.mine.avgCents, all: x.compare.everyone.avgCents, f: (v: number) => formatMoney(Math.round(v), "USD"), better: "high" },
+              { k: "Orders rejected", me: x.compare.mine.rejectRate, all: x.compare.everyone.rejectRate, f: (v: number) => `${Math.round(v * 100)}%`, better: "low" },
+            ].map((r) => {
+              const enough = x.compare.everyone.restaurants >= 3;
+              const same = r.me != null && r.all != null && Math.abs(r.me - r.all) <= Math.abs(r.all) * 0.05;
+              const good = r.me != null && r.all != null && (r.better === "low" ? r.me <= r.all : r.me >= r.all);
+              const judged = enough && r.me != null && r.all != null && !same;
+              return (
+                <li key={r.k}>
+                  <div className="text-xs font-semibold text-[var(--c-muted)]">{t(r.k)}</div>
+                  <div className="mt-0.5 flex items-baseline justify-between gap-2">
+                    <span className={cn("text-lg font-extrabold tabular-nums", judged && (good ? "text-[var(--c-up)]" : "text-[var(--c-down)]"))}>{r.me != null ? r.f(r.me) : "–"}</span>
+                    <span className="text-xs text-[var(--c-muted)]">{t("average: {v}", { v: r.all != null ? r.f(r.all) : "–" })}</span>
+                  </div>
+                  {enough && r.me != null && r.all != null && <div className="text-[11px] font-semibold text-[var(--c-text2)]">{t(same ? "Same as average" : good ? "Better than average" : "Below average")}</div>}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-3 text-[11px] text-[var(--c-muted)]">
+            {x.compare.everyone.restaurants >= 3 ? t("Based on {n} restaurants. Other restaurants are never named.", { n: x.compare.everyone.restaurants }) : t("The comparison gets meaningful as more restaurants receive orders on numnum.")}
+          </p>
         </Card>
       </div>
 
