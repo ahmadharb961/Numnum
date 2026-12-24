@@ -123,20 +123,6 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
   const activePlayingRef = useRef(false);
   activePlayingRef.current = activePlaying;
   useEffect(() => setActivePlaying(false), [active]);
-  // The reel on screen has moved at least once (stays true through later freezes, so the next reel
-  // isn't dropped and re-fetched each time the picture stalls).
-  const [activeStarted, setActiveStarted] = useState(false);
-  useEffect(() => setActiveStarted(false), [active]);
-  useEffect(() => {
-    if (activePlaying) setActiveStarted(true);
-  }, [activePlaying]);
-  // iPhone (Safari's own HLS player) keeps downloading every video that has a source, even paused
-  // and even with preload="metadata". Measured on the owner's iPhone on Wi-Fi: reels that didn't
-  // start had 3-4 other reels downloading at the same time; with none, they started in ~0.5 s.
-  // So there, only the reel on screen and the next one hold a video, and the next only once the
-  // current one is moving.
-  const [nativeHls, setNativeHls] = useState(false);
-  useEffect(() => setNativeHls(!!document.createElement("video").canPlayType("application/vnd.apple.mpegurl")), []);
   usePreconnect(initial[startIndex]?.videoUrl ?? initial[0]?.videoUrl);
   // Back on the home feed: straight to the reel you were on (before the first paint), and on
   // leaving, remember where you are and keep that reel's video loaded for your return.
@@ -607,12 +593,7 @@ export function ReelFeed({ initial, initialCursor, minViewMs, fixed, startIndex 
             active={i === active}
             // The previous reel and the next two have a player; the current one and the next two
             // download ahead, so a swipe (even a quick double swipe) lands on a reel that's ready.
-            near={
-              i === active ||
-              (nativeHls
-                ? started && activeStarted && i === active + 1
-                : started && i >= active - 1 && i <= active + 2)
-            }
+            near={i === active || (started && i >= active - 1 && i <= active + 2)}
             preloadFull={i === active || (started && activePlaying && (i === active + 1 || (i === active + 2 && (!reels[active + 1] || buffered.has(reels[active + 1].id)))))}
             showImages={started || i === active}
             deepBuffer={i === active && (!reels[active + 1] || buffered.has(reels[active + 1].id))}
@@ -824,35 +805,9 @@ const ReelSlide = memo(function ReelSlide({
         // autoplay can be blocked (e.g. low-power mode); show play affordance
         setPaused(true);
       });
-    let watchdog: number | undefined;
     if (active && !paused && !adHold) {
       v.muted = muted; // a reel warmed up in advance was started muted
       attempt();
-      // Watchdog: the owner's iPhone showed reels with enough data loaded that still never started.
-      // If the picture hasn't moved for 2 s while it has data, ask it to play again; if Safari's
-      // player is stuck with nothing loaded for 7 s, restart its download once.
-      let lastT = v.currentTime;
-      let still = 0;
-      let reloaded = false;
-      watchdog = window.setInterval(() => {
-        if (!live || document.visibilityState !== "visible") return;
-        if (v.currentTime !== lastT) {
-          lastT = v.currentTime;
-          still = 0;
-          return;
-        }
-        still++;
-        if (still % 2 === 0 && v.readyState >= 3) attempt();
-        const native = !!v.canPlayType("application/vnd.apple.mpegurl") && v.getAttribute("src");
-        if (still >= 7 && v.readyState < 3 && native && !reloaded) {
-          reloaded = true;
-          const src = v.getAttribute("src")!;
-          v.removeAttribute("src");
-          v.load();
-          v.src = src;
-          attempt();
-        }
-      }, 1000);
     } else {
       v.pause();
     }
@@ -861,7 +816,6 @@ const ReelSlide = memo(function ReelSlide({
     }
     return () => {
       live = false;
-      window.clearInterval(watchdog);
       if (retry) v.removeEventListener("canplay", retry);
     };
   }, [active, paused, near, mounted, videoEl, adHold]);
