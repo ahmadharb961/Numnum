@@ -1,105 +1,476 @@
 import Link from "@/components/link";
-import { prisma } from "@/server/db";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, BadgeCheck, CircleDollarSign, Clapperboard, Eye, Megaphone, ShoppingBag, Store, Users } from "lucide-react";
 import { getSettings } from "@/server/settings";
 import { suspiciousRestaurants } from "@/server/analytics";
 import { appStats } from "@/server/app-devices";
-import { DashPage, Section } from "@/components/dashboard/page";
-import { StatCard } from "@/components/ui/misc";
+import { attention, ceoOverview, dayMoney, funnel, leaders, quietRestaurants } from "@/server/ceo";
+import { visitorsByDay } from "@/server/presence";
+import { DailyBars, DayPicker, LivePanel } from "@/components/admin/ceo";
 import { formatMoney } from "@/lib/money";
-import { formatDate } from "@/lib/utils";
-import { compactNumber } from "@/lib/utils";
+import { addDays, beirutDayStart, isYmd } from "@/lib/ads";
+import { cn, compactNumber } from "@/lib/utils";
 
 export const metadata = { title: "Overview" };
 export const dynamic = "force-dynamic";
 
-export default async function AdminOverview() {
-  const settings = await getSettings();
-  const [restaurants, active, verified, items, reels, views, orders30, completed, commissionable, accrued, invoiced, paid, openInvoices, overdue, suspicious, apps] = await Promise.all([
-    prisma.restaurant.count(),
-    prisma.restaurant.count({ where: { status: "ACTIVE" } }),
-    prisma.restaurant.count({ where: { verificationStatus: "APPROVED" } }),
-    prisma.menuItem.count({ where: { archived: false } }),
-    prisma.reel.count({ where: { visibility: "PUBLISHED" } }),
-    prisma.reel.aggregate({ _sum: { viewCount: true } }),
-    prisma.order.count({ where: { createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } } }),
-    prisma.order.count({ where: { status: "COMPLETED" } }),
-    prisma.commissionEvent.aggregate({ where: { status: { not: "VOIDED" } }, _sum: { baseCents: true }, _count: true }),
-    prisma.commissionEvent.aggregate({ where: { status: { in: ["ACCRUED", "DISPUTED"] } }, _sum: { commissionCents: true } }),
-    prisma.invoice.aggregate({ _sum: { totalDueCents: true } }),
-    prisma.payment.aggregate({ where: { status: "APPROVED" }, _sum: { verifiedAmountCents: true } }),
-    prisma.invoice.findMany({ where: { status: { notIn: ["PAID", "DRAFT"] } }, select: { totalDueCents: true, paidCents: true } }),
-    prisma.invoice.count({ where: { status: "OVERDUE" } }),
-    suspiciousRestaurants(settings.suspiciousRejectRate),
-    appStats(),
-  ]);
-  const receivable = openInvoices.reduce((s, i) => s + Math.max(0, i.totalDueCents - i.paidCents), 0);
+const RANGES = [7, 30, 90] as const;
+const money = (c: number) => formatMoney(c);
+const pct = (a: number, b: number) => (b ? (a - b) / b : a ? 1 : 0);
+const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+function Delta({ now, before, label }: { now: number; before: number; label: string }) {
+  if (!now && !before) return <span className="text-xs text-white/40">no change {label}</span>;
+  const p = pct(now, before);
+  const up = p >= 0;
   return (
-    <DashPage title="Platform overview">
-      <h2 className="mb-3 mt-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-ink before:h-4 before:w-1.5 before:rounded-full before:bg-brand-500">Marketplace</h2>
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatCard label="Restaurants" value={restaurants} sub={`${active} active · ${verified} verified`} />
-        <StatCard label="Menu items" value={compactNumber(items)} />
-        <StatCard label="Published reels" value={compactNumber(reels)} />
-        <StatCard label="Reel views" value={compactNumber(views._sum.viewCount ?? 0)} sub="qualified" />
-        <StatCard label="Orders (30 days)" value={compactNumber(orders30)} tone="brand" />
+    <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold", up ? "text-emerald-400" : "text-red-400")}>
+      {up ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
+      {before ? `${Math.abs(Math.round(p * 100))}%` : "new"} <span className="font-medium text-white/45">{label}</span>
+    </span>
+  );
+}
+
+function Card({ title, sub, children, className, action }: { title: string; sub?: string; children: React.ReactNode; className?: string; action?: React.ReactNode }) {
+  return (
+    <section className={cn("rounded-2xl border border-white/10 bg-[#1b1714] p-5", className)}>
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-base font-extrabold">{title}</h2>
+          {sub && <p className="text-xs text-white/50">{sub}</p>}
+        </div>
+        {action}
       </div>
-      <h2 className="mb-3 mt-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-ink before:h-4 before:w-1.5 before:rounded-full before:bg-brand-500">Store apps</h2>
-      <div className="mb-2 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="app-stats">
-        <StatCard label="Android app installs" value={compactNumber(apps.android.installs)} sub={`${apps.android.active} active · ${apps.android.newThisWeek} new this week`} />
-        <StatCard label="iPhone app installs" value={compactNumber(apps.ios.installs)} sub={`${apps.ios.active} active · ${apps.ios.newThisWeek} new this week`} />
-        <StatCard label="App notifications on" value={compactNumber(apps.android.notifications + apps.ios.notifications)} sub={`${apps.android.notifications} Android · ${apps.ios.notifications} iPhone`} />
-        <StatCard label="Logged-in app users" value={compactNumber(apps.loggedIn)} sub={`last ${apps.activeDays} days`} />
+      {children}
+    </section>
+  );
+}
+
+type M = { commissionCents: number; gmvCents: number; orders: number; adCents: number; billable: number };
+function MoneyTile({ label, m, cmp, cmpLabel, hero, testid }: { label: string; m: M; cmp?: M; cmpLabel?: string; hero?: boolean; testid?: string }) {
+  return (
+    <div className={cn("rounded-2xl border p-5", hero ? "border-[#e76624]/50 bg-gradient-to-br from-[#e76624]/25 to-[#1b1714]" : "border-white/10 bg-[#1b1714]")} data-testid={testid}>
+      <div className="text-xs font-bold uppercase tracking-wider text-white/60">{label}</div>
+      <div className={cn("mt-1 font-black tabular-nums tracking-tight", hero ? "text-4xl" : "text-3xl")}>{money(m.commissionCents)}</div>
+      <div className="text-xs text-white/55">commission earned</div>
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-white/70">
+        <span>{m.orders} orders</span>
+        <span>{money(m.gmvCents)} sales</span>
+        {m.adCents > 0 && <span>+ {money(m.adCents)} ads</span>}
       </div>
-      <p className="mb-5 text-xs text-ink-muted">
-        Phones that opened the numnum app{apps.since ? ` since ${formatDate(apps.since)}` : " (counting starts with the next app open)"}. Active = opened in the last {apps.activeDays} days. A reinstall counts again. Store download totals are in Google Play Console and App Store Connect.
-      </p>
-      <h2 className="mb-3 mt-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-ink before:h-4 before:w-1.5 before:rounded-full before:bg-brand-500">Commercial outcomes</h2>
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Completed orders" value={compactNumber(completed)} sub="cash collected by restaurants" tone="brand" />
-        <StatCard label="Commissionable order volume" value={formatMoney(commissionable._sum.baseCents ?? 0)} sub={`${commissionable._count} orders`} />
-        <StatCard label="Accrued (not invoiced)" value={formatMoney(accrued._sum.commissionCents ?? 0)} />
-        <StatCard label="Total invoiced" value={formatMoney(invoiced._sum.totalDueCents ?? 0)} />
-        <StatCard label="Verified payments" value={formatMoney(paid._sum.verifiedAmountCents ?? 0)} tone="green" />
-        <StatCard label="Outstanding receivables" value={formatMoney(receivable)} tone={receivable ? "brand" : undefined} />
-        <StatCard label="Overdue invoices" value={overdue} tone={overdue ? "red" : undefined} sub={<Link href="/admin/invoices?status=OVERDUE" className="text-brand-600">Review →</Link>} />
-        <StatCard label="Default commission" value={`${settings.defaultCommissionRateBps / 100}%`} sub={`charged on ${settings.billableEvent === "COMPLETED" ? "completed" : "accepted"} orders`} />
-      </div>
-      <Section title="Suspicious activity" description={`Restaurants where ≥${Math.round(settings.suspiciousRejectRate * 100)}% of orders (last 30 days, min 5) were rejected or reported as not delivered, or where customers contradicted the restaurant 2+ times.`}>
-        {suspicious.length ? (
-          <div className="overflow-x-auto">
-          <table className="table-app">
-            <thead>
-              <tr>
-                <th>Restaurant</th>
-                <th>Orders</th>
-                <th>Rejected</th>
-                <th>Not delivered</th>
-                <th>Customer disagrees</th>
-                <th>Rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {suspicious.map((s) => (
-                <tr key={s.id}>
-                  <td>
-                    <Link href={`/admin/restaurants/${s.id}`} className="font-semibold text-brand-600">
-                      {s.name}
-                    </Link>
-                  </td>
-                  <td>{s.total}</td>
-                  <td>{s.rejected}</td>
-                  <td>{s.failed}</td>
-                  <td className={s.contradicted ? "font-bold text-red-600" : ""}>{s.contradicted}</td>
-                  <td className="font-bold text-red-600">{Math.round(s.rate * 100)}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {cmp && cmpLabel && (
+        <div className="mt-2">
+          <Delta now={m.commissionCents} before={cmp.commissionCents} label={cmpLabel} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Rank({ i }: { i: number }) {
+  return <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-black", i === 0 ? "bg-[#e76624] text-white" : "bg-white/10 text-white/70")}>{i + 1}</span>;
+}
+
+export default async function AdminOverview({ searchParams }: { searchParams: Promise<{ range?: string; day?: string }> }) {
+  const sp = await searchParams;
+  const range = RANGES.find((r) => String(r) === sp.range) ?? 30;
+  const settings = await getSettings();
+  const o = await ceoOverview(range);
+  const day = isYmd(sp.day) && sp.day <= o.today ? sp.day : null;
+  const from = beirutDayStart(addDays(o.today, -(range - 1)));
+  const [picked, pickedBefore, visits, steps, top, need, quiet, apps, suspicious] = await Promise.all([
+    day ? dayMoney(day) : null,
+    day ? dayMoney(addDays(day, -7)) : null,
+    visitorsByDay(addDays(o.today, -(range - 1))),
+    funnel(from),
+    leaders(from),
+    attention(),
+    quietRestaurants(from),
+    appStats(),
+    suspiciousRestaurants(settings.suspiciousRejectRate),
+  ]);
+  const vMap = new Map(visits.map((v) => [v.day, v]));
+  const q = (patch: Record<string, string | number | null>) => {
+    const p = new URLSearchParams();
+    const all = { range: range === 30 ? null : range, day, ...patch };
+    for (const [k, v] of Object.entries(all)) if (v != null) p.set(k, String(v));
+    const s = p.toString();
+    return s ? `/admin?${s}` : "/admin";
+  };
+  const revenue = o.period.commissionCents + o.period.adCents;
+  const avgOrder = o.period.billable ? Math.round(o.period.gmvCents / o.period.billable) : 0;
+  const avgCommission = o.period.billable ? Math.round(o.period.commissionCents / o.period.billable) : 0;
+  const statusRows = [
+    { k: "Completed", n: o.status.completed, c: "#0aac23" },
+    { k: "In progress", n: o.status.inProgress, c: "#338ced" },
+    { k: "Rejected by restaurant", n: o.status.rejected, c: "#d28e05" },
+    { k: "Canceled or failed", n: o.status.canceled, c: "#eb6263" },
+  ];
+  const statusTotal = statusRows.reduce((s, r) => s + r.n, 0);
+  const g = o.growth;
+  const missing = [
+    { n: need.pendingRestaurants, text: "restaurants waiting for your approval", href: "/admin/restaurants?status=PENDING_APPROVAL", urgent: true },
+    { n: need.verifyRequests, text: "restaurant verification requests", href: "/admin/verifications", urgent: true },
+    { n: need.creatorApps, text: "creator applications to review", href: "/admin/creators", urgent: true },
+    { n: need.adRequests, text: "ad requests to approve", href: "/admin/ads", urgent: true },
+    { n: need.adPayments, text: "ad payments to confirm", href: "/admin/ads", urgent: true },
+    { n: need.overdue, text: "overdue invoices", href: "/admin/invoices?status=OVERDUE", urgent: true },
+    { n: need.offline, text: "live restaurants switched to Offline (not taking orders)", href: "/admin/restaurants", urgent: false },
+    { n: need.noReel, text: "live restaurants with no reel yet", href: "/admin/restaurants", urgent: false },
+    { n: need.draftDishes, text: "dishes hidden because they have no photo", href: "/admin/restaurants", urgent: false },
+  ].filter((x) => x.n > 0);
+  const conv = steps[0].n ? Math.min(1, steps[4].n / steps[0].n) : 0;
+
+  return (
+    <div className="min-h-dvh bg-[#110e0c] text-white" data-testid="ceo-overview">
+      <div className="mx-auto w-full max-w-7xl px-4 pb-16 pt-6 lg:px-8">
+        {/* Header and filters */}
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-black tracking-tight">Overview</h1>
+            <p className="text-sm text-white/55">numnum at a glance · {dayLabel(o.today)} · Beirut time</p>
           </div>
-        ) : (
-          <p className="text-sm text-ink-muted">Nothing unusual detected.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-xl border border-white/10 bg-white/5 p-1">
+              {RANGES.map((r) => (
+                <Link key={r} href={q({ range: r === 30 ? null : r })} scroll={false} className={cn("rounded-lg px-3 py-1.5 text-sm font-bold", r === range ? "bg-[#e76624] text-white" : "text-white/65 hover:text-white")}>
+                  {r} days
+                </Link>
+              ))}
+            </div>
+            <DayPicker day={day ?? o.today} today={o.today} />
+          </div>
+        </div>
+
+        {/* Money: today, yesterday, a chosen day, this month */}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <MoneyTile label="Today" m={o.todayM} cmp={o.yesterdayM} cmpLabel="vs yesterday" hero testid="ceo-today" />
+          <MoneyTile label="Yesterday" m={o.yesterdayM} />
+          {picked && day ? (
+            <div className="relative">
+              <MoneyTile label={dayLabel(day)} m={picked} cmp={pickedBefore ?? undefined} cmpLabel="vs same day last week" testid="ceo-picked" />
+              <Link href={q({ day: null })} scroll={false} className="absolute end-3 top-3 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white/70 hover:bg-white/20">
+                Clear
+              </Link>
+            </div>
+          ) : (
+            <MoneyTile label={`Last ${range} days`} m={o.period} cmp={o.prevPeriod} cmpLabel={`vs previous ${range} days`} />
+          )}
+          <MoneyTile label="This month so far" m={o.mtd} cmp={o.lastMtd} cmpLabel="vs same point last month" />
+        </div>
+        <p className="mt-2 text-xs text-white/40">Tip: pick any day above, or tap a bar in the charts, to see what numnum earned that day.</p>
+
+        {/* Live */}
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Right now</h2>
+        <LivePanel />
+
+        {/* Money and orders over time */}
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Last {range} days</h2>
+        <div className="grid gap-3 lg:grid-cols-3">
+          <Card title="Commission per day" sub={`${money(o.period.commissionCents)} in ${range} days`} className="lg:col-span-2">
+            <DailyBars
+              kind="money"
+              selected={day ?? undefined}
+              points={o.days.map((d) => ({ day: d.day, value: d.commissionCents, lines: [`Commission ${money(d.commissionCents)}`, `${d.orders} orders · ${money(d.gmvCents)} sales`, ...(d.adCents ? [`Ads ${money(d.adCents)}`] : [])] }))}
+            />
+          </Card>
+          <Card title="Revenue" sub={`Last ${range} days`}>
+            <div className="text-4xl font-black tabular-nums">{money(revenue)}</div>
+            <div className="mb-4 text-xs text-white/50">numnum revenue</div>
+            <dl className="space-y-2.5 text-sm">
+              {[
+                ["Commission", money(o.period.commissionCents)],
+                ["Ads", money(o.period.adCents)],
+                ["Order sales (restaurants)", money(o.period.gmvCents)],
+                ["Average order", money(avgOrder)],
+                ["Commission per order", money(avgCommission)],
+                ["Commission rate", `${settings.defaultCommissionRateBps / 100}%`],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between border-b border-white/5 pb-2 last:border-0">
+                  <dt className="text-white/60">{k}</dt>
+                  <dd className="font-bold tabular-nums">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-3">
+              <Delta now={revenue} before={o.prevPeriod.commissionCents + o.prevPeriod.adCents} label={`vs previous ${range} days`} />
+            </div>
+          </Card>
+
+          <Card title="Orders per day" sub={`${o.period.orders} orders in ${range} days`} className="lg:col-span-2">
+            <DailyBars kind="count" selected={day ?? undefined} points={o.days.map((d) => ({ day: d.day, value: d.orders, lines: [`${d.orders} orders`, `${d.completed} completed`] }))} />
+          </Card>
+          <Card title="How orders ended" sub={`Last ${range} days`}>
+            <div className="flex items-center gap-4">
+              <svg viewBox="0 0 36 36" className="h-24 w-24 -rotate-90">
+                <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="3.2" />
+                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#0aac23" strokeWidth="3.2" strokeLinecap="round" strokeDasharray={`${(o.fulfillment ?? 0) * 100} 100`} pathLength={100} />
+              </svg>
+              <div>
+                <div className="text-3xl font-black tabular-nums">{o.fulfillment == null ? "–" : `${Math.round(o.fulfillment * 100)}%`}</div>
+                <div className="text-xs text-white/55">of finished orders were completed</div>
+              </div>
+            </div>
+            <ul className="mt-4 space-y-2.5">
+              {statusRows.map((r) => (
+                <li key={r.k} className="text-sm">
+                  <div className="flex justify-between">
+                    <span className="flex items-center gap-2 text-white/75">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: r.c }} />
+                      {r.k}
+                    </span>
+                    <span className="font-bold tabular-nums">
+                      {r.n} <span className="font-normal text-white/45">{statusTotal ? `${Math.round((r.n / statusTotal) * 100)}%` : ""}</span>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card title="Visitors per day" sub="Different phones and computers that opened numnum" className="lg:col-span-2">
+            <DailyBars
+              kind="count"
+              selected={day ?? undefined}
+              points={o.days.map((d) => ({ day: d.day, value: vMap.get(d.day)?.n ?? 0, lines: [`${vMap.get(d.day)?.n ?? 0} visitors`, `${vMap.get(d.day)?.fresh ?? 0} first-time`] }))}
+            />
+          </Card>
+          <Card title="From visit to order" sub={`Share of visitors reaching each step · last ${range} days`}>
+            <ul className="space-y-3">
+              {steps.map((s, i) => (
+                <li key={s.label}>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-white/75">{s.label}</span>
+                    <span className="font-bold tabular-nums">
+                      {s.n}
+                      {i > 0 && steps[0].n > 0 && <span className="ms-1 text-xs font-normal text-white/45">{Math.min(100, Math.round((s.n / steps[0].n) * 100))}%</span>}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-2 rounded-full bg-white/10">
+                    <div className="h-2 rounded-full bg-[#e76624]" style={{ width: `${steps[0].n ? Math.min(100, Math.max(2, (s.n / steps[0].n) * 100)) : 0}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-sm">
+              <b className="text-2xl font-black">{(conv * 100).toFixed(1)}%</b> <span className="text-white/55">of visitors ordered</span>
+            </p>
+          </Card>
+        </div>
+
+        {/* Leaderboards */}
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Top performers · last {range} days</h2>
+        <div className="grid gap-3 lg:grid-cols-3">
+          <Card title="Restaurants" sub="By commission, then orders">
+            <ul className="space-y-3" data-testid="top-restaurants">
+              {top.restaurants.map((r, i) => (
+                <li key={r.id} className="flex items-center gap-3">
+                  <Rank i={i} />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {r.logo ? <img src={r.logo} alt="" className="h-9 w-9 rounded-full object-cover" /> : <Store className="h-9 w-9 rounded-full bg-white/10 p-2 text-white/50" />}
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/admin/restaurants/${r.id}`} className="block truncate font-bold hover:text-[#ff9a5c]">
+                      {r.name}
+                    </Link>
+                    <div className="text-[11px] text-white/55">
+                      {r.orders} orders · {compactNumber(r.views)} views · {money(r.sales)} sales
+                    </div>
+                  </div>
+                  <div className="text-end font-black tabular-nums">{money(r.commission)}</div>
+                </li>
+              ))}
+              {!top.restaurants.length && <li className="text-sm text-white/50">No live restaurants yet.</li>}
+            </ul>
+          </Card>
+          <Card title="Reels" sub="By orders they brought, then views">
+            <ul className="space-y-3" data-testid="top-reels">
+              {top.reels.map((r, i) => (
+                <li key={r.id} className="flex items-center gap-3">
+                  <Rank i={i} />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {r.poster ? <img src={r.poster} alt="" className="h-12 w-9 rounded-md object-cover" /> : <Clapperboard className="h-12 w-9 rounded-md bg-white/10 p-2 text-white/50" />}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-bold">{r.dish}</div>
+                    <div className="truncate text-[11px] text-white/55">
+                      {r.restaurant}
+                      {r.creator ? ` · by ${r.creator}` : ""}
+                    </div>
+                  </div>
+                  <div className="text-end text-xs">
+                    <div className="font-black tabular-nums">
+                      <ShoppingBag className="me-0.5 inline h-3 w-3" />
+                      {r.orders}
+                    </div>
+                    <div className="text-white/55 tabular-nums">
+                      <Eye className="me-0.5 inline h-3 w-3" />
+                      {compactNumber(r.views)}
+                    </div>
+                  </div>
+                </li>
+              ))}
+              {!top.reels.length && <li className="text-sm text-white/50">No published reels yet.</li>}
+            </ul>
+          </Card>
+          <Card title="Food creators" sub="By orders from their reels, then views">
+            <ul className="space-y-3" data-testid="top-creators">
+              {top.creators.map((c, i) => (
+                <li key={c.id} className="flex items-center gap-3">
+                  <Rank i={i} />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {c.avatar ? <img src={c.avatar} alt="" className="h-9 w-9 rounded-full object-cover" /> : <Users className="h-9 w-9 rounded-full bg-white/10 p-2 text-white/50" />}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-bold">{c.name}</div>
+                    <div className="text-[11px] text-white/55">
+                      @{c.handle} · {c.reels} reels · {compactNumber(c.followers)} followers
+                    </div>
+                  </div>
+                  <div className="text-end text-xs">
+                    <div className="font-black tabular-nums">
+                      <ShoppingBag className="me-0.5 inline h-3 w-3" />
+                      {c.orders}
+                    </div>
+                    <div className="text-white/55 tabular-nums">
+                      <Eye className="me-0.5 inline h-3 w-3" />
+                      {compactNumber(c.views)}
+                    </div>
+                  </div>
+                </li>
+              ))}
+              {!top.creators.length && <li className="text-sm text-white/50">No approved creators yet.</li>}
+            </ul>
+          </Card>
+        </div>
+
+        {/* Growth */}
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Growth · last {range} days vs the {range} before</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            { k: "New customer accounts", v: g.users, b: g.usersPrev, Icon: Users },
+            { k: "New restaurants", v: g.rests, b: g.restsPrev, Icon: Store },
+            { k: "New app installs", v: g.installs, b: g.installsPrev, Icon: Megaphone },
+            { k: "Phones that ordered", v: g.buyers, b: null, Icon: ShoppingBag },
+            { k: "App phones active", v: g.activeApps, b: null, Icon: BadgeCheck },
+          ].map(({ k, v, b, Icon }) => (
+            <div key={k} className="rounded-2xl border border-white/10 bg-[#1b1714] p-4">
+              <Icon className="h-5 w-5 text-[#ff9a5c]" />
+              <div className="mt-2 text-3xl font-black tabular-nums">{compactNumber(v)}</div>
+              <div className="text-xs text-white/60">{k}</div>
+              {b != null && (
+                <div className="mt-1">
+                  <Delta now={v} before={b} label="vs before" />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 grid gap-3 lg:grid-cols-3">
+          <Card title="Where orders come from" sub={`Top areas · last ${range} days`}>
+            <ul className="space-y-2.5">
+              {o.topAreas.map((a) => (
+                <li key={a.area} className="text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-white/75">{a.area}</span>
+                    <span className="font-bold tabular-nums">{a.n}</span>
+                  </div>
+                  <div className="mt-1 h-1.5 rounded-full bg-white/10">
+                    <div className="h-1.5 rounded-full bg-[#e76624]" style={{ width: `${(a.n / Math.max(1, o.topAreas[0]?.n ?? 1)) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+              {!o.topAreas.length && <li className="text-sm text-white/50">No orders yet.</li>}
+            </ul>
+          </Card>
+          <Card title="Store apps" sub="Phones that opened the numnum app">
+            <div className="grid grid-cols-2 gap-2 text-center" data-testid="app-stats">
+              {[
+                ["Android installs", apps.android.installs, `${apps.android.active} active · ${apps.android.newThisWeek} new this week`],
+                ["iPhone installs", apps.ios.installs, `${apps.ios.active} active · ${apps.ios.newThisWeek} new this week`],
+                ["Notifications on", apps.android.notifications + apps.ios.notifications, `${apps.android.notifications} Android · ${apps.ios.notifications} iPhone`],
+                ["Logged-in app users", apps.loggedIn, `last ${apps.activeDays} days`],
+              ].map(([k, v, s]) => (
+                <div key={k as string} className="rounded-xl bg-white/5 p-3">
+                  <div className="text-2xl font-black tabular-nums">{compactNumber(v as number)}</div>
+                  <div className="text-xs font-semibold text-white/70">{k}</div>
+                  <div className="text-[10px] text-white/45">{s}</div>
+                </div>
+              ))}
+            </div>
+          </Card>
+          <Card title="Money to collect" sub="Commission invoices">
+            <dl className="space-y-2.5 text-sm">
+              {[
+                ["Outstanding", money(o.receivable)],
+                ["Overdue invoices", String(o.overdue)],
+                ["Verified payments (all time)", money(o.verifiedCents)],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between border-b border-white/5 pb-2 last:border-0">
+                  <dt className="text-white/60">{k}</dt>
+                  <dd className={cn("font-bold tabular-nums", k === "Overdue invoices" && o.overdue ? "text-red-400" : "")}>{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <Link href="/admin/invoices" className="mt-3 inline-block text-sm font-bold text-[#ff9a5c]">
+              Open invoices →
+            </Link>
+          </Card>
+        </div>
+
+        {/* What you're missing */}
+        <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Needs your attention</h2>
+        <div className="grid gap-3 lg:grid-cols-3">
+          <Card title="To do and missed opportunities" className="lg:col-span-2">
+            {missing.length ? (
+              <ul className="grid gap-2 sm:grid-cols-2" data-testid="attention">
+                {missing.map((m) => (
+                  <li key={m.text}>
+                    <Link href={m.href} className="flex items-center gap-3 rounded-xl bg-white/5 p-3 hover:bg-white/10">
+                      <span className={cn("grid h-9 min-w-9 place-items-center rounded-lg px-2 text-base font-black", m.urgent ? "bg-[#e76624] text-white" : "bg-white/10 text-white")}>{m.n}</span>
+                      <span className="text-sm text-white/80">{m.text}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-white/55">Nothing waiting on you. 🎉</p>
+            )}
+          </Card>
+          <Card title="Restaurants with no orders" sub={`Last ${range} days: call them`}>
+            {quiet.length ? (
+              <ul className="space-y-2 text-sm">
+                {quiet.map((r) => (
+                  <li key={r.id} className="flex justify-between gap-2">
+                    <Link href={`/admin/restaurants/${r.id}`} className="truncate font-semibold hover:text-[#ff9a5c]">
+                      {r.displayName}
+                    </Link>
+                    <span className={cn("text-xs", r.orderingEnabled ? "text-white/45" : "text-red-400")}>{r.orderingEnabled ? "online" : "offline"}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-white/55">Every live restaurant got orders.</p>
+            )}
+          </Card>
+        </div>
+
+        {suspicious.length > 0 && (
+          <Card title="Suspicious activity" sub={`≥${Math.round(settings.suspiciousRejectRate * 100)}% of orders rejected or not delivered (30 days, min 5), or customers disagreed 2+ times`} className="mt-3">
+            <ul className="divide-y divide-white/5 text-sm">
+              {suspicious.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <Link href={`/admin/restaurants/${s.id}`} className="flex items-center gap-2 font-bold hover:text-[#ff9a5c]">
+                    <AlertTriangle className="h-4 w-4 text-red-400" /> {s.name}
+                  </Link>
+                  <span className="text-white/65">
+                    {s.total} orders · {s.rejected} rejected · {s.failed} not delivered · {s.contradicted} disputed · <b className="text-red-400">{Math.round(s.rate * 100)}%</b>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
-      </Section>
-    </DashPage>
+        <p className="mt-6 flex items-center gap-1.5 text-xs text-white/35">
+          <CircleDollarSign className="h-3.5 w-3.5" /> Commission is counted on the day the order became billable. Voided commissions are left out.
+        </p>
+      </div>
+    </div>
   );
 }

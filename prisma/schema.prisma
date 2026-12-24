@@ -1423,3 +1423,28 @@ model AdCampaign {
   @@index([restaurantId, createdAt])
   @@map("ad_campaigns")
 }
+
+/// One row per device that opened numnum (website or app): powers "live now" on the owner overview.
+model Visitor {
+  deviceKey   String   @id
+  userId      String?
+  platform    String /// "web" | "ios" | "android"
+  path        String
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@index([lastSeenAt])
+  @@map("visitors")
+}
+
+/// One row per device per Beirut day it opened numnum: daily unique visitors and growth.
+model VisitDay {
+  day       String /// YYYY-MM-DD, Beirut
+  deviceKey String
+  isNew     Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@id([day, deviceKey])
+  @@index([day])
+  @@map("visit_days")
+}

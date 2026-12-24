@@ -40,7 +40,7 @@ export function AdminNav({ counts }: { counts: Record<string, number> }) {
           <Logo className="h-9" /> <span className="text-xs font-bold text-white/60">admin</span>
         </Link>
       </div>
-      <nav className="flex-1 overflow-y-auto p-3">
+      <nav className="dark-scroll flex-1 overflow-y-auto p-3">
         {items.map((i) => {
           const active = i.href === "/admin" ? pathname === "/admin" : pathname.startsWith(i.href);
           return (
