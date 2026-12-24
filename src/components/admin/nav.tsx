@@ -8,8 +8,9 @@ import { BarChart3, Bell, ClipboardList, Users, CreditCard, FileText, Flag, Layo
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/actions/auth";
 import { Logo } from "@/components/logo";
+import { AdminThemeToggle } from "@/components/admin/theme-toggle";
 
-export function AdminNav({ counts }: { counts: Record<string, number> }) {
+export function AdminNav({ counts, dark }: { counts: Record<string, number>; dark: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const items = [
@@ -52,7 +53,10 @@ export function AdminNav({ counts }: { counts: Record<string, number> }) {
           );
         })}
       </nav>
-      <form action={logoutAction} className="border-t border-white/10 p-3">
+      <div className="border-t border-white/10 p-3 pb-0">
+        <AdminThemeToggle dark={dark} />
+      </div>
+      <form action={logoutAction} className="p-3 pt-0">
         <button className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-white/65 hover:bg-white/5">
           <LogOut className="h-[18px] w-[18px]" /> Log out
         </button>

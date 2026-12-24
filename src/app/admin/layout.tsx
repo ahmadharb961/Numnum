@@ -4,6 +4,8 @@ import { prisma } from "@/server/db";
 import { AdminNav } from "@/components/admin/nav";
 import { I18nProvider } from "@/i18n/client";
 import { FreshOnNavigate } from "@/components/fresh-on-navigate";
+import { cookies } from "next/headers";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: { default: "Admin", template: "%s · numnum admin" }, robots: { index: false } };
 
@@ -23,13 +25,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       (SELECT count(*) FROM reports WHERE status = 'OPEN')::int AS reports,
       (SELECT count(*) FROM notifications WHERE audience = 'ADMIN' AND "readAt" IS NULL)::int AS notifications,
       (SELECT count(*) FROM ad_campaigns WHERE status = 'REQUESTED' OR (status = 'AWAITING_PAYMENT' AND "paymentSubmittedAt" IS NOT NULL))::int AS "adRequests"`;
+  // Dark by default; "Light mode" in the menu switches the whole panel (remembered per device).
+  const dark = (await cookies()).get("nn_admin_theme")?.value !== "light";
   return (
     // The admin panel stays in English, left to right, whatever language is chosen.
-    <div className="min-h-dvh bg-canvas" dir="ltr" lang="en">
+    <div className={cn("min-h-dvh", dark ? "bg-[#110e0c]" : "bg-canvas")} dir="ltr" lang="en">
       <I18nProvider locale="en" dict={null}>
-      <AdminNav counts={c} />
+      <AdminNav counts={c} dark={dark} />
       <FreshOnNavigate />
-      <div className="lg:pl-60">{children}</div>
+      <div className={cn("min-h-dvh lg:pl-60", dark && "admin-dark")}>{children}</div>
       </I18nProvider>
     </div>
   );

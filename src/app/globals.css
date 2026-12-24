@@ -204,3 +204,126 @@ input[type="search"]::-webkit-search-decoration {
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* ───── Admin panel dark theme (the default; "Light" in the admin menu switches it off) ─────
+   Scoped to the admin content area: maps the app's light surfaces, inks and tints to dark ones,
+   so every admin page turns dark without each page carrying its own dark styles. */
+.admin-dark {
+  color-scheme: dark;
+  background-color: #110e0c;
+  color: #f3eee9;
+  --ad-surface: #1b1714;
+  --ad-surface-2: #241f1b;
+  --ad-line: rgba(255, 255, 255, 0.1);
+}
+.admin-dark :is([class~="bg-white"], [class~="bg-cream"], .card, .chip, .input) {
+  background-color: var(--ad-surface);
+}
+.admin-dark :is([class~="bg-canvas"]) {
+  background-color: #110e0c;
+}
+.admin-dark .input {
+  background-color: var(--ad-surface-2);
+  color: #f3eee9;
+}
+.admin-dark :is(.card, .chip, .input, .table-app th, .table-app td, [class*="border-black/"], [class~="border"]:not([class*="border-brand"]):not([class*="border-red"]):not([class*="border-emerald"]):not([class*="border-amber"]):not([class*="border-white"])) {
+  border-color: var(--ad-line);
+}
+.admin-dark :is([class*="divide-black/"]) > * + * {
+  border-color: var(--ad-line);
+}
+.admin-dark .card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.admin-dark :is([class~="text-ink"], [class~="text-black"]) {
+  color: #f3eee9;
+}
+.admin-dark :is([class~="text-ink-soft"], .chip, .label) {
+  color: #d9d1ca;
+}
+.admin-dark [class~="text-ink-muted"],
+.admin-dark .table-app th {
+  color: #a39a92;
+}
+.admin-dark .input::placeholder {
+  color: #7d746d;
+}
+.admin-dark [class*="bg-black/"] {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.admin-dark [class*="hover:bg-black/"]:hover,
+.admin-dark [class*="hover:bg-white"]:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+.admin-dark :is([class~="bg-ink"], .chip-active) {
+  background-color: #f3eee9;
+  border-color: #f3eee9;
+  color: #16120f;
+}
+.admin-dark :is([class~="bg-ink"], .chip-active) :is([class~="text-white"], svg) {
+  color: #16120f;
+}
+.admin-dark [class~="bg-brand-50"] {
+  background-color: rgba(231, 102, 36, 0.16);
+}
+.admin-dark [class~="hover:bg-brand-100"]:hover {
+  background-color: rgba(231, 102, 36, 0.26);
+}
+.admin-dark :is([class~="text-brand-600"], [class~="text-brand-700"], [class~="text-brand-800"], [class~="text-brand-900"]) {
+  color: #ff9a5c;
+}
+.admin-dark :is([class~="bg-emerald-50"], [class~="bg-emerald-100"], [class~="bg-green-50"]) {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+.admin-dark :is([class~="bg-amber-50"], [class~="bg-amber-100"], [class~="bg-yellow-50"]) {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+.admin-dark :is([class~="bg-red-50"], [class~="bg-red-100"]) {
+  background-color: rgba(239, 68, 68, 0.14);
+}
+.admin-dark :is([class~="bg-sky-50"], [class~="bg-blue-50"], [class~="bg-violet-50"]) {
+  background-color: rgba(56, 189, 248, 0.12);
+}
+.admin-dark :is([class~="text-emerald-600"], [class~="text-emerald-700"], [class~="text-emerald-800"], [class~="text-emerald-900"], [class~="text-green-600"], [class~="text-green-700"]) {
+  color: #4ade80;
+}
+.admin-dark :is([class~="text-amber-600"], [class~="text-amber-700"], [class~="text-amber-800"], [class~="text-amber-900"]) {
+  color: #fbbf24;
+}
+.admin-dark :is([class~="text-red-600"], [class~="text-red-700"], [class~="text-red-800"]) {
+  color: #f87171;
+}
+.admin-dark :is([class~="text-sky-700"], [class~="text-sky-900"], [class~="text-blue-700"], [class~="text-violet-700"]) {
+  color: #7dd3fc;
+}
+.admin-dark :is([class~="from-white"], [class~="to-white"]) {
+  --tw-gradient-from: var(--ad-surface) var(--tw-gradient-from-position);
+  --tw-gradient-to: var(--ad-surface) var(--tw-gradient-to-position);
+}
+.admin-dark :is([class*="ring-sky-100"], [class*="ring-amber-100"], [class*="ring-black/"]) {
+  --tw-ring-color: var(--ad-line);
+}
+.admin-dark :is([class*="border-amber-2"], [class*="border-red-2"], [class*="border-emerald-2"], [class*="border-sky-2"]) {
+  border-color: var(--ad-line);
+}
+.admin-dark [class~="from-brand-50"] {
+  --tw-gradient-from: rgba(231, 102, 36, 0.18) var(--tw-gradient-from-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--ad-surface) var(--tw-gradient-to-position);
+}
+.admin-dark [class~="from-emerald-50"] {
+  --tw-gradient-from: rgba(16, 185, 129, 0.16) var(--tw-gradient-from-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--ad-surface) var(--tw-gradient-to-position);
+}
+.admin-dark [class~="from-red-50"] {
+  --tw-gradient-from: rgba(239, 68, 68, 0.16) var(--tw-gradient-from-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--ad-surface) var(--tw-gradient-to-position);
+}
+.admin-dark [class*="bg-ink/"] {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+.admin-dark [class*="bg-brand-50/"] {
+  background-color: rgba(231, 102, 36, 0.1);
+}
+.admin-dark :is([class*="bg-emerald-50/"], [class*="bg-amber-50/"], [class*="bg-red-50/"], [class*="bg-sky-50/"]) {
+  background-color: rgba(255, 255, 255, 0.05);
+}
