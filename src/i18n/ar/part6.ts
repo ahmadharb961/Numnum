@@ -956,4 +956,10 @@ export const AR6: Record<string, string> = {
   "Enter an amount": "أدخل مبلغاً",
   "Same as average": "مثل المتوسط",
   "The comparison gets meaningful as more restaurants receive orders on numnum.": "تصبح المقارنة أدق كلما استقبلت مطاعم أكثر طلبات على numnum.",
+  "You vs a typical numnum restaurant (middle value), last 30 days": "أنت مقارنة بمطعم عادي على numnum (القيمة الوسطى)، آخر 30 يوماً",
+  "Typical order": "الطلب المعتاد",
+  "typical: {v}": "المعتاد: {v}",
+  "About the same as others": "تقريباً مثل الآخرين",
+  "Better than most": "أفضل من معظم المطاعم",
+  "Behind most": "متأخر عن معظم المطاعم",
 };

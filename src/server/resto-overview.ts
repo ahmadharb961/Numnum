@@ -274,8 +274,8 @@ export async function restoExtras(rid: string, range: number, now = new Date()) 
 /** Accept time, average order and rejection rate for one restaurant, or the average across live restaurants. */
 async function compareRow(rid: string | null, since: Date) {
   const rows = await prisma.$queryRaw<{ accept: number | null; avg: number | null; rejected: number; finished: number; restaurants: number }[]>`
-    SELECT avg(extract(epoch FROM ("acceptedAt" - "createdAt")) / 60) FILTER (WHERE "acceptedAt" IS NOT NULL) AS accept,
-      avg("totalCents") FILTER (WHERE status = 'COMPLETED' AND currency = 'USD') AS avg,
+    SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM ("acceptedAt" - "createdAt")) / 60) FILTER (WHERE "acceptedAt" IS NOT NULL) AS accept,
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY "totalCents") FILTER (WHERE status = 'COMPLETED' AND currency = 'USD') AS avg,
       count(*) FILTER (WHERE status = 'REJECTED')::int AS rejected,
       count(*) FILTER (WHERE status IN ('COMPLETED', 'REJECTED', 'CANCELED', 'FAILED'))::int AS finished,
       count(DISTINCT "restaurantId")::int AS restaurants
