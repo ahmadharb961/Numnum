@@ -327,3 +327,34 @@ input[type="search"]::-webkit-search-decoration {
 .admin-dark :is([class*="bg-emerald-50/"], [class*="bg-amber-50/"], [class*="bg-red-50/"], [class*="bg-sky-50/"]) {
   background-color: rgba(255, 255, 255, 0.05);
 }
+.admin-dark [class*="bg-white/9"] {
+  background-color: rgba(27, 23, 20, 0.95);
+}
+/* Readability fixes found by the contrast check: white text needs a deeper orange / green behind it. */
+.admin-dark :is([class~="bg-brand-500"], [class~="bg-brand-600"], [class~="bg-[#e76624]"]) {
+  background-color: #d93d0b;
+}
+.admin-dark :is([class~="hover:bg-brand-600"], [class~="hover:bg-brand-700"]):hover {
+  background-color: #c0340a;
+}
+.admin-dark :is([class~="bg-emerald-600"], [class~="bg-emerald-500"]):has(> *, :not(:empty)) {
+  background-color: #047857;
+}
+.admin-dark [class~="text-[#128C4A]"] {
+  color: #4ade80;
+}
+.admin-dark [class*="[&_h3]:text-ink"] h3 {
+  color: #f3eee9;
+}
+.admin-dark [class*="bg-cream/"] {
+  background-color: var(--ad-surface-2);
+}
+.admin-dark [class*="focus-within:bg-white"]:focus-within {
+  background-color: var(--ad-surface-2);
+}
+.admin-dark :is([class~="bg-ink"], .chip-active) [class*="text-white/"] {
+  color: rgba(22, 18, 15, 0.75);
+}
+.admin-dark [class~="bg-brand-600"] {
+  background-color: #cc3a0c;
+}

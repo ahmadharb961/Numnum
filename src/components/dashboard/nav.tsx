@@ -11,10 +11,11 @@ import { logoutAction } from "@/actions/auth";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { Logo } from "@/components/logo";
 import { useT } from "@/i18n/client";
+import { DashThemeToggle } from "@/components/dashboard/theme-toggle";
 
 type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; minRole?: "MANAGER" | "OWNER"; badge?: number };
 
-export function DashboardNav({ restaurantName, slug, role, memberships, currentId, unread, pendingOrders, creatorTags = 0 }: { restaurantName: string; slug: string; role: "OWNER" | "MANAGER" | "STAFF"; memberships: { id: string; displayName: string }[]; currentId: string; unread: number; pendingOrders: number; creatorTags?: number }) {
+export function DashboardNav({ restaurantName, slug, role, memberships, currentId, unread, pendingOrders, creatorTags = 0, dark = false }: { restaurantName: string; slug: string; role: "OWNER" | "MANAGER" | "STAFF"; memberships: { id: string; displayName: string }[]; currentId: string; unread: number; pendingOrders: number; creatorTags?: number; dark?: boolean }) {
   const t = useT();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -91,7 +92,10 @@ export function DashboardNav({ restaurantName, slug, role, memberships, currentI
       <div className="border-t border-black/5 px-3 pt-3">
         <LanguageSwitcher className="w-full" />
       </div>
-      <form action={logoutAction} className="border-t border-black/5 p-3">
+      <div className="border-t border-black/5 px-3 pt-3">
+        <DashThemeToggle dark={dark} />
+      </div>
+      <form action={logoutAction} className="p-3 pt-0">
         <button className="flex h-10 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-ink-muted hover:bg-black/[0.04]">
           <LogOut className="h-[18px] w-[18px]" /> {t("Log out")}
         </button>

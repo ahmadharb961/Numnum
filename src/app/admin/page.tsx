@@ -19,13 +19,13 @@ const pct = (a: number, b: number) => (b ? (a - b) / b : a ? 1 : 0);
 const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
 function Delta({ now, before, label }: { now: number; before: number; label: string }) {
-  if (!now && !before) return <span className="text-xs text-white/40">no change {label}</span>;
+  if (!now && !before) return <span className="text-xs text-white/60">no change {label}</span>;
   const p = pct(now, before);
   const up = p >= 0;
   return (
     <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold", up ? "text-emerald-400" : "text-red-400")}>
       {up ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
-      {before ? `${Math.abs(Math.round(p * 100))}%` : "new"} <span className="font-medium text-white/45">{label}</span>
+      {before ? `${Math.abs(Math.round(p * 100))}%` : "new"} <span className="font-medium text-white/60">{label}</span>
     </span>
   );
 }
@@ -157,7 +157,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
           )}
           <MoneyTile label="This month so far" m={o.mtd} cmp={o.lastMtd} cmpLabel="vs same point last month" />
         </div>
-        <p className="mt-2 text-xs text-white/40">Tip: pick any day above, or tap a bar in the charts, to see what numnum earned that day.</p>
+        <p className="mt-2 text-xs text-white/60">Tip: pick any day above, or tap a bar in the charts, to see what numnum earned that day.</p>
 
         {/* Live */}
         <h2 className="mb-3 mt-8 text-sm font-extrabold uppercase tracking-wider text-white/70">Right now</h2>
@@ -219,7 +219,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                       {r.k}
                     </span>
                     <span className="font-bold tabular-nums">
-                      {r.n} <span className="font-normal text-white/45">{statusTotal ? `${Math.round((r.n / statusTotal) * 100)}%` : ""}</span>
+                      {r.n} <span className="font-normal text-white/60">{statusTotal ? `${Math.round((r.n / statusTotal) * 100)}%` : ""}</span>
                     </span>
                   </div>
                 </li>
@@ -242,7 +242,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                     <span className="text-white/75">{s.label}</span>
                     <span className="font-bold tabular-nums">
                       {s.n}
-                      {i > 0 && steps[0].n > 0 && <span className="ms-1 text-xs font-normal text-white/45">{Math.min(100, Math.round((s.n / steps[0].n) * 100))}%</span>}
+                      {i > 0 && steps[0].n > 0 && <span className="ms-1 text-xs font-normal text-white/60">{Math.min(100, Math.round((s.n / steps[0].n) * 100))}%</span>}
                     </span>
                   </div>
                   <div className="mt-1 h-2 rounded-full bg-white/10">
@@ -390,7 +390,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                 <div key={k as string} className="rounded-xl bg-white/5 p-3">
                   <div className="text-2xl font-black tabular-nums">{compactNumber(v as number)}</div>
                   <div className="text-xs font-semibold text-white/70">{k}</div>
-                  <div className="text-[10px] text-white/45">{s}</div>
+                  <div className="text-[10px] text-white/60">{s}</div>
                 </div>
               ))}
             </div>
@@ -441,7 +441,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
                     <Link href={`/admin/restaurants/${r.id}`} className="truncate font-semibold hover:text-[#ff9a5c]">
                       {r.displayName}
                     </Link>
-                    <span className={cn("text-xs", r.orderingEnabled ? "text-white/45" : "text-red-400")}>{r.orderingEnabled ? "online" : "offline"}</span>
+                    <span className={cn("text-xs", r.orderingEnabled ? "text-white/60" : "text-red-400")}>{r.orderingEnabled ? "online" : "offline"}</span>
                   </li>
                 ))}
               </ul>
@@ -467,7 +467,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: Pr
             </ul>
           </Card>
         )}
-        <p className="mt-6 flex items-center gap-1.5 text-xs text-white/35">
+        <p className="mt-6 flex items-center gap-1.5 text-xs text-white/60">
           <CircleDollarSign className="h-3.5 w-3.5" /> Commission is counted on the day the order became billable. Voided commissions are left out.
         </p>
       </div>

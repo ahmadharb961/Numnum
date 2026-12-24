@@ -813,4 +813,6 @@ export const AR6: Record<string, string> = {
   "Orders count when someone taps the ad and orders from you within 24 hours on the same phone.": "الطلب بينحسب لما حدا يكبس عالإعلان ويطلب منك خلال 24 ساعة من نفس التلفون.",
   "/ day": "/ يوم",
   "Unsaved changes": "تغييرات مش محفوظة",
+  "Dark mode": "الوضع الداكن",
+  "Light mode": "الوضع الفاتح",
 };
