@@ -307,7 +307,7 @@ export function toPublicReel(r: ReelCard, location?: LatLng | null) {
   return {
     id: r.id,
     caption: r.caption,
-    videoUrl: r.mp4Url?.startsWith("/media/v/") ? r.mp4Url : lightVideoUrl(r.videoUrl), // only a light copy made on the phone; older mp4Url values are Cloudflare downloads
+    videoUrl: lightVideoUrl(r.videoUrl), // Cloudflare Stream (light copies are off; see light-videos.ts)
     posterUrl: r.posterUrl?.replace("height=1280", "height=960") ?? null,
     viewCount: r.viewCount,
     likeCount: r.likeCount,
