@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Film, Handshake } from "lucide-react";
 import { createCreatorReelAction, startCreatorStreamUploadAction } from "@/actions/creators";
 import { uploadFile } from "@/components/dashboard/upload";
-import { compressForUpload } from "@/lib/compress-upload";
+import { compressForUpload, sendLightCopy } from "@/lib/compress-upload";
 import { DishPicker, type PickedDish } from "./dish-picker";
 import { CoverPicker, type Cover } from "@/components/cover-picker";
 import { Button } from "@/components/ui/button";
@@ -43,13 +43,16 @@ export function ReelComposer({ stream, dailyLeft, initialQuery = "", initialDish
     setAssetId(null);
     setProgress(0);
     try {
-      // Compressed on this phone first (720p, H.264 High, up to 3 Mbps); the original if that can't be done here.
+      // Made light on this phone first (720p, H.264 High, ~2 Mbps, 1 s keyframes); the original if that can't be done here.
       setPreparing(0);
-      const f = (await compressForUpload(original, setPreparing)).file;
+      const prepared = await compressForUpload(original, setPreparing);
+      const f = prepared.file;
       setPreparing(null);
       if (stream) {
         const s = await startCreatorStreamUploadAction(f.name, f.size);
         if (!s.ok) throw new Error(s.error);
+        // The light copy made on this phone also goes to numnum, which plays it (alongside Cloudflare).
+        const light = prepared.compressed ? sendLightCopy(f, s.data!, "creator") : Promise.resolve(false);
         const tus = await import("tus-js-client");
         await new Promise<void>((resolve, reject) => {
           const up = new tus.Upload(f, {
@@ -63,6 +66,7 @@ export function ReelComposer({ stream, dailyLeft, initialQuery = "", initialDish
           });
           up.start();
         });
+        await light; // before the reel is posted, so it plays the light copy from the start
         setAssetId(s.data!);
       } else {
         const r = await uploadFile(f, "video", { params: { scope: "creator" }, onProgress: setProgress, retries: 3 });

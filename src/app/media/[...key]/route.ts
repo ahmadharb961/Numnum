@@ -1,6 +1,6 @@
 import type { Readable } from "node:stream";
 import { prisma } from "@/server/db";
-import { getBlob, statLocal, streamLocal } from "@/server/storage";
+import { getBlob, lightVideoRange, lightVideoSize, statLocal, streamLocal } from "@/server/storage";
 
 export const runtime = "nodejs";
 
@@ -69,6 +69,32 @@ export async function GET(req: Request, { params }: { params: Promise<{ key: str
     if (!data) return new Response("Not found", { status: 404 });
     if (req.headers.get("if-none-match") === `"${parts[1]}"`) return new Response(null, { status: 304, headers: { etag: `"${parts[1]}"`, "cache-control": IMMUTABLE } });
     return new Response(new Uint8Array(data), { headers: { "content-type": "image/webp", "content-length": String(data.byteLength), "cache-control": IMMUTABLE, etag: `"${parts[1]}"`, "x-content-type-options": "nosniff" } });
+  }
+
+  // Light reel MP4s made on the uploader's phone (stored in the database), with Range support.
+  if (parts[0] === "v" && parts.length === 2) {
+    const m = parts[1].match(/^([a-z0-9]{20,40})\.mp4$/);
+    if (!m) return new Response("Not found", { status: 404 });
+    const size = await lightVideoSize(m[1]);
+    if (!size) return new Response("Not found", { status: 404 });
+    const base = { "content-type": "video/mp4", "accept-ranges": "bytes", "cache-control": IMMUTABLE, etag: `"${parts[1]}"`, "x-content-type-options": "nosniff" };
+    const r = req.headers.get("range")?.match(/^bytes=(\d*)-(\d*)$/);
+    let start = 0;
+    let end = size - 1;
+    if (r) {
+      if (r[1] === "" && r[2] !== "") start = Math.max(0, size - Number(r[2]));
+      else {
+        start = Number(r[1] || 0);
+        if (r[2] !== "") end = Math.min(size - 1, Number(r[2]));
+      }
+      if (start > end || start >= size) return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
+    }
+    const data = await lightVideoRange(m[1], start, end);
+    if (!data) return new Response("Not found", { status: 404 });
+    return new Response(new Uint8Array(data), {
+      status: r ? 206 : 200,
+      headers: { ...base, "content-length": String(data.byteLength), ...(r ? { "content-range": `bytes ${start}-${end}/${size}` } : {}) },
+    });
   }
 
   const key = parts.join("/");

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db";
+import { hasLightVideo, lightVideoUrlFor } from "@/server/storage";
 import { notifyFollowers } from "@/server/follows";
 import { requireRestaurant } from "@/server/auth";
 import { enqueue } from "@/server/jobs";
@@ -38,6 +39,7 @@ export async function createReelAction(input: { videoAssetId: string; menuItemId
   });
   if (isStreamKey(asset.storageKey)) await syncStreamReels({ reelId: reel.id });
   else await enqueue("process_video", { reelId: reel.id, publish: input.publish && r.status === "ACTIVE" ? "1" : "0" });
+  if (await hasLightVideo(asset.id)) await prisma.reel.update({ where: { id: reel.id }, data: { mp4Url: lightVideoUrlFor(asset.id) } });
   await audit({ actorId: ctx.user.id, action: "reel.create", entityType: "reel", entityId: reel.id });
   revalidatePath("/dashboard/reels");
   return { ok: true, data: reel.id };

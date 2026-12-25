@@ -15,6 +15,7 @@ export const reelCardSelect = {
   id: true,
   caption: true,
   videoUrl: true,
+  mp4Url: true,
   posterUrl: true,
   viewCount: true,
   likeCount: true,
@@ -306,7 +307,7 @@ export function toPublicReel(r: ReelCard, location?: LatLng | null) {
   return {
     id: r.id,
     caption: r.caption,
-    videoUrl: lightVideoUrl(r.videoUrl),
+    videoUrl: r.mp4Url ?? lightVideoUrl(r.videoUrl),
     posterUrl: r.posterUrl?.replace("height=1280", "height=960") ?? null,
     viewCount: r.viewCount,
     likeCount: r.likeCount,

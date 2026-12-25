@@ -6,7 +6,7 @@ import { Film, CheckCircle2 } from "lucide-react";
 import { CoverPicker, type Cover } from "@/components/cover-picker";
 import { createReelAction, startStreamUploadAction } from "@/actions/reels";
 import { uploadFile } from "./upload";
-import { compressForUpload } from "@/lib/compress-upload";
+import { compressForUpload, sendLightCopy } from "@/lib/compress-upload";
 import { ItemPicker } from "./item-picker";
 import { Button } from "@/components/ui/button";
 import { Alert, Field } from "@/components/ui/misc";
@@ -38,14 +38,17 @@ export function ReelUploader({ items, defaultItemId, canPublish, stream, afterSa
     setAssetId(null);
     setProgress(0);
     try {
-      // Compressed on this phone first (720p, H.264 High, up to 3 Mbps); the original if that can't be done here.
+      // Made light on this phone first (720p, H.264 High, ~2 Mbps, 1 s keyframes); the original if that can't be done here.
       setPreparing(0);
-      const f = (await compressForUpload(original, setPreparing)).file;
+      const prepared = await compressForUpload(original, setPreparing);
+      const f = prepared.file;
       setPreparing(null);
       if (stream) {
         // Resumable upload straight from the phone to Cloudflare Stream.
         const start = await startStreamUploadAction(f.name, f.size);
         if (!start.ok) throw new Error(start.error);
+        // The light copy made on this phone also goes to numnum, which plays it (alongside Cloudflare).
+        const light = prepared.compressed ? sendLightCopy(f, start.data!) : Promise.resolve(false);
         const tus = await import("tus-js-client");
         await new Promise<void>((resolve, reject) => {
           const up = new tus.Upload(f, {
@@ -59,6 +62,7 @@ export function ReelUploader({ items, defaultItemId, canPublish, stream, afterSa
           });
           up.start();
         });
+        await light; // before the reel is saved, so it plays the light copy from the start
         setAssetId(start.data!);
       } else {
         const res = await uploadFile(f, "video", { onProgress: setProgress, retries: 3 });
