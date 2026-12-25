@@ -1,5 +1,5 @@
 import "server-only";
-import { lightVideoUrl } from "@/lib/light-videos";
+import { backupVideoUrl, lightVideoUrl } from "@/lib/light-videos";
 import { z } from "zod";
 import { prisma } from "./db";
 import { notifyAdmins, notifyRestaurant } from "./notifications";
@@ -227,6 +227,7 @@ export async function openingAd(loc: LatLng | null | undefined, blocked: Set<str
   return {
     id: ad.id,
     videoUrl: lightVideoUrl(ad.reel!.videoUrl),
+    backupVideoUrl: backupVideoUrl(ad.reel!.videoUrl),
     posterUrl: ad.reel!.posterUrl,
     restaurant: { id: ad.restaurant.id, slug: ad.restaurant.slug, name: ad.restaurant.displayName, logoUrl: ad.restaurant.logoUrl },
     item: ad.reel!.menuItem ? { id: ad.reel!.menuItem.id, name: ad.reel!.menuItem.name, priceCents: ad.reel!.menuItem.priceCents, currency: ad.reel!.menuItem.currency } : null,

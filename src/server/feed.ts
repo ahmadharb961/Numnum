@@ -1,5 +1,5 @@
 import "server-only";
-import { lightVideoUrl } from "@/lib/light-videos";
+import { lightVideoUrl, backupVideoUrl } from "@/lib/light-videos";
 import { liveDeals } from "./deals";
 import { dealForDish, dealPrice, type ShownDeal } from "@/lib/deals";
 import { placeLabel } from "@/lib/utils";
@@ -307,7 +307,8 @@ export function toPublicReel(r: ReelCard, location?: LatLng | null) {
   return {
     id: r.id,
     caption: r.caption,
-    videoUrl: lightVideoUrl(r.videoUrl), // Cloudflare Stream (light copies are off; see light-videos.ts)
+    videoUrl: lightVideoUrl(r.videoUrl), // adaptive quality on R2 when there is a copy (see light-videos.ts)
+    backupVideoUrl: backupVideoUrl(r.videoUrl),
     posterUrl: r.posterUrl?.replace("height=1280", "height=960") ?? null,
     viewCount: r.viewCount,
     likeCount: r.likeCount,
