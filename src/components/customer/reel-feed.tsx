@@ -745,6 +745,13 @@ const ReelSlide = memo(function ReelSlide({
     if (spinTimer.current != null) window.clearTimeout(spinTimer.current);
   }, []);
   const [failed, setFailed] = useState(false);
+  // The adaptive copy failed to load: play the backup (light MP4 / Cloudflare) before giving up.
+  const [useBackup, setUseBackup] = useState(false);
+  const videoSrc = useBackup && reel.backupVideoUrl ? reel.backupVideoUrl : reel.videoUrl;
+  const failOver = useCallback(() => {
+    if (!useBackup && reel.backupVideoUrl) setUseBackup(true);
+    else setFailed(true);
+  }, [useBackup, reel.backupVideoUrl]);
   const [likeAnim, setLikeAnim] = useState(false);
   const watched = useRef(0);
   const lastTick = useRef<number | null>(null);
@@ -1042,10 +1049,10 @@ const ReelSlide = memo(function ReelSlide({
       {showVideo && (
         <HlsVideo
           ref={bindVideo}
-          element={pooledVideo(index, reel.videoUrl)}
+          element={pooledVideo(index, videoSrc)}
           className="absolute inset-0 h-full w-full object-cover"
-          src={reel.videoUrl!}
-          onFatal={() => setFailed(true)}
+          src={videoSrc!}
+          onFatal={failOver}
           poster={reel.posterUrl ?? undefined}
           muted={muted}
           loop
@@ -1059,7 +1066,7 @@ const ReelSlide = memo(function ReelSlide({
             lastTick.current = performance.now();
           }}
           onPause={() => (lastTick.current = null)}
-          onError={() => setFailed(true)}
+          onError={failOver}
         />
       )}
       <button
