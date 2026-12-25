@@ -830,7 +830,10 @@ const ReelSlide = memo(function ReelSlide({
   useEffect(() => {
     const v = videoRef.current;
     if (!v || active || peek || !preloadFull || !reel.videoUrl) return;
-    if (!/\.m3u8(\?|$)/.test(reel.videoUrl) || !v.canPlayType("application/vnd.apple.mpegurl")) return;
+    // Safari (iPhone) only: the one browser with built-in HLS. Same for the light MP4 files, which
+    // Safari also leaves undownloaded until they play.
+    if (!v.canPlayType("application/vnd.apple.mpegurl")) return;
+    if (!/\.(m3u8|mp4)(\?|$)/.test(reel.videoUrl)) return;
     let stop = false;
     const warm = () => {
       if (stop || v.readyState >= 3) return; // already has the next frames
