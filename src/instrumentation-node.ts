@@ -4,6 +4,7 @@
 // took 3.5 s on the live site).
 import { warmFeed } from "./server/feed";
 import { remindUnacceptedOrders } from "./server/order-reminders";
+import { syncLightFilesToR2 } from "./server/r2";
 
 const EVERY_MS = 4 * 60_000;
 
@@ -14,3 +15,6 @@ if (process.env.NODE_ENV === "production" && process.env.NN_KEEP_WARM !== "off")
   // New orders nobody has accepted: alert the restaurant's phones again, once a minute.
   setInterval(() => void remindUnacceptedOrders().catch((e) => console.error("[orders] reminders", e)), 30_000).unref?.();
 }
+
+// Light reel files kept with the code go to Cloudflare R2 once (skipped when already there).
+if (process.env.NODE_ENV === "production") setTimeout(() => void syncLightFilesToR2().catch((e) => console.error("[r2] sync", e)), 20_000).unref?.();
