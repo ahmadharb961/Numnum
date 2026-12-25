@@ -181,7 +181,8 @@ type Dl = { label: string; status: string; colo: string; ttfbMs: number; totalMs
 async function download(label: string, url: string): Promise<Dl> {
   const t0 = performance.now();
   try {
-    const res = await fetch(`${url}${url.includes("?") ? "&" : "?"}dl=${Math.floor(Date.now() / 600000)}`, { cache: "no-store" });
+    // Same address as the player uses (a query string would be a different file to Cloudflare's cache).
+    const res = await fetch(url, { cache: "no-store" });
     const ttfbMs = performance.now() - t0;
     const buf = await res.arrayBuffer();
     const totalMs = performance.now() - t0;
