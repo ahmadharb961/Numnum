@@ -8,9 +8,9 @@ const LIGHT = new Set<string>(LIGHT_VIDEO_IDS);
 const STREAM = /^https:\/\/customer-[a-z0-9]+\.cloudflarestream\.com\/([a-f0-9]{32})\/manifest\/video\.m3u8/;
 
 /** The light MP4 for a reel's Cloudflare video, when there is one; otherwise the address unchanged. */
-/** Off: numnum's host (Hostinger) couldn't deliver video reliably to phones in Lebanon, so every reel
- *  plays from Cloudflare Stream. The light files are kept for a better host later. */
-const LIGHT_ENABLED = false;
+/** On: on the owner's iPhone, light files started in 0.25 s where Cloudflare Stream stalled (Dec 25).
+ *  They can stall for a few minutes while a numnum update is being published. */
+const LIGHT_ENABLED = true;
 
 export function lightVideoUrl(url: string | null | undefined): string | null {
   if (!url) return url ?? null;
