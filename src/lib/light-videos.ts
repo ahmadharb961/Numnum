@@ -11,5 +11,5 @@ const STREAM = /^https:\/\/customer-[a-z0-9]+\.cloudflarestream\.com\/([a-f0-9]{
 export function lightVideoUrl(url: string | null | undefined): string | null {
   if (!url) return url ?? null;
   const uid = url.match(STREAM)?.[1];
-  return uid && LIGHT.has(uid) ? `/light/${uid}.mp4` : url;
+  return uid && LIGHT.has(uid) ? `/light/${uid}-v2.mp4` : url; // -v2: with sound (the first copies had none and phones keep files)
 }
