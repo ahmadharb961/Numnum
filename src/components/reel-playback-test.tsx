@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import type Hls from "hls.js";
 
-export type TestReel = { id: string; name: string; hls: string; mp4: string; poster: string | null };
-type Mode = "today" | "new";
+export type TestReel = { id: string; name: string; hls: string; mp4: string; r2?: string; r2low?: string; poster: string | null };
+type Mode = "today" | "new" | "r2" | "r2low";
 type Result = { startMs: number | null; freezes: number; frozenMs: number };
 type Player = { reel: TestReel; v: HTMLVideoElement; hls: Hls | null; warmed: boolean };
 
@@ -14,7 +14,7 @@ const WALL_LIMIT_MS = 35_000; // one reel never takes longer than this
 const TICK_MS = 250;
 const FREEZE_MIN_MS = 500; // a stop shorter than this isn't counted as a freeze
 
-const LABEL: Record<Mode, string> = { today: "Today (Cloudflare)", new: "Light MP4" };
+const LABEL: Record<Mode, string> = { today: "Cloudflare Stream", new: "Light · numnum.me", r2: "R2 720p · v.oviff.com", r2low: "R2 480p · v.oviff.com" };
 
 /**
  * How each way starts and loads ahead:
@@ -23,8 +23,8 @@ const LABEL: Record<Mode, string> = { today: "Today (Cloudflare)", new: "Light M
  * - New: same start; only the next reel loads, once the reel on screen is playing with a couple
  *   of seconds ready; reels you've left stop loading.
  */
-const START_HINT: Record<Mode, number> = { today: 1.5, new: 1.5 };
-const START_MAX_HEIGHT: Record<Mode, number> = { today: 540, new: 540 };
+const START_HINT = 1.5;
+const START_MAX_HEIGHT = 540;
 
 const sec = (ms: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -41,18 +41,18 @@ async function makePlayer(reel: TestReel, mode: Mode, onScreen: boolean): Promis
   if (!onScreen) v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
   if (reel.poster) v.poster = reel.poster;
   let hls: Hls | null = null;
-  if (mode === "new") {
-    // The light way: one small ready-to-play MP4 file (TikTok-style encoding), straight from numnum.me.
-    v.src = reel.mp4;
+  if (mode !== "today") {
+    // A ready-to-play MP4 file: from numnum.me (new) or Cloudflare R2 at v.oviff.com (720p or 480p).
+    v.src = mode === "new" ? reel.mp4 : mode === "r2" ? reel.r2! : reel.r2low!;
   } else if (nativeHls()) {
-    v.src = `${reel.hls}?clientBandwidthHint=${START_HINT[mode]}`;
+    v.src = `${reel.hls}?clientBandwidthHint=${START_HINT}`;
   } else {
     const { default: HlsLib } = await import("hls.js");
     hls = new HlsLib({ maxBufferLength: onScreen ? 12 : 4, maxMaxBufferLength: 30, startFragPrefetch: true, capLevelToPlayerSize: false });
     hls.on(HlsLib.Events.MANIFEST_PARSED, (_e, d) => {
       const best = d.levels
         .map((l, i) => ({ h: Math.min(l.width || 0, l.height || 0), i }))
-        .filter((l) => l.h && l.h <= START_MAX_HEIGHT[mode])
+        .filter((l) => l.h && l.h <= START_MAX_HEIGHT)
         .sort((a, b) => b.h - a.h)[0];
       if (best && hls) hls.startLevel = best.i;
     });
@@ -131,7 +131,7 @@ async function runFeed(box: HTMLDivElement, reels: TestReel[], mode: Mode, onRes
         await sleep(TICK_MS);
         const now = performance.now();
         // Loading ahead.
-        if (mode === "today" || mode === "new") {
+        {
           if (now - t0 > 250) {
             const next = await get(i + 1, false);
             if (next) warm(next);
@@ -182,6 +182,7 @@ function connectionLabel() {
 }
 
 export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
+  const modes: Mode[] = reels.length && reels.every((r) => r.r2 && r.r2low) ? ["r2low", "r2", "new", "today"] : ["new", "today"];
   const box = useRef<HTMLDivElement>(null);
   const [running, setRunning] = useState(false);
   const [now, setNow] = useState<string | null>(null);
@@ -195,7 +196,7 @@ export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
     setConn(connectionLabel());
     // New goes first: the second way gets reels the first one already brought close, so this
     // order can only favour Today.
-    for (const mode of ["new", "today"] as Mode[]) {
+    for (const mode of modes) {
       await runFeed(box.current, reels, mode, (id, r) => setResults((prev) => ({ ...prev, [id]: { ...prev[id], [mode]: r } })), setNow);
       await sleep(1000);
     }
@@ -223,7 +224,7 @@ export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
   return (
     <div className="mt-4 space-y-4">
       <p className="text-sm text-black/70">
-        Plays {reels.length} reels like the feed, {WATCH_SEC} seconds each then a swipe, muted: first the light MP4 files, then the Cloudflare videos the app plays today. Takes about 2–3 minutes. Keep the screen on and this page open.
+        Plays {reels.length} reels like the feed, {WATCH_SEC} seconds each then a swipe, muted: one way after the other ({modes.map((m) => LABEL[m]).join(", ")}). Takes about 2–3 minutes. Keep the screen on and this page open.
       </p>
       <button type="button" onClick={run} disabled={running} className="w-full rounded-full bg-brand-500 px-5 py-3 font-semibold text-white disabled:opacity-50">
         {running ? "Testing…" : done ? "Run again" : "Start the test"}
@@ -235,7 +236,7 @@ export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
 
       {done && (
         <div className="grid grid-cols-2 gap-3">
-          {(["today", "new"] as Mode[]).map((m) => {
+          {modes.map((m) => {
             const s = summary(m);
             return (
               <div key={m} className="rounded-2xl bg-white p-3 text-sm">
@@ -254,16 +255,17 @@ export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
         <table className="w-full table-fixed rounded-2xl bg-white text-xs">
           <thead>
             <tr className="text-left text-black/60">
-              <th className="w-[40%] p-2">Reel</th>
-              <th className="p-2">Today: start / frozen</th>
-              <th className="p-2">New: start / frozen</th>
+              <th className="w-[28%] p-2">Reel</th>
+              {modes.map((m) => (
+                <th key={m} className="p-2">{LABEL[m]}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {reels.map((r) => (
               <tr key={r.id} className="border-t border-black/5 align-top">
                 <td className="truncate p-2">{r.name}</td>
-                {(["today", "new"] as Mode[]).map((m) => {
+                {modes.map((m) => {
                   const x = results[r.id]?.[m];
                   return (
                     <td key={m} className="p-2">
