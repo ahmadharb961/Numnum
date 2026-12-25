@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { hasLightVideo, lightVideoUrlFor } from "./storage";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { publicReelWhere } from "./feed";
@@ -306,6 +307,7 @@ export async function createCreatorReel(userId: string, raw: unknown) {
   });
   if (isStreamKey(asset.storageKey)) await syncStreamReels({ reelId: reel.id });
   else await enqueue("process_video", { reelId: reel.id, publish: "0" });
+  if (await hasLightVideo(reel.videoAssetId)) await prisma.reel.update({ where: { id: reel.id }, data: { mp4Url: lightVideoUrlFor(reel.videoAssetId) } });
   await audit({ actorId: userId, action: "creator.reel_create", entityType: "reel", entityId: reel.id });
   return reel;
 }
