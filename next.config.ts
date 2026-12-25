@@ -1,6 +1,24 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Page script files are named after their folders, e.g. "(customer)/item/[id]/page-….js". The brackets and
+  // parentheses get re-encoded on the way through the host's CDN for some browsers, so the file isn't
+  // found and opening a dish or restaurant falls back to a slow full reload. Plain names avoid that.
+  webpack(config, { isServer, dev }) {
+    if (!isServer && !dev) {
+      const clean = (name: string) => name.replace(/[()[\]]/g, "_");
+      const wrap = (f: unknown) =>
+        typeof f === "string"
+          ? (data: { chunk?: { name?: string | null } }) => {
+              const n = data.chunk?.name;
+              return n && /[()[\]]/.test(n) ? f.replace("[name]", clean(n)) : f;
+            }
+          : f;
+      config.output.filename = wrap(config.output.filename);
+      config.output.chunkFilename = wrap(config.output.chunkFilename);
+    }
+    return config;
+  },
   poweredByHeader: false,
   // Titles and meta tags go in the page's <head> from the first byte, for every visitor. Next's
   // default streams them later, into the body, for browsers; React then sometimes finds the title
