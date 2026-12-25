@@ -175,6 +175,24 @@ async function runFeed(box: HTMLDivElement, reels: TestReel[], mode: Mode, onRes
   }
 }
 
+type Dl = { label: string; status: string; colo: string; ttfbMs: number; totalMs: number; mb: number; mbps: number; error?: string };
+
+/** Downloads one file in full and reads where it came from (needs CF-Cache-Status / CF-Ray exposed by CORS). */
+async function download(label: string, url: string): Promise<Dl> {
+  const t0 = performance.now();
+  try {
+    const res = await fetch(`${url}${url.includes("?") ? "&" : "?"}dl=${Math.floor(Date.now() / 600000)}`, { cache: "no-store" });
+    const ttfbMs = performance.now() - t0;
+    const buf = await res.arrayBuffer();
+    const totalMs = performance.now() - t0;
+    const mb = buf.byteLength / 1e6;
+    const ray = res.headers.get("cf-ray") ?? "";
+    return { label, status: res.headers.get("cf-cache-status") ?? (res.ok ? "?" : `HTTP ${res.status}`), colo: ray.split("-")[1] ?? "?", ttfbMs, totalMs, mb, mbps: (mb * 8) / (totalMs / 1000) };
+  } catch (e) {
+    return { label, status: "failed", colo: "?", ttfbMs: 0, totalMs: performance.now() - t0, mb: 0, mbps: 0, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 function connectionLabel() {
   const c = (navigator as Navigator & { connection?: { effectiveType?: string; downlink?: number; type?: string } }).connection;
   if (!c) return null;
@@ -188,6 +206,23 @@ export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
   const [now, setNow] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, Partial<Record<Mode, Result>>>>({});
   const [conn, setConn] = useState<string | null>(null);
+  const [dls, setDls] = useState<Dl[]>([]);
+  const [dlRunning, setDlRunning] = useState(false);
+
+  async function runDownloads() {
+    if (dlRunning || running) return;
+    setDlRunning(true);
+    setDls([]);
+    for (const r of reels) {
+      const short = r.name.split(" · ")[0].slice(0, 18);
+      for (const [q, url] of [["480p", r.r2low], ["720p", r.r2]] as const) {
+        if (!url) continue;
+        const d = await download(`${short} ${q}`, url);
+        setDls((prev) => [...prev, d]);
+      }
+    }
+    setDlRunning(false);
+  }
 
   async function run() {
     if (!box.current || running) return;
@@ -277,6 +312,42 @@ export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
             ))}
           </tbody>
         </table>
+      )}
+
+      {modes.includes("r2") && (
+        <div className="space-y-2 rounded-2xl bg-white p-3 text-xs">
+          <p className="text-sm font-semibold">Download check (R2 · v.oviff.com)</p>
+          <p className="text-black/60">Downloads each R2 file once and shows whether Cloudflare Beirut already had it (HIT) or fetched it from storage (MISS).</p>
+          <button type="button" onClick={runDownloads} disabled={dlRunning || running} className="w-full rounded-full bg-ink px-4 py-2 font-semibold text-white disabled:opacity-50">
+            {dlRunning ? "Checking…" : dls.length ? "Check again" : "Check downloads"}
+          </button>
+          {dls.length > 0 && (
+            <table className="w-full table-fixed">
+              <thead>
+                <tr className="text-left text-black/60">
+                  <th className="w-[34%] p-1">File</th>
+                  <th className="p-1">Cache</th>
+                  <th className="p-1">From</th>
+                  <th className="p-1">1st byte</th>
+                  <th className="p-1">Full</th>
+                  <th className="p-1">Speed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dls.map((d, i) => (
+                  <tr key={i} className="border-t border-black/5">
+                    <td className="truncate p-1">{d.label}</td>
+                    <td className={`p-1 font-semibold ${d.status === "HIT" ? "text-green-700" : "text-red-600"}`}>{d.status}</td>
+                    <td className="p-1">{d.colo}</td>
+                    <td className="p-1">{sec(d.ttfbMs)}</td>
+                    <td className="p-1">{sec(d.totalMs)}</td>
+                    <td className="p-1">{d.error ? "—" : `${d.mbps.toFixed(1)} Mbps`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       )}
 
       {done && <p className="text-xs text-black/60">{conn ? `Connection: ${conn}. ` : ""}Take a screenshot of this and send it.</p>}
