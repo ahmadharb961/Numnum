@@ -68,4 +68,35 @@ export async function syncLightFilesToR2() {
     }
   }
   if (copied) console.log(`[r2] copied ${copied} light reel files to R2`);
+  await syncHlsToR2();
+}
+
+const HLS_TYPES: Record<string, string> = { ".m3u8": "application/vnd.apple.mpegurl", ".m4s": "video/iso.segment", ".mp4": "video/mp4" };
+
+/** Adaptive-quality reels kept with the code (public/hls/<uid>/...) go to R2 under hls/<uid>/..., once. */
+async function syncHlsToR2() {
+  const root = path.join(process.cwd(), "public", "hls");
+  let ids: string[] = [];
+  try {
+    ids = (await readdir(root)).filter((n) => /^[a-f0-9]{32}$/.test(n));
+  } catch {
+    return;
+  }
+  let copied = 0;
+  for (const id of ids) {
+    // The master playlist goes last: once it exists, the whole reel is there.
+    const files = (await readdir(path.join(root, id), { recursive: true })).map(String).filter((f) => HLS_TYPES[path.extname(f)]);
+    files.sort((a, b) => Number(a === "master.m3u8") - Number(b === "master.m3u8"));
+    if (await r2Exists(`hls/${id}/master.m3u8`).catch(() => false)) continue;
+    try {
+      for (const f of files) {
+        const buf = await readFile(path.join(root, id, f));
+        await r2Put(`hls/${id}/${f.split(path.sep).join("/")}`, new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer), HLS_TYPES[path.extname(f)]);
+      }
+      copied++;
+    } catch (e) {
+      console.error("[r2] hls copy failed", id, e instanceof Error ? e.message : e);
+    }
+  }
+  if (copied) console.log(`[r2] copied ${copied} adaptive reels to R2`);
 }

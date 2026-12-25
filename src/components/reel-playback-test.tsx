@@ -3,9 +3,9 @@
 import { useRef, useState } from "react";
 import type Hls from "hls.js";
 
-export type TestReel = { id: string; name: string; hls: string; mp4: string; r2?: string; r2low?: string; poster: string | null };
-type Mode = "today" | "new" | "r2" | "r2low";
-type Result = { startMs: number | null; freezes: number; frozenMs: number };
+export type TestReel = { id: string; name: string; hls: string; mp4: string; r2?: string; r2low?: string; r2hls?: string; poster: string | null };
+type Mode = "today" | "new" | "r2" | "r2low" | "hls";
+type Result = { startMs: number | null; freezes: number; frozenMs: number; quality?: number };
 type Player = { reel: TestReel; v: HTMLVideoElement; hls: Hls | null; warmed: boolean };
 
 const WATCH_SEC = 8; // seconds watched before "swiping" to the next reel
@@ -14,7 +14,7 @@ const WALL_LIMIT_MS = 35_000; // one reel never takes longer than this
 const TICK_MS = 250;
 const FREEZE_MIN_MS = 500; // a stop shorter than this isn't counted as a freeze
 
-const LABEL: Record<Mode, string> = { today: "Cloudflare Stream", new: "Light · numnum.me", r2: "R2 720p · v.oviff.com", r2low: "R2 480p · v.oviff.com" };
+const LABEL: Record<Mode, string> = { today: "Cloudflare Stream", new: "Light · numnum.me", r2: "R2 720p · v.oviff.com", r2low: "R2 480p · v.oviff.com", hls: "Auto quality · v.oviff.com" };
 
 /**
  * How each way starts and loads ahead:
@@ -41,7 +41,16 @@ async function makePlayer(reel: TestReel, mode: Mode, onScreen: boolean): Promis
   if (!onScreen) v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
   if (reel.poster) v.poster = reel.poster;
   let hls: Hls | null = null;
-  if (mode !== "today") {
+  if (mode === "hls") {
+    // Adaptive quality (360/480/720p, 2-second pieces) from R2: the phone picks by its measured speed.
+    if (nativeHls()) v.src = reel.r2hls!;
+    else {
+      const { default: HlsLib } = await import("hls.js");
+      hls = new HlsLib({ maxBufferLength: onScreen ? 12 : 4, maxMaxBufferLength: 30, startLevel: 0, capLevelToPlayerSize: false });
+      hls.loadSource(reel.r2hls!);
+      hls.attachMedia(v);
+    }
+  } else if (mode !== "today") {
     // A ready-to-play MP4 file: from numnum.me (new) or Cloudflare R2 at v.oviff.com (720p or 480p).
     v.src = mode === "new" ? reel.mp4 : mode === "r2" ? reel.r2! : reel.r2low!;
   } else if (nativeHls()) {
@@ -167,7 +176,7 @@ async function runFeed(box: HTMLDivElement, reels: TestReel[], mode: Mode, onRes
         freezes++;
         frozenMs += performance.now() - stuckSince;
       }
-      onResult(reels[i].id, { startMs, freezes, frozenMs });
+      onResult(reels[i].id, { startMs, freezes, frozenMs, quality: Math.min(p.v.videoWidth, p.v.videoHeight) || undefined });
     }
   } finally {
     for (const p of players.values()) destroy(p);
@@ -201,7 +210,7 @@ function connectionLabel() {
 }
 
 export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
-  const modes: Mode[] = reels.length && reels.every((r) => r.r2 && r.r2low) ? ["r2low", "r2", "new", "today"] : ["new", "today"];
+  const modes: Mode[] = reels.length && reels.every((r) => r.r2hls) ? ["hls", "r2low", "r2"] : reels.length && reels.every((r) => r.r2 && r.r2low) ? ["r2low", "r2", "new", "today"] : ["new", "today"];
   const box = useRef<HTMLDivElement>(null);
   const [running, setRunning] = useState(false);
   const [now, setNow] = useState<string | null>(null);
@@ -280,6 +289,7 @@ export function ReelPlaybackTest({ reels }: { reels: TestReel[] }) {
                 <p className="mt-1">First reel: <b>{sec(s.first)}</b></p>
                 <p>After a swipe: <b>{sec(s.avgSwipe)}</b></p>
                 <p>Freezes: <b>{s.freezes}</b> ({sec(s.frozenMs)} frozen)</p>
+                {m === "hls" && <p>Quality picked: <b>{reels.map((r) => results[r.id]?.hls?.quality).filter(Boolean).map((q) => `${q}p`).join(", ") || "—"}</b></p>}
                 {s.failed > 0 && <p className="text-red-600">Didn&apos;t start: {s.failed}</p>}
               </div>
             );
