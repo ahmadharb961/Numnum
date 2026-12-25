@@ -30,7 +30,7 @@ export default async function ReelPlaybackTestPage() {
       name: `${r.menuItem.name} · ${r.restaurant.displayName}`,
       hls: r.videoUrl!,
       mp4: `/light/${uid}-v2.mp4`,
-      ...(R2 && R2_TEST.has(uid) ? { r2: `${R2}/reels/${uid}-720.mp4`, r2low: `${R2}/reels/${uid}-480.mp4` } : {}),
+      ...(R2 && R2_TEST.has(uid) ? { r2: `${R2}/reels/${uid}-720.mp4`, r2low: `${R2}/reels/${uid}-480.mp4`, r2hls: `${R2}/hls/${uid}/master.m3u8` } : {}),
       poster: r.posterUrl,
     }))
     // With R2 set up: only the reels that have both R2 versions (the test set).
