@@ -1,4 +1,5 @@
 import "server-only";
+import { lightVideoUrl } from "@/lib/light-videos";
 import { liveDeals } from "./deals";
 import { dealForDish, dealPrice, type ShownDeal } from "@/lib/deals";
 import { placeLabel } from "@/lib/utils";
@@ -305,7 +306,7 @@ export function toPublicReel(r: ReelCard, location?: LatLng | null) {
   return {
     id: r.id,
     caption: r.caption,
-    videoUrl: r.videoUrl,
+    videoUrl: lightVideoUrl(r.videoUrl),
     posterUrl: r.posterUrl?.replace("height=1280", "height=960") ?? null,
     viewCount: r.viewCount,
     likeCount: r.likeCount,

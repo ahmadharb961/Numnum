@@ -28,6 +28,7 @@ const nextConfig: NextConfig = {
       ...["categories", "icons", "logo", "illustrations", "demo"].map((dir) => ({ source: `/${dir}/:path*`, headers: keep })),
       // Light reel test files: never change, so the CDN and phones keep them.
       { source: "/reeltest/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/light/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       {
         source: "/(.*)",
         headers: [
