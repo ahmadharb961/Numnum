@@ -5,7 +5,6 @@ import { Check, Film, ImagePlus, Loader2, RotateCcw } from "lucide-react";
 import { uploadFile } from "@/components/dashboard/upload";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { useT } from "@/i18n/client";
 
 export type Cover = { id: string; url: string };

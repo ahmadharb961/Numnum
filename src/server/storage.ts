@@ -27,33 +27,6 @@ export async function getBlob(assetId: string, variant: "main" | "thumb") {
   return b ? Buffer.from(b.data) : null;
 }
 
-// ───── light reel MP4s (made on the uploader's phone, stored like images) ─────
-
-export async function putLightVideo(assetId: string, data: Buffer) {
-  await prisma.mediaBlob.upsert({
-    where: { assetId_variant: { assetId, variant: "light" } },
-    create: { assetId, variant: "light", data: new Uint8Array(data) },
-    update: { data: new Uint8Array(data) },
-  });
-}
-
-export async function hasLightVideo(assetId: string) {
-  return !!(await prisma.mediaBlob.findUnique({ where: { assetId_variant: { assetId, variant: "light" } }, select: { id: true } }));
-}
-
-export async function lightVideoSize(assetId: string): Promise<number | null> {
-  const rows = await prisma.$queryRaw<{ n: number }[]>`SELECT octet_length(data)::int AS n FROM media_blobs WHERE "assetId" = ${assetId} AND variant = 'light'`;
-  return rows[0]?.n ?? null;
-}
-
-/** Bytes start..end (inclusive) of a light reel, read straight from the database. */
-export async function lightVideoRange(assetId: string, start: number, end: number): Promise<Buffer | null> {
-  const rows = await prisma.$queryRaw<{ d: Uint8Array }[]>`SELECT substring(data FROM ${start + 1}::int FOR ${end - start + 1}::int) AS d FROM media_blobs WHERE "assetId" = ${assetId} AND variant = 'light'`;
-  return rows[0] ? Buffer.from(rows[0].d) : null;
-}
-
-export const lightVideoUrlFor = (assetId: string) => `/media/v/${assetId}.mp4`;
-
 export function publicImageUrl(assetId: string, variant: "main" | "thumb") {
   return `/media/i/${assetId}${variant === "thumb" ? "_t" : ""}.webp`;
 }

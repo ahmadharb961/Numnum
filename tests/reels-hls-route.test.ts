@@ -56,15 +56,3 @@ describe("/api/reels/hls", () => {
     expect(updates).toEqual([{ where: { videoAssetId: "asset1" }, data: { mp4Url: "https://v.oviff.com/hls/a-asset1/master.m3u8" } }]);
   });
 });
-
-describe("feed address for a phone-made package", () => {
-  it("plays it, with Stream as the backup", async () => {
-    const { lightVideoUrl, backupVideoUrl } = await import("@/lib/light-videos");
-    const stream = "https://customer-abc.cloudflarestream.com/ffffffffffffffffffffffffffffffff/manifest/video.m3u8";
-    const pkg = "https://v.oviff.com/hls/a-cmxabc123/master.m3u8";
-    expect(lightVideoUrl(stream, pkg)).toBe(pkg);
-    expect(backupVideoUrl(stream, pkg)).toBe(stream);
-    // Old leftover values in that field are ignored.
-    expect(lightVideoUrl(stream, "/media/v/x.mp4")).toBe(stream);
-  });
-});
