@@ -27,6 +27,14 @@ const objectUrl = (key: string) => `https://${env().account}.r2.cloudflarestorag
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
+/** A one-time link (valid for an hour) to upload one file straight to R2 from a phone. */
+export async function r2PresignPut(key: string, expiresSec = 3600) {
+  const url = new URL(objectUrl(key));
+  url.searchParams.set("X-Amz-Expires", String(expiresSec));
+  const signed = await aws().sign(url.href, { method: "PUT", aws: { signQuery: true } });
+  return signed.url;
+}
+
 export async function r2Exists(key: string) {
   const res = await aws().fetch(objectUrl(key), { method: "HEAD" });
   return res.ok;

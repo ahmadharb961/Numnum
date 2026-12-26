@@ -19,7 +19,7 @@ const STREAM = /^https:\/\/customer-[a-z0-9]+\.cloudflarestream\.com\/([a-f0-9]{
 const LIGHT_ENABLED = true;
 
 /** A reel's own R2 copy (set by the server when it copies a new reel; see hls-copy.ts). */
-const R2_COPY = /^https:\/\/[^/]+\/hls\/[a-f0-9]{32}\/master\.m3u8$/;
+const R2_COPY = /^https:\/\/[^/]+\/hls\/[A-Za-z0-9_-]+\/master\.m3u8$/;
 
 export function lightVideoUrl(url: string | null | undefined, copy?: string | null): string | null {
   if (!url) return url ?? null;

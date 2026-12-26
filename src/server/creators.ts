@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
-import { hasLightVideo, lightVideoUrlFor } from "./storage";
+import { phoneHlsKey, phoneHlsUrl } from "./hls-copy";
+import { r2Configured, r2Exists } from "./r2";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { publicReelWhere } from "./feed";
@@ -307,7 +308,8 @@ export async function createCreatorReel(userId: string, raw: unknown) {
   });
   if (isStreamKey(asset.storageKey)) await syncStreamReels({ reelId: reel.id });
   else await enqueue("process_video", { reelId: reel.id, publish: "0" });
-  if (await hasLightVideo(reel.videoAssetId)) await prisma.reel.update({ where: { id: reel.id }, data: { mp4Url: lightVideoUrlFor(reel.videoAssetId) } });
+  // The automatic-quality package made on the uploader's phone, if it's already on R2 (else set when it arrives).
+  if (r2Configured() && (await r2Exists(phoneHlsKey(reel.videoAssetId)).catch(() => false))) await prisma.reel.update({ where: { id: reel.id }, data: { mp4Url: phoneHlsUrl(reel.videoAssetId) } });
   await audit({ actorId: userId, action: "creator.reel_create", entityType: "reel", entityId: reel.id });
   return reel;
 }
