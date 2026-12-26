@@ -18,8 +18,12 @@ const STREAM = /^https:\/\/customer-[a-z0-9]+\.cloudflarestream\.com\/([a-f0-9]{
  *  They can stall for a few minutes while a numnum update is being published. */
 const LIGHT_ENABLED = true;
 
-export function lightVideoUrl(url: string | null | undefined): string | null {
+/** A reel's own R2 copy (set by the server when it copies a new reel; see hls-copy.ts). */
+const R2_COPY = /^https:\/\/[^/]+\/hls\/[a-f0-9]{32}\/master\.m3u8$/;
+
+export function lightVideoUrl(url: string | null | undefined, copy?: string | null): string | null {
   if (!url) return url ?? null;
+  if (HLS_ENABLED && copy && R2_COPY.test(copy)) return copy;
   const uid = url.match(STREAM)?.[1];
   if (uid && HLS_ENABLED && HLS.has(uid)) return `${VIDEO_CDN}/hls/${uid}/master.m3u8`;
   return lightMp4Url(url);
@@ -34,8 +38,8 @@ export function lightMp4Url(url: string | null | undefined): string | null {
 }
 
 /** What to play if the main address fails: the light MP4, else Cloudflare Stream; null when it would be the same. */
-export function backupVideoUrl(url: string | null | undefined): string | null {
-  const main = lightVideoUrl(url);
+export function backupVideoUrl(url: string | null | undefined, copy?: string | null): string | null {
+  const main = lightVideoUrl(url, copy);
   if (!url || !main) return null;
   const light = lightMp4Url(url);
   if (light && light !== main) return light;

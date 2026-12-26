@@ -307,8 +307,8 @@ export function toPublicReel(r: ReelCard, location?: LatLng | null) {
   return {
     id: r.id,
     caption: r.caption,
-    videoUrl: lightVideoUrl(r.videoUrl), // adaptive quality on R2 when there is a copy (see light-videos.ts)
-    backupVideoUrl: backupVideoUrl(r.videoUrl),
+    videoUrl: lightVideoUrl(r.videoUrl, r.mp4Url), // adaptive quality on R2 when there is a copy (see light-videos.ts)
+    backupVideoUrl: backupVideoUrl(r.videoUrl, r.mp4Url),
     posterUrl: r.posterUrl?.replace("height=1280", "height=960") ?? null,
     viewCount: r.viewCount,
     likeCount: r.likeCount,
