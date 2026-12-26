@@ -32,6 +32,13 @@ type EventProp = keyof typeof EVENTS;
  * Safari/iOS play HLS natively; other browsers load hls.js on demand.
  * Buffering follows `preload`: "auto" buffers ahead, anything else stays light.
  */
+/**
+ * The connection speed measured on the previous reels (bits/s), kept for the whole visit. Each reel
+ * starts at the quality that speed carries, so it doesn't start at 480p and switch to 720p a
+ * second later: on iPhones that switch restarts the decoder and shows as a short pause (Dec 26).
+ */
+let measuredBps: number | null = null;
+
 /** The browser reports a slow connection (Android Chrome/WebView do; iPhones don't report it). */
 function weakConnection() {
   const conn = (navigator as Navigator & { connection?: { downlink?: number; effectiveType?: string } }).connection;
@@ -119,10 +126,16 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       v.disableRemotePlayback = true;
       // Reels waiting their turn fetch just their first seconds; the one on screen buffers further.
       const ahead = saveData || weakConnection() ? 6 : 12;
-      const hls = new HlsLib({ maxBufferLength: 4, maxMaxBufferLength: 30, capLevelToPlayerSize: true, startLevel: -1, autoStartLoad: eager, startFragPrefetch: true });
+      const hls = new HlsLib({ maxBufferLength: 4, maxMaxBufferLength: 30, capLevelToPlayerSize: true, startLevel: -1, autoStartLoad: eager, startFragPrefetch: true, ...(measuredBps ? { abrEwmaDefaultEstimate: measuredBps } : {}) });
       aheadRef.current = ahead;
       if (deepRef.current) hls.config.maxBufferLength = ahead;
       hls.on(HlsLib.Events.ERROR, (_e, d) => d.fatal && !safari() && fatalRef.current?.());
+      // Learn the connection's speed from pieces that really came over the network (not the cache).
+      hls.on(HlsLib.Events.FRAG_LOADED, (_e, d) => {
+        const st = d.frag.stats;
+        const ms = st.loading.end - st.loading.first;
+        if (st.loaded > 50_000 && ms >= 5 && hls.bandwidthEstimate > 0) measuredBps = hls.bandwidthEstimate; // under 5 ms: the phone's cache
+      });
       // Start at about 540p so the first frame comes quickly; hls.js then raises the quality as the
       // connection allows (what TikTok/Instagram do). iPhones choose their own start level.
       hls.on(HlsLib.Events.MANIFEST_PARSED, (_e, d) => {
@@ -132,7 +145,10 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
         const levels = d.levels.map((l, i) => ({ h: Math.min(l.width || l.height || 0, l.height || l.width || 0), i })).filter((l) => l.h);
         // 3G-class connections start at the lightest rendition; quality rises from there.
         const cap = conn?.downlink != null && conn.downlink < 2 ? Math.min(...levels.map((l) => l.h)) : weakConnection() || saveData ? 360 : 540;
-        const light = levels.filter((l) => l.h <= cap).sort((a, b) => b.h - a.h)[0];
+        // Speed already measured on earlier reels: start at the quality it carries (as hls.js would
+        // switch to anyway), with the declared bandwidth (720p is declared cautiously, see hls-master).
+        const known = measuredBps && !saveData ? d.levels.map((l, i) => ({ b: l.bitrate, h: Math.min(l.width || l.height || 0, l.height || l.width || 0), i })).filter((l) => l.b && l.b <= measuredBps! * 0.8).sort((a, b) => b.h - a.h)[0] : undefined;
+        const light = known ?? levels.filter((l) => l.h <= cap).sort((a, b) => b.h - a.h)[0];
         if (!light) return;
         hls.startLevel = light.i;
         // Held there for the first segment: hls.js would otherwise judge the connection by the
