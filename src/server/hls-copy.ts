@@ -17,6 +17,11 @@ const PER_RUN = 3;
 const SETTLE_MS = 5 * 60_000;
 
 export const hlsKeyUrl = (uid: string) => r2PublicUrl(`hls/${uid}/master.m3u8`);
+/** The package made on the uploader's phone (lib/hls-package.ts), by media asset. */
+export const phoneHlsKey = (assetId: string) => `hls/a-${assetId}/master.m3u8`;
+export const phoneHlsUrl = (assetId: string) => r2PublicUrl(phoneHlsKey(assetId));
+/** Any R2 copy a reel already plays (phone-made or copied from Stream). */
+const HAS_COPY = /\/hls\/[A-Za-z0-9_-]+\/master\.m3u8$/;
 const HAS_STATIC = new Set<string>(HLS_VIDEO_IDS);
 
 async function get(url: string): Promise<Response> {
@@ -117,7 +122,7 @@ export async function copyNewReelsToR2() {
       const uid = r.videoUrl?.match(STREAM)?.[1];
       if (!uid || HAS_STATIC.has(uid)) continue;
       const target = hlsKeyUrl(uid);
-      if (r.mp4Url === target) continue;
+      if (r.mp4Url && HAS_COPY.test(r.mp4Url)) continue; // already plays an R2 copy (made on the phone or copied)
       if ((failedAt.get(uid) ?? 0) > Date.now() - 60 * 60_000) continue; // retried after an hour
       try {
         if (!(await r2Exists(`hls/${uid}/master.m3u8`))) await copyStreamToR2(r.videoUrl!);

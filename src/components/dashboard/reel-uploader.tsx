@@ -6,7 +6,8 @@ import { Film, CheckCircle2 } from "lucide-react";
 import { CoverPicker, type Cover } from "@/components/cover-picker";
 import { createReelAction, startStreamUploadAction } from "@/actions/reels";
 import { uploadFile } from "./upload";
-import { compressForUpload, sendLightCopy } from "@/lib/compress-upload";
+import { compressForUpload } from "@/lib/compress-upload";
+import { makeHlsPackage, sendHlsPackage } from "@/lib/hls-package";
 import { ItemPicker } from "./item-picker";
 import { Button } from "@/components/ui/button";
 import { Alert, Field } from "@/components/ui/misc";
@@ -47,8 +48,10 @@ export function ReelUploader({ items, defaultItemId, canPublish, stream, afterSa
         // Resumable upload straight from the phone to Cloudflare Stream.
         const start = await startStreamUploadAction(f.name, f.size);
         if (!start.ok) throw new Error(start.error);
-        // The light copy made on this phone also goes to numnum, which plays it (alongside Cloudflare).
-        const light = prepared.compressed ? sendLightCopy(f, start.data!) : Promise.resolve(false);
+        // Automatic quality (720p/480p/360p in 2-second pieces), made on this phone from the light
+        // file while it uploads, then sent straight to R2 in the background: the uploader never waits
+        // for it, and the reel switches to it as soon as it's there (see lib/hls-package.ts).
+        if (prepared.compressed) void makeHlsPackage(f).then((pkg) => pkg && sendHlsPackage(pkg, start.data!));
         const tus = await import("tus-js-client");
         await new Promise<void>((resolve, reject) => {
           const up = new tus.Upload(f, {
@@ -62,7 +65,6 @@ export function ReelUploader({ items, defaultItemId, canPublish, stream, afterSa
           });
           up.start();
         });
-        await light; // before the reel is saved, so it plays the light copy from the start
         setAssetId(start.data!);
       } else {
         const res = await uploadFile(f, "video", { onProgress: setProgress, retries: 3 });

@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/server/db";
-import { hasLightVideo, lightVideoUrlFor } from "@/server/storage";
+import { phoneHlsKey, phoneHlsUrl } from "@/server/hls-copy";
+import { r2Configured, r2Exists } from "@/server/r2";
 import { notifyFollowers } from "@/server/follows";
 import { requireRestaurant } from "@/server/auth";
 import { enqueue } from "@/server/jobs";
@@ -39,7 +40,8 @@ export async function createReelAction(input: { videoAssetId: string; menuItemId
   });
   if (isStreamKey(asset.storageKey)) await syncStreamReels({ reelId: reel.id });
   else await enqueue("process_video", { reelId: reel.id, publish: input.publish && r.status === "ACTIVE" ? "1" : "0" });
-  if (await hasLightVideo(asset.id)) await prisma.reel.update({ where: { id: reel.id }, data: { mp4Url: lightVideoUrlFor(asset.id) } });
+  // The automatic-quality package made on the uploader's phone, if it's already on R2 (else set when it arrives).
+  if (r2Configured() && (await r2Exists(phoneHlsKey(asset.id)).catch(() => false))) await prisma.reel.update({ where: { id: reel.id }, data: { mp4Url: phoneHlsUrl(asset.id) } });
   await audit({ actorId: ctx.user.id, action: "reel.create", entityType: "reel", entityId: reel.id });
   revalidatePath("/dashboard/reels");
   return { ok: true, data: reel.id };

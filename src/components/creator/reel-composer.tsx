@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Film, Handshake } from "lucide-react";
 import { createCreatorReelAction, startCreatorStreamUploadAction } from "@/actions/creators";
 import { uploadFile } from "@/components/dashboard/upload";
-import { compressForUpload, sendLightCopy } from "@/lib/compress-upload";
+import { compressForUpload } from "@/lib/compress-upload";
+import { makeHlsPackage, sendHlsPackage } from "@/lib/hls-package";
 import { DishPicker, type PickedDish } from "./dish-picker";
 import { CoverPicker, type Cover } from "@/components/cover-picker";
 import { Button } from "@/components/ui/button";
@@ -51,8 +52,10 @@ export function ReelComposer({ stream, dailyLeft, initialQuery = "", initialDish
       if (stream) {
         const s = await startCreatorStreamUploadAction(f.name, f.size);
         if (!s.ok) throw new Error(s.error);
-        // The light copy made on this phone also goes to numnum, which plays it (alongside Cloudflare).
-        const light = prepared.compressed ? sendLightCopy(f, s.data!, "creator") : Promise.resolve(false);
+        // Automatic quality (720p/480p/360p in 2-second pieces), made on this phone from the light
+        // file while it uploads, then sent straight to R2 in the background: the uploader never waits
+        // for it, and the reel switches to it as soon as it's there (see lib/hls-package.ts).
+        if (prepared.compressed) void makeHlsPackage(f).then((pkg) => pkg && sendHlsPackage(pkg, s.data!, "creator"));
         const tus = await import("tus-js-client");
         await new Promise<void>((resolve, reject) => {
           const up = new tus.Upload(f, {
@@ -66,7 +69,6 @@ export function ReelComposer({ stream, dailyLeft, initialQuery = "", initialDish
           });
           up.start();
         });
-        await light; // before the reel is posted, so it plays the light copy from the start
         setAssetId(s.data!);
       } else {
         const r = await uploadFile(f, "video", { params: { scope: "creator" }, onProgress: setProgress, retries: 3 });
