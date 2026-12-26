@@ -56,6 +56,8 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
   const video = () => element ?? ownRef.current;
   useImperativeHandle(ref, () => video() as HTMLVideoElement, [element]); // eslint-disable-line react-hooks/exhaustive-deps
   const eager = preload === "auto";
+  const eagerRef = useRef(eager);
+  eagerRef.current = eager;
 
   // Pooled element: move it into this slot and wire up attributes + listeners.
   useLayoutEffect(() => {
@@ -104,6 +106,7 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       };
     }
     let cancelled = false;
+    let keepLoading: number | undefined;
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     loadHls().then(({ default: HlsLib }) => {
       if (cancelled) return;
@@ -124,12 +127,17 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       }
       // iPhones' ManagedMediaSource needs AirPlay off on the element.
       v.disableRemotePlayback = true;
+      const iphone = v.canPlayType("application/vnd.apple.mpegurl") !== "";
       // Reels waiting their turn fetch just their first seconds; the one on screen buffers further.
       const ahead = saveData || weakConnection() ? 6 : 12;
       const hls = new HlsLib({ maxBufferLength: 4, maxMaxBufferLength: 30, capLevelToPlayerSize: true, startLevel: -1, autoStartLoad: eager, startFragPrefetch: true, ...(measuredBps ? { abrEwmaDefaultEstimate: measuredBps } : {}) });
       aheadRef.current = ahead;
       if (deepRef.current) hls.config.maxBufferLength = ahead;
-      hls.on(HlsLib.Events.ERROR, (_e, d) => d.fatal && !safari() && fatalRef.current?.());
+      hls.on(HlsLib.Events.ERROR, (_e, d) => {
+        if (d.fatal) return void (!safari() && fatalRef.current?.());
+        // iPhones: the line can't keep up with this quality (playback ran out): automatic from now on.
+        if (iphone && d.details === HlsLib.ErrorDetails.BUFFER_STALLED_ERROR && hls.loadLevel !== -1) hls.loadLevel = -1;
+      });
       // Learn the connection's speed from pieces that really came over the network (not the cache).
       hls.on(HlsLib.Events.FRAG_LOADED, (_e, d) => {
         const st = d.frag.stats;
@@ -147,7 +155,7 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
         const cap = conn?.downlink != null && conn.downlink < 2 ? Math.min(...levels.map((l) => l.h)) : weakConnection() || saveData ? 360 : 540;
         // Speed already measured on earlier reels: start at the quality it carries (as hls.js would
         // switch to anyway), with the declared bandwidth (720p is declared cautiously, see hls-master).
-        const known = measuredBps && !saveData ? d.levels.map((l, i) => ({ b: l.bitrate, h: Math.min(l.width || l.height || 0, l.height || l.width || 0), i })).filter((l) => l.b && l.b <= measuredBps! * 0.8).sort((a, b) => b.h - a.h)[0] : undefined;
+        const known = measuredBps && !saveData ? d.levels.map((l, i) => ({ b: l.bitrate, h: Math.min(l.width || l.height || 0, l.height || l.width || 0), i })).filter((l) => l.b && l.b <= measuredBps! * 0.6).sort((a, b) => b.h - a.h)[0] : undefined;
         const light = known ?? levels.filter((l) => l.h <= cap).sort((a, b) => b.h - a.h)[0];
         if (!light) return;
         hls.startLevel = light.i;
@@ -155,6 +163,10 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
         // segments it just got from the browser cache (instant), jump to the top quality and keep
         // the first frame waiting for it. Automatic again once the first frame is buffered.
         hls.loadLevel = light.i;
+        // iPhones, once the speed is known: one quality for the whole reel (each switch restarts the
+        // iPhone's decoder and shows as a short pause, Dec 26). It only steps down if the reel is
+        // about to run out (below). Before that (the first reels), automatic as everywhere else.
+        if (iphone && known) return;
         hls.once(HlsLib.Events.FRAG_BUFFERED, () => {
           hls.loadLevel = -1;
         });
@@ -162,8 +174,23 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       hls.loadSource(src);
       hls.attachMedia(v);
       hlsRef.current = hls;
+      // iPhones (ManagedMediaSource) tell the player to stop downloading a video that isn't on
+      // screen, and hls.js obeys: the next reels sat with nothing loaded and swipes waited 1.5–2.8 s
+      // (Dec 26). While a reel is meant to load ahead, resume it until its first seconds are in.
+      if (typeof (window as Window & { ManagedMediaSource?: unknown }).ManagedMediaSource === "function") {
+        keepLoading = window.setInterval(() => {
+          const h = hlsRef.current;
+          if (!h) return;
+          let ahead = 0;
+          for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.5) ahead = Math.max(ahead, v.buffered.end(i) - v.currentTime);
+          if (eagerRef.current && ahead < 4) h.resumeBuffering();
+          // A reel held at one quality (below) steps down before it would freeze, not after.
+          if (iphone && !v.paused && h.loadLevel > 0 && ahead < 1 && v.currentTime > 0.5) h.loadLevel = -1;
+        }, 250);
+      }
     });
     return () => {
+      window.clearInterval(keepLoading);
       cancelled = true;
       hlsRef.current?.destroy();
       hlsRef.current = null;
