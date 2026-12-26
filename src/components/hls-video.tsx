@@ -2,17 +2,17 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import type Hls from "hls.js";
-import { playableSrc, reportedDownlink } from "@/lib/video-src";
+import { playableSrc, playsHlsNatively, reportedDownlink } from "@/lib/video-src";
 import { claimEarlyVideo, isKept, sameVideo } from "@/components/customer/video-pool";
 
-// Browsers without built-in HLS (Android/Chrome) need hls.js: start downloading it as soon as this
-// module loads (during app start-up) instead of when the first reel mounts.
+// Browsers that play reels through hls.js (Android/Chrome, and iPhones on iOS 17.1+): start
+// downloading it as soon as this module loads (during app start-up), not when the first reel mounts.
 let hlsModule: Promise<typeof import("hls.js")> | null = null;
 function loadHls() {
   hlsModule ??= import("hls.js");
   return hlsModule;
 }
-if (typeof window !== "undefined" && !document.createElement("video").canPlayType("application/vnd.apple.mpegurl")) void loadHls();
+if (typeof window !== "undefined" && !playsHlsNatively()) void loadHls();
 
 type Props = Omit<React.VideoHTMLAttributes<HTMLVideoElement>, "src"> & {
   src: string;
@@ -84,7 +84,7 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
     const v = video();
     if (!v) return;
     const isHls = /\.m3u8(\?|$)/.test(src);
-    if (!isHls || v.canPlayType("application/vnd.apple.mpegurl")) {
+    if (!isHls || playsHlsNatively(v)) {
       // The page's early <video>, or one set aside / loaded in advance, may already hold this
       // video: don't restart it.
       const want = playableSrc(src, reportedDownlink());
@@ -100,16 +100,29 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     loadHls().then(({ default: HlsLib }) => {
       if (cancelled) return;
+      // Safari's own player when hls.js can't run here or fails (iPhones only; elsewhere the reel
+      // falls back to its backup address).
+      const safari = () => {
+        if (!v.canPlayType("application/vnd.apple.mpegurl")) return false;
+        const playing = !v.paused;
+        hlsRef.current?.destroy();
+        hlsRef.current = null;
+        v.src = playableSrc(src, reportedDownlink());
+        if (playing) void v.play().catch(() => {});
+        return true;
+      };
       if (!HlsLib.isSupported()) {
-        fatalRef.current?.();
+        if (!safari()) fatalRef.current?.();
         return;
       }
+      // iPhones' ManagedMediaSource needs AirPlay off on the element.
+      v.disableRemotePlayback = true;
       // Reels waiting their turn fetch just their first seconds; the one on screen buffers further.
       const ahead = saveData || weakConnection() ? 6 : 12;
       const hls = new HlsLib({ maxBufferLength: 4, maxMaxBufferLength: 30, capLevelToPlayerSize: true, startLevel: -1, autoStartLoad: eager, startFragPrefetch: true });
       aheadRef.current = ahead;
       if (deepRef.current) hls.config.maxBufferLength = ahead;
-      hls.on(HlsLib.Events.ERROR, (_e, d) => d.fatal && fatalRef.current?.());
+      hls.on(HlsLib.Events.ERROR, (_e, d) => d.fatal && !safari() && fatalRef.current?.());
       // Start at about 540p so the first frame comes quickly; hls.js then raises the quality as the
       // connection allows (what TikTok/Instagram do). iPhones choose their own start level.
       hls.on(HlsLib.Events.MANIFEST_PARSED, (_e, d) => {

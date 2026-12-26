@@ -27,3 +27,17 @@ export function reportedDownlink(): number | null {
   const d = (navigator as Navigator & { connection?: { downlink?: number } }).connection?.downlink;
   return typeof d === "number" && d > 0 ? d : null;
 }
+
+/**
+ * iPhones with ManagedMediaSource (iOS 17.1+) play reels through hls.js, like Android, so numnum
+ * decides how much of each reel to load ahead instead of Safari (whose player paused 1–2 s right
+ * after many starts, Dec 26). Older iPhones keep Safari's own player. false: Safari's player again.
+ */
+export const IPHONE_HLSJS = true;
+
+/** This browser plays HLS with its own player (Safari), not through hls.js. */
+export function playsHlsNatively(v?: HTMLVideoElement): boolean {
+  if (typeof document === "undefined") return false;
+  if (!(v ?? document.createElement("video")).canPlayType("application/vnd.apple.mpegurl")) return false;
+  return !(IPHONE_HLSJS && typeof (window as Window & { ManagedMediaSource?: unknown }).ManagedMediaSource === "function");
+}

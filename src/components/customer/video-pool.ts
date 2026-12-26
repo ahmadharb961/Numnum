@@ -1,4 +1,4 @@
-import { playableSrc, reportedDownlink } from "@/lib/video-src";
+import { playableSrc, playsHlsNatively, reportedDownlink } from "@/lib/video-src";
 
 // A few <video> elements reused by every reel. iOS Safari grants "may play with sound" per
 // element, after a play() inside a user gesture. Fresh elements per reel would each start muted,
@@ -25,10 +25,9 @@ type EarlyVideo = { src: string; v: HTMLVideoElement; i: number; taken: boolean 
 const WARM_MAX = 3;
 const warm = new Map<string, HTMLVideoElement>();
 const kept = new WeakSet<HTMLVideoElement>();
-const nativeHls = () => typeof document !== "undefined" && !!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
 const isHls = (src: string) => /\.m3u8(\?|$)/.test(src);
 /** Played by the <video> element itself (MP4 anywhere, HLS on iPhone), not through hls.js. */
-const plainVideo = (src: string) => !isHls(src) || nativeHls();
+const plainVideo = (src: string) => !isHls(src) || playsHlsNatively();
 
 function discard(v: HTMLVideoElement) {
   kept.delete(v);

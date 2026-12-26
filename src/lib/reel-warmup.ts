@@ -1,5 +1,5 @@
 import { preconnect, preload } from "react-dom";
-import { playableSrc, UNREPORTED_HINT } from "./video-src";
+import { IPHONE_HLSJS, playableSrc, UNREPORTED_HINT } from "./video-src";
 
 type FirstReel = { videoUrl?: string | null; posterUrl?: string | null } | undefined;
 
@@ -12,7 +12,7 @@ export function warmUpFirstReel(first: FirstReel) {
   const videoOrigin = first?.videoUrl?.match(/^https:\/\/[^/]+/)?.[0];
   if (videoOrigin) preconnect(videoOrigin, { crossOrigin: "anonymous" });
   if (first?.posterUrl) preload(first.posterUrl, { as: "image", fetchPriority: "high" });
-  // hls.js (Android/Chrome) reuses this response; iPhones use the early <video> below instead.
+  // hls.js (Android/Chrome, iPhones on iOS 17.1+) reuses this response; older iPhones use the early <video> below.
   if (first?.videoUrl && /\.m3u8(\?|$)/.test(first.videoUrl)) preload(first.videoUrl, { as: "fetch", crossOrigin: "anonymous", fetchPriority: "high" });
 }
 
@@ -32,5 +32,5 @@ export function firstReelBootScript(first: FirstReel, index: number): string {
   const base = first.videoUrl;
   const hinted = playableSrc(base) !== base;
   const hint = hinted ? `var d=navigator.connection&&navigator.connection.downlink;var h=d>0?Math.max(0.3,Math.min(1.8,Math.round(d*0.6*10)/10)):${UNREPORTED_HINT};s=s+(s.indexOf("?")>=0?"&":"?")+"clientBandwidthHint="+h;` : "";
-  return `${flag}(function(){try{var s=${JSON.stringify(base)};${hint}var v=document.createElement("video");if(/\\.m3u8(\\?|$)/.test(s)&&!v.canPlayType("application/vnd.apple.mpegurl"))return;v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.setAttribute("muted","");v.loop=true;v.preload="auto";v.style.cssText="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";v.src=s;document.body.appendChild(v);var w=window.__nnFirst={src:s,v:v,i:${index},taken:false};var b=function(){v.removeEventListener("timeupdate",b);if(!w.taken){v.pause();try{v.currentTime=0}catch(e){}}};v.addEventListener("timeupdate",b);var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}})();`;
+  return `${flag}(function(){try{var s=${JSON.stringify(base)};${hint}var v=document.createElement("video");if(/\\.m3u8(\\?|$)/.test(s)&&(!v.canPlayType("application/vnd.apple.mpegurl")${IPHONE_HLSJS ? '||typeof window.ManagedMediaSource=="function"' : ""}))return;v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");v.setAttribute("muted","");v.loop=true;v.preload="auto";v.style.cssText="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";v.src=s;document.body.appendChild(v);var w=window.__nnFirst={src:s,v:v,i:${index},taken:false};var b=function(){v.removeEventListener("timeupdate",b);if(!w.taken){v.pause();try{v.currentTime=0}catch(e){}}};v.addEventListener("timeupdate",b);var p=v.play();if(p&&p.catch)p.catch(function(){});}catch(e){}})();`;
 }
