@@ -5,7 +5,7 @@ const stream = "https://customer-abc123.cloudflarestream.com/fffffffffffffffffff
 
 describe("reelVideoUrl / reelBackupUrl", () => {
   it("plays the R2 copy (phone-made or copied from Stream), with Stream as the backup", () => {
-    for (const copy of ["https://v.oviff.com/hls/a-cmxabc123/master.m3u8", "https://v.oviff.com/hls/ffffffffffffffffffffffffffffffff/master.m3u8"]) {
+    for (const copy of ["https://v.oviff.com/hls/a-cmxabc123/master.m3u8", "https://v.oviff.com/hls/ffffffffffffffffffffffffffffffff/master.m3u8", "https://v.oviff.com/hls/ffffffffffffffffffffffffffffffff/m.m3u8"]) {
       expect(reelVideoUrl(stream, copy)).toBe(copy);
       expect(reelBackupUrl(stream, copy)).toBe(stream);
     }

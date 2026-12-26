@@ -6,6 +6,8 @@
 // Best effort: if anything fails here (older phone, slow encode), the reel still gets automatic
 // quality from the server's copy of Cloudflare Stream's versions a few minutes later.
 
+import { cautiousMaster } from "./hls-master";
+
 /** The qualities: shorter side, video bitrate (0 = the light 720p as it is). */
 const QUALITIES = [
   { short: 720, bps: 0 },
@@ -87,7 +89,7 @@ export async function makeHlsPackage(light: File, onProgress?: (pct: number) => 
     }
     // 480p listed first: iPhones start with the first quality listed, then adjust.
     variants.sort((a, b) => (a.short === 480 ? -1 : b.short === 480 ? 1 : a.short - b.short));
-    const master = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-INDEPENDENT-SEGMENTS", ...variants.flatMap((v) => [v.line, `${v.dir}/index.m3u8`])].join("\n") + "\n";
+    const master = cautiousMaster(["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-INDEPENDENT-SEGMENTS", ...variants.flatMap((v) => [v.line, `${v.dir}/index.m3u8`])].join("\n") + "\n");
     files.push({ path: "master.m3u8", type: TYPES.m3u8, data: new TextEncoder().encode(master) as Uint8Array<ArrayBuffer> });
     return files;
   } catch (e) {

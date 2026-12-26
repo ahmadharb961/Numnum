@@ -842,17 +842,30 @@ const ReelSlide = memo(function ReelSlide({
     if (!v.canPlayType("application/vnd.apple.mpegurl")) return;
     if (!/\.(m3u8|mp4)(\?|$)/.test(reel.videoUrl)) return;
     let stop = false;
+    // Its first 2 seconds (one whole piece) are in: a swipe then starts at once even on a slow line.
+    // Stopping at the first frame left Safari almost nothing, and swipes waited 3–11 s (Dec 26).
+    const firstPieceIn = () => {
+      for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= 0.5 && v.buffered.end(i) >= Math.min(2, (v.duration || 2) - 0.1)) return true;
+      return false;
+    };
     const warm = () => {
-      if (stop || v.readyState >= 3) return; // already has the next frames
+      if (stop || firstPieceIn()) return;
       v.muted = true;
-      const back = () => {
+      const t0 = Date.now();
+      const done = () => {
         v.removeEventListener("timeupdate", back);
+        v.removeEventListener("progress", back);
+      };
+      const back = () => {
+        if (!stop && !firstPieceIn() && Date.now() - t0 < 4000) return; // keep loading (4 s at most)
+        done();
         if (stop) return;
         v.pause();
         v.currentTime = 0;
       };
       v.addEventListener("timeupdate", back);
-      void v.play().catch(() => v.removeEventListener("timeupdate", back));
+      v.addEventListener("progress", back);
+      void v.play().catch(done);
     };
     const t = window.setTimeout(warm, 250); // after the reel on screen has started
     return () => {

@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { r2Configured, r2Exists, r2Put, r2PublicUrl } from "./r2";
+import { cautiousMaster } from "@/lib/hls-master";
 
 // New reels get automatic quality by themselves: Cloudflare Stream already makes 240p–720p of every
 // upload, and this copies those pieces into Cloudflare R2 (served from v.oviff.com, cached in
@@ -20,7 +21,7 @@ export const hlsKeyUrl = (uid: string) => r2PublicUrl(`hls/${uid}/master.m3u8`);
 export const phoneHlsKey = (assetId: string) => `hls/a-${assetId}/master.m3u8`;
 export const phoneHlsUrl = (assetId: string) => r2PublicUrl(phoneHlsKey(assetId));
 /** Any R2 copy a reel already plays (phone-made or copied from Stream). */
-const HAS_COPY = /\/hls\/[A-Za-z0-9_-]+\/master\.m3u8$/;
+const HAS_COPY = /\/hls\/[A-Za-z0-9_-]+\/(master|m)\.m3u8$/;
 
 async function get(url: string): Promise<Response> {
   for (let i = 0; i < 3; i++) {
@@ -93,7 +94,7 @@ export async function copyStreamToR2(streamManifestUrl: string): Promise<string>
     out.push(line);
   }
   if (!kept) throw new Error("no quality up to 720p");
-  await r2Put(`hls/${uid}/master.m3u8`, new TextEncoder().encode(out.join("\n")) as Uint8Array<ArrayBuffer>, "application/vnd.apple.mpegurl");
+  await r2Put(`hls/${uid}/master.m3u8`, new TextEncoder().encode(cautiousMaster(out.join("\n"))) as Uint8Array<ArrayBuffer>, "application/vnd.apple.mpegurl");
   return hlsKeyUrl(uid);
 }
 
