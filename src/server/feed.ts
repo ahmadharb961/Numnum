@@ -1,5 +1,5 @@
 import "server-only";
-import { lightVideoUrl, backupVideoUrl } from "@/lib/light-videos";
+import { reelBackupUrl, reelVideoUrl } from "@/lib/reel-video";
 import { liveDeals } from "./deals";
 import { dealForDish, dealPrice, type ShownDeal } from "@/lib/deals";
 import { placeLabel } from "@/lib/utils";
@@ -307,8 +307,8 @@ export function toPublicReel(r: ReelCard, location?: LatLng | null) {
   return {
     id: r.id,
     caption: r.caption,
-    videoUrl: lightVideoUrl(r.videoUrl, r.mp4Url), // adaptive quality on R2 when there is a copy (see light-videos.ts)
-    backupVideoUrl: backupVideoUrl(r.videoUrl, r.mp4Url),
+    videoUrl: reelVideoUrl(r.videoUrl, r.mp4Url), // its R2 copy when it has one (see lib/reel-video.ts)
+    backupVideoUrl: reelBackupUrl(r.videoUrl, r.mp4Url),
     posterUrl: r.posterUrl?.replace("height=1280", "height=960") ?? null,
     viewCount: r.viewCount,
     likeCount: r.likeCount,

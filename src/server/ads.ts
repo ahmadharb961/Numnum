@@ -1,5 +1,5 @@
 import "server-only";
-import { backupVideoUrl, lightVideoUrl } from "@/lib/light-videos";
+import { reelBackupUrl, reelVideoUrl } from "@/lib/reel-video";
 import { z } from "zod";
 import { prisma } from "./db";
 import { notifyAdmins, notifyRestaurant } from "./notifications";
@@ -185,7 +185,7 @@ const activeSelect = {
   radiusKm: true,
   reelId: true,
   restaurant: { select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, area: true, city: true, latitude: true, longitude: true, ratingAvg: true, ratingCount: true, orderingEnabled: true } },
-  reel: { select: { id: true, videoUrl: true, posterUrl: true, caption: true, visibility: true, status: true, menuItem: { select: { id: true, name: true, priceCents: true, currency: true } } } },
+  reel: { select: { id: true, videoUrl: true, mp4Url: true, posterUrl: true, caption: true, visibility: true, status: true, menuItem: { select: { id: true, name: true, priceCents: true, currency: true } } } },
 } as const;
 type ActiveAd = Awaited<ReturnType<typeof loadActive>>[number];
 
@@ -226,8 +226,8 @@ export async function openingAd(loc: LatLng | null | undefined, blocked: Set<str
   if (!ad) return null;
   return {
     id: ad.id,
-    videoUrl: lightVideoUrl(ad.reel!.videoUrl),
-    backupVideoUrl: backupVideoUrl(ad.reel!.videoUrl),
+    videoUrl: reelVideoUrl(ad.reel!.videoUrl, ad.reel!.mp4Url),
+    backupVideoUrl: reelBackupUrl(ad.reel!.videoUrl, ad.reel!.mp4Url),
     posterUrl: ad.reel!.posterUrl,
     restaurant: { id: ad.restaurant.id, slug: ad.restaurant.slug, name: ad.restaurant.displayName, logoUrl: ad.restaurant.logoUrl },
     item: ad.reel!.menuItem ? { id: ad.reel!.menuItem.id, name: ad.reel!.menuItem.name, priceCents: ad.reel!.menuItem.priceCents, currency: ad.reel!.menuItem.currency } : null,

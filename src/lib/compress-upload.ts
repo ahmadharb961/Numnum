@@ -8,9 +8,8 @@
 
 /** The shorter side of the compressed reel (portrait reels: 720 × 1280). */
 const SHORT_SIDE = 720;
-/** Video bitrate aimed at: the light format numnum plays (TikTok-size reels; about half of
- *  Cloudflare Stream's 720p for the same picture). The light file is also kept on numnum and played
- *  directly (see /api/reels/light). */
+/** Video bitrate aimed at (TikTok-size reels; about half of Cloudflare Stream's 720p for the same
+ *  picture). The 720p of the automatic-quality package is this file, repackaged (lib/hls-package.ts). */
 export const VIDEO_BPS = 2_000_000;
 const AUDIO_BPS = 96_000;
 /** Give up (upload the original) if compressing takes longer than this. */
@@ -134,19 +133,5 @@ export async function compressForUpload(file: File, onProgress?: (pct: number) =
     return { file: out, compressed: true, reason: "compressed", ms: Math.round(performance.now() - t0), before: file.size, after: out.size };
   } catch (e) {
     return keep(`error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
-  }
-}
-
-/**
- * Sends the light copy made on this phone to numnum, which plays it directly (half the data of the
- * Cloudflare copy, one request to start). Best effort: if it fails, the reel plays from Cloudflare.
- */
-export async function sendLightCopy(file: File, assetId: string, scope?: "creator"): Promise<boolean> {
-  try {
-    const q = new URLSearchParams({ assetId, ...(scope ? { scope } : {}) });
-    const res = await fetch(`/api/reels/light?${q}`, { method: "POST", headers: { "content-type": "video/mp4" }, body: file });
-    return res.ok;
-  } catch {
-    return false;
   }
 }
