@@ -20,6 +20,7 @@ import { reportWatch } from "@/lib/watch-report";
 import { goBack, previousPage } from "@/components/back-button";
 import { pooledVideo, primeKeptVideos, stashVideo, unlockPooledVideos, warmVideo } from "./video-pool";
 import { useReelTiming } from "@/lib/reel-timing";
+import { playsHlsNatively } from "@/lib/video-src";
 import { markFeedReady, registerFeed, whenFeedReady } from "@/lib/feed-ready";
 import { LocationChip } from "./location-picker";
 import { formatKm } from "@/lib/geo";
@@ -837,10 +838,8 @@ const ReelSlide = memo(function ReelSlide({
   useEffect(() => {
     const v = videoRef.current;
     if (!v || active || peek || !preloadFull || !reel.videoUrl) return;
-    // Safari (iPhone) only: the one browser with built-in HLS. Same for the light MP4 files, which
-    // Safari also leaves undownloaded until they play.
-    if (!v.canPlayType("application/vnd.apple.mpegurl")) return;
-    if (!/\.(m3u8|mp4)(\?|$)/.test(reel.videoUrl)) return;
+    // Only where Safari's own player plays the reel (older iPhones): hls.js loads ahead by itself.
+    if (!playsHlsNatively(v) || !/\.m3u8(\?|$)/.test(reel.videoUrl)) return;
     let stop = false;
     // Its first 2 seconds (one whole piece) are in: a swipe then starts at once even on a slow line.
     // Stopping at the first frame left Safari almost nothing, and swipes waited 3–11 s (Dec 26).

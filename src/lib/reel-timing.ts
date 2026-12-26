@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { playsHlsNatively } from "./video-src";
 
 // Silent timing of the reel on screen, to see how reels really play on people's phones: how long
 // until the picture moved, how often and how long it froze, the quality it played at and whether
@@ -69,7 +70,7 @@ export function useReelTiming(active: boolean, v: HTMLVideoElement | null, reelI
       watchedSec: 0,
       quality: 0,
       others: [...document.querySelectorAll("video")].filter((o) => o !== v && o.currentSrc).length,
-      nativeHls: !!v.canPlayType("application/vnd.apple.mpegurl"),
+      nativeHls: playsHlsNatively(v), // false: hls.js (Android, and iPhones on iOS 17.1+)
       conn: connection(),
     };
     let last = v.currentTime;
