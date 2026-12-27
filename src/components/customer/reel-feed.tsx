@@ -1,6 +1,7 @@
 "use client";
 
 import { onAppLeaveReturn } from "@/lib/app-return";
+import { notePlayError, noteReturn, noteStarted, recentReturn, reelStuck, reportReels } from "@/lib/reel-health";
 import { useAdHold } from "@/lib/ad-hold";
 import { adEvent } from "@/lib/ad-events";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -790,12 +791,38 @@ const ReelSlide = memo(function ReelSlide({
   const [foreground, setForeground] = useState(0);
   useEffect(() => {
     if (!active) return;
-    const off = onAppLeaveReturn(() => {}, () => setForeground((n) => n + 1));
+    const off = onAppLeaveReturn(
+      () => {},
+      (how) => {
+        noteReturn();
+        setForeground((n) => n + 1);
+        window.setTimeout(() => reportReels("return", how, videoRef.current), 3000);
+      },
+    );
     let stoppedSince = 0;
+    let stillSince = 0;
+    let lastT = -1;
     const tick = window.setInterval(() => {
       const v = videoRef.current;
       const shouldPlay = !pausedRef.current && !adHoldRef.current && document.visibilityState !== "hidden";
-      if (!v || !shouldPlay || !v.paused || v.ended) return void (stoppedSince = 0);
+      if (!v || !shouldPlay || v.ended) {
+        stoppedSince = stillSince = 0;
+        return;
+      }
+      // Moving: reels are alive.
+      if (v.currentTime !== lastT && !v.paused) {
+        if (lastT >= 0) noteStarted();
+        lastT = v.currentTime;
+        stoppedSince = stillSince = 0;
+        return;
+      }
+      lastT = v.currentTime;
+      if (!stillSince) stillSince = Date.now();
+      else if (Date.now() - stillSince > 6000) {
+        stillSince = 0;
+        reelStuck(v);
+      }
+      if (!v.paused) return;
       if (!stoppedSince) stoppedSince = Date.now();
       else if (Date.now() - stoppedSince > 1500) {
         stoppedSince = 0;
@@ -840,6 +867,10 @@ const ReelSlide = memo(function ReelSlide({
           return attempt();
         }
         // autoplay can be blocked (e.g. low-power mode); show play affordance
+        notePlayError(e.name || "error");
+        // Right after coming back from another app, a refused play means the phone's video player
+        // is dead, not that autoplay is off: recover (reload the feed once) instead of a play button.
+        if (recentReturn()) return reelStuck(v);
         setPaused(true);
       });
     if (active && !paused && !adHold) {
