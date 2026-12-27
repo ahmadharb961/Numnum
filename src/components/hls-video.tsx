@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type Hls from "hls.js";
+import { onAppLeaveReturn } from "@/lib/app-return";
 import { playableSrc, playsHlsNatively, reportedDownlink } from "@/lib/video-src";
 import { claimEarlyVideo, isKept, sameVideo } from "@/components/customer/video-pool";
 
@@ -213,30 +214,28 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
   // pipeline (ManagedMediaSource), so the reel stayed frozen (Dec 27). Resume loading; if the
   // picture still can't move 1.5 s later, start this reel's player again where it was.
   useEffect(() => {
-    let hiddenAt = 0;
     let check: number | undefined;
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") return void (hiddenAt = Date.now());
-      if (!hiddenAt) return;
-      hiddenAt = 0;
-      const v = video();
-      const hls = hlsRef.current;
-      if (!v || !hls) return;
-      hls.resumeBuffering();
-      const t0 = v.currentTime;
-      window.clearTimeout(check);
-      check = window.setTimeout(() => {
-        if (hlsRef.current !== hls) return;
-        const stuck = !!v.error || v.readyState < 2 || (!v.paused && v.currentTime === t0);
-        if (!stuck) return;
-        resumeRef.current = { at: t0, play: !v.paused || v.readyState < 2 };
-        setRevive((n) => n + 1);
-      }, 1500);
-    };
-    document.addEventListener("visibilitychange", onVisibility);
+    const off = onAppLeaveReturn(
+      () => window.clearTimeout(check),
+      () => {
+        const v = video();
+        const hls = hlsRef.current;
+        if (!v || !hls) return;
+        hls.resumeBuffering();
+        const t0 = v.currentTime;
+        window.clearTimeout(check);
+        check = window.setTimeout(() => {
+          if (hlsRef.current !== hls) return;
+          const stuck = !!v.error || v.readyState < 2 || (!v.paused && v.currentTime === t0);
+          if (!stuck) return;
+          resumeRef.current = { at: t0, play: !v.paused || v.readyState < 2 };
+          setRevive((n) => n + 1);
+        }, 1500);
+      },
+    );
     return () => {
       window.clearTimeout(check);
-      document.removeEventListener("visibilitychange", onVisibility);
+      off();
     };
   }, [element]); // eslint-disable-line react-hooks/exhaustive-deps
 
