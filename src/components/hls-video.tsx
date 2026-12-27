@@ -107,8 +107,9 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       const resume = resumeRef.current;
       resumeRef.current = null;
       if (resume) {
+        // From the start, not where it was: on the iPhone (Dec 27) a jump into a reel Safari's player
+        // had just opened left it loading for 10 s+, while starting at 0 plays at once.
         const go = () => {
-          if (resume.at > 0.5) v.currentTime = resume.at;
           if (resume.play) void v.play().catch(() => {});
         };
         if (v.readyState >= 1) go();
