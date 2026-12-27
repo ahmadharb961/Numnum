@@ -215,35 +215,21 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
   // picture still can't move 1.5 s later, start this reel's player again where it was.
   useEffect(() => {
     let check: number | undefined;
-    let leftAt = 0;
     let wasPlaying = false;
     const off = onAppLeaveReturn(
       () => {
         window.clearTimeout(check);
         const v = video();
-        leftAt = Date.now();
         wasPlaying = !!v && !v.paused;
       },
-      (how) => {
+      () => {
         const v = video();
         const hls = hlsRef.current;
         if (!v || !hls) return;
-        const before = { paused: v.paused, rs: v.readyState, ns: v.networkState, err: v.error?.code ?? 0, t: +v.currentTime.toFixed(2) };
-        const play = wasPlaying || eagerRef.current;
         // Always start the player again where it was: after the app was away, the iPhone may have
         // shut down its video pipeline while the video still reports that it's fine (Dec 27).
         resumeRef.current = { at: v.currentTime, play: wasPlaying };
         setRevive((n) => n + 1);
-        if (!wasPlaying) return;
-        window.clearTimeout(check);
-        const t1 = v.currentTime;
-        check = window.setTimeout(() => {
-          const now = video();
-          const moved = !!now && !now.paused && now.currentTime !== t1;
-          // What happened on the real phone, so a failure can be seen and fixed (no personal data).
-          const body = JSON.stringify({ kind: "return", how, awayMs: Math.min(600_000, leftAt ? Date.now() - leftAt - 3000 : 0), before, after: { paused: now?.paused ?? null, rs: now?.readyState ?? 0, err: now?.error?.code ?? 0, t: +(now?.currentTime ?? 0).toFixed(2) }, moved, play });
-          void fetch("/api/reel-timing", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => {});
-        }, 3000);
       },
     );
     return () => {

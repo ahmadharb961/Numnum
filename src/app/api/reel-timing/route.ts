@@ -21,15 +21,25 @@ const schema = z.object({
 });
 
 // Coming back to numnum from another app: the reel's state before and after (hls-video.tsx).
-const state = z.object({ paused: z.boolean().nullable(), rs: z.number().int().min(0).max(4), ns: z.number().int().min(0).max(3).optional(), err: z.number().int().min(0).max(9), t: z.number().min(0).max(36_000) });
-const returnSchema = z.object({ kind: z.literal("return"), how: z.string().max(30), awayMs: ms, before: state, after: state, moved: z.boolean(), play: z.boolean() });
+// Reels that stop on a real phone (reel-health.ts): the on-screen video's state and what happened.
+const state = z.object({ paused: z.boolean(), rs: z.number().int().min(0).max(4), ns: z.number().int().min(0).max(3), err: z.number().int().min(0).max(9), t: z.number().min(0).max(36_000), ahead: z.number().min(0).max(600), src: z.enum(["mse", "file", "none"]), muted: z.boolean() });
+const returnSchema = z.object({
+  kind: z.enum(["return", "stuck"]),
+  how: z.string().max(30),
+  sinceReturnMs: ms.nullable(),
+  playError: z.string().max(30),
+  hidden: z.boolean(),
+  video: state.nullable(),
+  videos: z.number().int().min(0).max(50),
+  reload: z.boolean().optional(),
+});
 
 /** How each reel played on a real phone (see reel-timing.ts). */
 export async function POST(req: Request) {
   try {
     await limit("reel-timing", 120, 60_000);
     const body = await readJson(req, 2_000);
-    const parsed = (body as { kind?: unknown })?.kind === "return" ? returnSchema.safeParse(body) : schema.safeParse(body);
+    const parsed = ["return", "stuck"].includes(String((body as { kind?: unknown })?.kind)) ? returnSchema.safeParse(body) : schema.safeParse(body);
     if (!parsed.success) return json({ ok: false }, 400);
     const ua = (req.headers.get("user-agent") ?? "").slice(0, 160);
     await prisma.analyticsEvent.create({ data: { type: "reel_timing", deviceKey: await deviceId(), data: { ...parsed.data, ua } } });
