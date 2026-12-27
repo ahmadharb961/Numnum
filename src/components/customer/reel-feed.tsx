@@ -779,6 +779,15 @@ const ReelSlide = memo(function ReelSlide({
   const [fast, setFast] = useState(false);
   const hold = useRef<{ timer: number | null; x: number; y: number; on: boolean; until: number }>({ timer: null, x: 0, y: 0, on: false, until: 0 });
 
+  // Back from another app: the iPhone paused the reel on screen, play it again (below).
+  const [foreground, setForeground] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    const back = () => document.visibilityState === "visible" && setForeground((n) => n + 1);
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [active]);
+
   // Play / pause based on visibility
   useEffect(() => {
     const v = videoRef.current;
@@ -826,7 +835,7 @@ const ReelSlide = memo(function ReelSlide({
       live = false;
       if (retry) v.removeEventListener("canplay", retry);
     };
-  }, [active, paused, near, mounted, videoEl, adHold]);
+  }, [active, paused, near, mounted, videoEl, adHold, foreground]);
 
   useEffect(() => {
     if (!active) setPaused(false);

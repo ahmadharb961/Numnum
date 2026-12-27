@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type Hls from "hls.js";
 import { playableSrc, playsHlsNatively, reportedDownlink } from "@/lib/video-src";
 import { claimEarlyVideo, isKept, sameVideo } from "@/components/customer/video-pool";
@@ -58,6 +58,10 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
   const eager = preload === "auto";
   const eagerRef = useRef(eager);
   eagerRef.current = eager;
+  // Restart of the player after the app was in the background (see below): where to resume, and
+  // whether it was playing.
+  const [revive, setRevive] = useState(0);
+  const resumeRef = useRef<{ at: number; play: boolean } | null>(null);
 
   // Pooled element: move it into this slot and wire up attributes + listeners.
   useLayoutEffect(() => {
@@ -130,7 +134,10 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       const iphone = v.canPlayType("application/vnd.apple.mpegurl") !== "";
       // Reels waiting their turn fetch just their first seconds; the one on screen buffers further.
       const ahead = saveData || weakConnection() ? 6 : 12;
-      const hls = new HlsLib({ maxBufferLength: 4, maxMaxBufferLength: 30, capLevelToPlayerSize: true, startLevel: -1, autoStartLoad: eager, startFragPrefetch: true, ...(measuredBps ? { abrEwmaDefaultEstimate: measuredBps } : {}) });
+      const resume = resumeRef.current;
+      resumeRef.current = null;
+      const hls = new HlsLib({ maxBufferLength: 4, maxMaxBufferLength: 30, capLevelToPlayerSize: true, startLevel: -1, autoStartLoad: eager || !!resume, startFragPrefetch: true, ...(measuredBps ? { abrEwmaDefaultEstimate: measuredBps } : {}), ...(resume ? { startPosition: resume.at } : {}) });
+      if (resume?.play) v.addEventListener("canplay", () => void v.play().catch(() => {}), { once: true });
       aheadRef.current = ahead;
       if (deepRef.current) hls.config.maxBufferLength = ahead;
       hls.on(HlsLib.Events.ERROR, (_e, d) => {
@@ -200,7 +207,38 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
         v.load();
       }
     };
-  }, [src, element]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [src, element, revive]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Back from another app: the iPhone paused the video, and may have shut down the player's video
+  // pipeline (ManagedMediaSource), so the reel stayed frozen (Dec 27). Resume loading; if the
+  // picture still can't move 1.5 s later, start this reel's player again where it was.
+  useEffect(() => {
+    let hiddenAt = 0;
+    let check: number | undefined;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") return void (hiddenAt = Date.now());
+      if (!hiddenAt) return;
+      hiddenAt = 0;
+      const v = video();
+      const hls = hlsRef.current;
+      if (!v || !hls) return;
+      hls.resumeBuffering();
+      const t0 = v.currentTime;
+      window.clearTimeout(check);
+      check = window.setTimeout(() => {
+        if (hlsRef.current !== hls) return;
+        const stuck = !!v.error || v.readyState < 2 || (!v.paused && v.currentTime === t0);
+        if (!stuck) return;
+        resumeRef.current = { at: t0, play: !v.paused || v.readyState < 2 };
+        setRevive((n) => n + 1);
+      }, 1500);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearTimeout(check);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [element]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Deeper buffer only when allowed (see deepBuffer); hls.js picks the new limit up on its next load.
   const deepRef = useRef(!!deepBuffer);
