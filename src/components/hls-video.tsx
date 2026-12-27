@@ -103,6 +103,17 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       // video: don't restart it.
       const want = playableSrc(src, reportedDownlink());
       if (!v.getAttribute("src") || !sameVideo(v.src, new URL(want, location.href).href)) v.src = want;
+      // Switched here from hls.js after coming back to numnum: continue where it was.
+      const resume = resumeRef.current;
+      resumeRef.current = null;
+      if (resume) {
+        const go = () => {
+          if (resume.at > 0.5) v.currentTime = resume.at;
+          if (resume.play) void v.play().catch(() => {});
+        };
+        if (v.readyState >= 1) go();
+        else v.addEventListener("loadedmetadata", go, { once: true });
+      }
       return () => {
         if (isKept(v)) return void v.pause(); // set aside to come back to: keep what it downloaded
         v.pause();

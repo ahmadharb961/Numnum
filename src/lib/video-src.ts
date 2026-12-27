@@ -35,9 +35,30 @@ export function reportedDownlink(): number | null {
  */
 export const IPHONE_HLSJS = true;
 
+/**
+ * Once numnum has been in the background, iPhones use their own (Safari) player for the rest of the
+ * session: on a real iPhone (Dec 27) hls.js's video pipeline never loaded again after coming back
+ * from another app, even after a reload, so every reel stayed black. Safari's player comes back.
+ */
+let wentToBackground = false;
+function afterBackground(): boolean {
+  if (wentToBackground) return true;
+  try {
+    wentToBackground = sessionStorage.getItem("nn_native_hls") === "1";
+  } catch {}
+  return wentToBackground;
+}
+export function markWentToBackground() {
+  wentToBackground = true;
+  try {
+    sessionStorage.setItem("nn_native_hls", "1");
+  } catch {}
+}
+
 /** This browser plays HLS with its own player (Safari), not through hls.js. */
 export function playsHlsNatively(v?: HTMLVideoElement): boolean {
   if (typeof document === "undefined") return false;
   if (!(v ?? document.createElement("video")).canPlayType("application/vnd.apple.mpegurl")) return false;
+  if (afterBackground()) return true;
   return !(IPHONE_HLSJS && typeof (window as Window & { ManagedMediaSource?: unknown }).ManagedMediaSource === "function");
 }

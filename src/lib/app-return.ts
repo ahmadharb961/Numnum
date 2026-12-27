@@ -1,3 +1,5 @@
+import { markWentToBackground } from "./video-src";
+
 // Leaving numnum for another app and coming back.
 //
 // In a browser the page fires "visibilitychange". Inside the iPhone and Android apps (Capacitor) it
@@ -9,6 +11,7 @@ export function onAppLeaveReturn(leave: () => void, back: (how: string) => void)
   const goAway = () => {
     if (away) return;
     away = true;
+    markWentToBackground();
     leave();
   };
   const comeBack = (e?: Event | string) => {
