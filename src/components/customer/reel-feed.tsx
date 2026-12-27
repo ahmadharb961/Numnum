@@ -1,5 +1,6 @@
 "use client";
 
+import { onAppLeaveReturn } from "@/lib/app-return";
 import { useAdHold } from "@/lib/ad-hold";
 import { adEvent } from "@/lib/ad-events";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -732,6 +733,10 @@ const ReelSlide = memo(function ReelSlide({
   useEffect(() => setMounted(true), []);
   const [paused, setPaused] = useState(false);
   const adHold = useAdHold();
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const adHoldRef = useRef(adHold);
+  adHoldRef.current = adHold;
   useReelTiming(active, videoEl, reel.id);
   const [buffering, setBuffering] = useState(false);
   // The loading circle only shows for a real wait, not a split-second one while a reel starts.
@@ -780,12 +785,27 @@ const ReelSlide = memo(function ReelSlide({
   const hold = useRef<{ timer: number | null; x: number; y: number; on: boolean; until: number }>({ timer: null, x: 0, y: 0, on: false, until: 0 });
 
   // Back from another app: the iPhone paused the reel on screen, play it again (below).
+  // Also a safety net: the reel on screen should be playing (not paused by a tap, not held for an
+  // ad) but is stopped for 1.5 s, whatever stopped it: ask it to play again.
   const [foreground, setForeground] = useState(0);
   useEffect(() => {
     if (!active) return;
-    const back = () => document.visibilityState === "visible" && setForeground((n) => n + 1);
-    document.addEventListener("visibilitychange", back);
-    return () => document.removeEventListener("visibilitychange", back);
+    const off = onAppLeaveReturn(() => {}, () => setForeground((n) => n + 1));
+    let stoppedSince = 0;
+    const tick = window.setInterval(() => {
+      const v = videoRef.current;
+      const shouldPlay = !pausedRef.current && !adHoldRef.current && document.visibilityState !== "hidden";
+      if (!v || !shouldPlay || !v.paused || v.ended) return void (stoppedSince = 0);
+      if (!stoppedSince) stoppedSince = Date.now();
+      else if (Date.now() - stoppedSince > 1500) {
+        stoppedSince = 0;
+        setForeground((n) => n + 1);
+      }
+    }, 500);
+    return () => {
+      off();
+      window.clearInterval(tick);
+    };
   }, [active]);
 
   // Play / pause based on visibility
