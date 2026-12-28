@@ -23,6 +23,30 @@ installs keep working exactly as before.
    `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`). Links that open the app
    are forwarded to Capacitor from the scene delegate.
 
+## Status (28 Dec 2026)
+
+| Item | iPhone | Android |
+|---|---|---|
+| Opens without crashing (scene startup) | Tested on a real phone: OK (1.1 build 6) | Not tested yet |
+| Native reel player | Tested on a real phone: plays, 0.25 s median start, 0 freezes (Wi-Fi). Slow Wi-Fi: to test | Compiles; not tested on a phone yet |
+| Opening animation (logo drops in) | Tested: OK | Not tested yet |
+| Voice ordering mic | iPhone already had it | Not tested yet |
+| numnum order ring (phone locked) | Not tested yet | Not tested yet |
+
+## Before submitting to the stores (all must pass on the owner's phones)
+1. Android 1.1 (version code 7) installed from Internal testing: opens, reels play with picture and sound,
+   swipe, tap to pause/play, hold for 2x, other app and back.
+2. iPhone: the same, on slow Wi-Fi and on 4G.
+3. A TEST ORDER to a demo restaurant with its phone locked: the ka-ching ring plays (both phones).
+4. Ask numnum mic on Android.
+Anything failing is fixed and retested before submitting. Builds already on the stores are not affected
+by any of this until 1.1 is released.
+
+## Proposed, not yet in the build (owner to decide)
+- Links that open the app (Universal Links / App Links): needs the Play app-signing SHA-256 and Associated
+  Domains on the Apple App ID. Adding it means one more build and retest.
+- The phone's own Share menu in the Android app (Capacitor Share plugin). One more build and retest.
+
 ## Testing checklist (on a real phone, before submitting)
 - Reels: start fast, swipe instantly, tap to pause / tap to play, hold an edge for 2x, sound on/off,
   going to another app and back, Wi-Fi and 4G.
