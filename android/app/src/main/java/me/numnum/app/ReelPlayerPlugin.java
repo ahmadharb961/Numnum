@@ -84,6 +84,9 @@ public class ReelPlayerPlugin extends Plugin {
         container.setClickable(false);
         container.setFocusable(false);
         container.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Black behind the reels, as on iPhone: while swiping, the pictures follow the page a frame or
+        // two late, and the thin edge that shows must be black, not the app's orange window colour.
+        container.setBackgroundColor(Color.BLACK);
         parent.addView(container, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
