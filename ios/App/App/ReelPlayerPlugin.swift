@@ -27,7 +27,6 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private var container: UIView?
     private var slots: [String: ReelSlot] = [:]
-    private var displayLink: CADisplayLink?
 
     override public func load() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
@@ -51,26 +50,6 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         c.clipsToBounds = true
         webView.insertSubview(c, at: 0)
         container = c
-        // Every screen refresh, pictures on a moving page are moved on to where the page is now.
-        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        if #available(iOS 15.0, *) { link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120) }
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-    }
-
-    /// The page sends each picture's place and the swipe speed (pixels per millisecond, measured at
-    /// "at", in Date.now() time). Its messages arrive a frame or two late, so the picture is put where
-    /// the page will be when this frame reaches the screen, and stops at the page's last place
-    /// (never runs on more than 80 ms past a message).
-    @objc private func tick(_ link: CADisplayLink) {
-        let lead = max(0, link.targetTimestamp - CACurrentMediaTime()) * 1000
-        let now = Date().timeIntervalSince1970 * 1000 + lead
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for slot in slots.values where slot.vy != 0 && !slot.view.isHidden {
-            slot.view.frame.origin.y = slot.placedY(now: now)
-        }
-        CATransaction.commit()
     }
 
     /// The page must be see-through for the pictures to show (only where the page itself is).
@@ -154,19 +133,29 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Where each picture goes, in the page's coordinates (CSS pixels = points), every frame that changed.
+    ///
+    /// When the page also says which scrolling list a reel is in ("feed": that list's place and full
+    /// height, and per reel "cx"/"cy": its place inside the list), the picture is put inside the
+    /// phone's own scroll view for that list. The phone then moves the picture and the page's text
+    /// and buttons together, in the same frame, so nothing trails behind a swipe.
     @objc func layout(_ call: CAPPluginCall) {
         let items = call.getArray("items", JSObject.self) ?? []
+        let feed = call.getObject("feed")
         DispatchQueue.main.async {
             var anyVisible = false
+            let scroller = feed.flatMap { self.feedScrollView($0) }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for item in items {
                 guard let id = item["slot"] as? String, let slot = self.slots[id] else { continue }
                 let n = { (k: String) -> CGFloat in CGFloat((item[k] as? NSNumber)?.doubleValue ?? 0) }
-                slot.baseY = n("y")
-                slot.vy = n("vy")
-                slot.at = (item["at"] as? NSNumber)?.doubleValue ?? 0
-                slot.view.frame = CGRect(x: n("x"), y: slot.placedY(now: Date().timeIntervalSince1970 * 1000), width: n("w"), height: n("h"))
+                if let sv = scroller, item["cy"] != nil {
+                    if slot.view.superview !== sv { sv.insertSubview(slot.view, at: 0) }
+                    slot.view.frame = CGRect(x: n("cx"), y: n("cy"), width: n("w"), height: n("h"))
+                } else {
+                    if let c = self.container, slot.view.superview !== c { c.addSubview(slot.view) }
+                    slot.view.frame = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h"))
+                }
                 let visible = (item["visible"] as? Bool) ?? false
                 slot.view.isHidden = !visible
                 anyVisible = anyVisible || visible
@@ -177,6 +166,34 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    private weak var feedScroll: UIScrollView?
+
+    /// The phone's scroll view showing the page's list at feed's place (x, y, w, h in page points)
+    /// with feed's full height (sh). nil when there's none (then pictures stay in the layer behind).
+    private func feedScrollView(_ feed: JSObject) -> UIScrollView? {
+        guard let webView = bridge?.webView else { return nil }
+        let f = { (k: String) -> CGFloat in CGFloat((feed[k] as? NSNumber)?.doubleValue ?? 0) }
+        let want = CGRect(x: f("x"), y: f("y"), width: f("w"), height: f("h"))
+        let height = f("sh")
+        let matches = { (sv: UIScrollView) -> Bool in
+            guard sv.window != nil, !sv.isHidden else { return false }
+            let r = sv.convert(sv.bounds, to: webView)
+            return abs(r.minX - want.minX) < 3 && abs(r.minY - want.minY) < 3 && abs(r.width - want.width) < 3
+                && abs(r.height - want.height) < 3 && abs(sv.contentSize.height - height) < 4
+        }
+        if let sv = feedScroll, matches(sv) { return sv }
+        var found: UIScrollView?
+        func walk(_ v: UIView) {
+            for sub in v.subviews where found == nil {
+                if let sv = sub as? UIScrollView, sv !== webView.scrollView, matches(sv) { found = sv; return }
+                walk(sub)
+            }
+        }
+        walk(webView.scrollView)
+        feedScroll = found
+        return found
+    }
+
     @objc func unload(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             if let id = call.getString("slot"), let slot = self.slots.removeValue(forKey: id) { slot.destroy() }
@@ -185,7 +202,6 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     deinit {
-        displayLink?.invalidate()
         NotificationCenter.default.removeObserver(self)
         slots.values.forEach { $0.destroy() }
     }
@@ -214,17 +230,6 @@ final class ReelSlot: NSObject {
     private var lastSent: JSObject = [:]
     private var frameShown = false
     private var failed: String?
-    /// Where the page last put the picture, its swipe speed (px per ms) and when it was measured.
-    var baseY: CGFloat = 0
-    var vy: CGFloat = 0
-    var at: Double = 0
-
-    /// Where the picture is at "now" (ms, Date time): moved on by the swipe speed, at most 80 ms.
-    func placedY(now: Double) -> CGFloat {
-        guard vy != 0, at > 0 else { return baseY }
-        let elapsed = min(max(now - at, 0), 80)
-        return baseY + vy * CGFloat(elapsed)
-    }
 
     init(id: String, url: URL, muted: Bool, loop: Bool, report: @escaping (JSObject) -> Void) {
         self.id = id

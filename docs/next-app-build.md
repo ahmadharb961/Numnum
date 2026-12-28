@@ -23,11 +23,12 @@ installs keep working exactly as before.
    `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`). Links that open the app
    are forwarded to Capacitor from the scene delegate.
 
-## Swipe follow (build 1.1: iPhone build 7+, Android version code 8+)
-The page sends each reel picture's place with the swipe speed; the app moves the picture on every
-screen refresh (CADisplayLink / Choreographer) so it keeps up with the swipe instead of trailing a
-frame or two. Android also has black (not the orange window) behind the reels. Older 1.1 builds
-ignore the speed and still work.
+## Reels attached to the swipe (iPhone build 1.1 (8))
+The swipe-follow tried in 1.1 (7) was removed. From 1.1 (8) the iPhone puts each reel picture inside
+the phone's own scroll view for the reels list (the page sends "feed" and each reel's cx/cy), so
+picture, text and buttons move together in the same frame. Android plays reels in the page (the
+in-page player always moves with the page; Android has no scroll view to put a picture in), which
+needs no Android build.
 
 ## Status (28 Dec 2026)
 

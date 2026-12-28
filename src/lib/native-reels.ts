@@ -9,7 +9,13 @@
 //
 // Older app builds (without the plugin), browsers and Android/iPhone websites are unchanged.
 
-type Rect = { slot: string; x: number; y: number; w: number; h: number; visible: boolean };
+/**
+ * Where a picture goes, in CSS pixels. cx/cy: its place inside the scrolling list it's in (sent with
+ * that list's place as "feed"): from build 1.1 (8) the iPhone puts the picture inside the phone's own
+ * scroll view for that list, so picture and page move together. Earlier builds ignore both.
+ */
+type Rect = { slot: string; x: number; y: number; w: number; h: number; visible: boolean; cx?: number; cy?: number };
+type Feed = { x: number; y: number; w: number; h: number; sh: number };
 type NativeState = {
   slot: string;
   /** Seconds played, and the video's length (0 until known). */
@@ -34,13 +40,17 @@ type Plugin = {
   seek(o: { slot: string; t: number }): Promise<unknown>;
   setMuted(o: { slot: string; muted: boolean }): Promise<unknown>;
   setRate(o: { slot: string; rate: number }): Promise<unknown>;
-  layout(o: { items: Rect[] }): Promise<unknown>;
+  layout(o: { items: Rect[]; feed?: Feed }): Promise<unknown>;
   unload(o: { slot: string }): Promise<unknown>;
   addListener(event: "state", cb: (s: NativeState) => void): unknown;
 };
 
 const plugin = (): Plugin | null => {
   if (typeof window === "undefined") return null;
+  // Android plays reels in the page: Android gives no way to put a native picture inside the page's
+  // scrolling list, so a native picture always trails a swipe there, while the in-page player moves
+  // with the page in the same frame. The iPhone keeps the native player, inside the list itself.
+  if (/Android/i.test(navigator.userAgent)) return null;
   const cap = (window as unknown as { Capacitor?: { Plugins?: { ReelPlayer?: Plugin } } }).Capacitor;
   return cap?.Plugins?.ReelPlayer ?? null;
 };
@@ -139,7 +149,7 @@ function sendDiag(e: Entry) {
       const tag = `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}.${String((el as HTMLElement).className || "").slice(0, 30)}`;
       return `${tag}[bg=${cs.backgroundColor};img=${cs.backgroundImage.slice(0, 20)};op=${cs.opacity};nv=${(el as HTMLElement).dataset?.nv ?? ""}]`;
     };
-    const item = measure().find((i) => i.slot === e.slot);
+    const item = measure().items.find((i) => i.slot === e.slot);
     const diag = [
       `item=${JSON.stringify(item)}`,
       `vw=${innerWidth}x${innerHeight} dpr=${devicePixelRatio}`,
@@ -302,7 +312,36 @@ export function nativePreload(v: HTMLVideoElement) {
 let raf = 0;
 let last = "";
 
-function measure(): Rect[] {
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The scrolling list an element is in (the reels feed), if any. */
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight + 1) return p;
+  }
+  return null;
+}
+const scrollers = new WeakMap<HTMLVideoElement, HTMLElement | null>();
+
+function measure(): { items: Rect[]; feed?: Feed } {
+  let feedEl: HTMLElement | null = null;
+  const items = measureItems((v) => {
+    let s = scrollers.get(v);
+    if (s === undefined || (s && !s.contains(v))) {
+      s = scrollerOf(v);
+      scrollers.set(v, s);
+    }
+    if (!s) return null;
+    feedEl ??= s;
+    return s === feedEl ? s : null;
+  });
+  if (!feedEl) return { items };
+  const f = (feedEl as HTMLElement).getBoundingClientRect();
+  return { items, feed: { x: r2(f.left + (feedEl as HTMLElement).clientLeft), y: r2(f.top + (feedEl as HTMLElement).clientTop), w: r2((feedEl as HTMLElement).clientWidth), h: r2((feedEl as HTMLElement).clientHeight), sh: (feedEl as HTMLElement).scrollHeight } };
+}
+
+function measureItems(inFeed: (v: HTMLVideoElement) => HTMLElement | null): Rect[] {
   const vh = window.innerHeight;
   const vw = window.innerWidth;
   const hidden = document.visibilityState === "hidden";
@@ -313,18 +352,26 @@ function measure(): Rect[] {
       showPicture(e);
     }
     const r = e.v.getBoundingClientRect();
-    // Android only draws into a picture that's on screen, and needs a frame or two to start drawing.
-    // So there every reel within a screen of the view is kept drawing, under its cover photo until its
-    // own picture is up: a swipe then never uncovers an empty spot.
-    const near = isAndroid() ? vh : 0;
+    // Every reel within a screen of the view is kept drawing (under its cover photo until its own
+    // picture is up), so a swipe never uncovers an empty spot. Android also only draws into a picture
+    // that's on screen, and needs a frame or two to start drawing.
+    const near = vh;
     const onScreen = r.width > 0 && r.height > 0 && r.bottom > -near && r.top < vh + near && r.right > 0 && r.left < vw;
+    const feed = inFeed(e.v);
+    const inside = feed
+      ? (() => {
+          const f = feed.getBoundingClientRect();
+          return { cx: r2(r.left - f.left - feed.clientLeft + feed.scrollLeft), cy: r2(r.top - f.top - feed.clientTop + feed.scrollTop) };
+        })()
+      : {};
     return {
       slot: e.slot,
-      x: Math.round(r.left * 100) / 100,
-      y: Math.round(r.top * 100) / 100,
-      w: Math.round(r.width * 100) / 100,
-      h: Math.round(r.height * 100) / 100,
+      x: r2(r.left),
+      y: r2(r.top),
+      w: r2(r.width),
+      h: r2(r.height),
       visible: !hidden && e.v.isConnected && (e.shown || isAndroid()) && onScreen && e.v.offsetParent !== null,
+      ...inside,
     };
   });
 }
@@ -333,11 +380,11 @@ function frame() {
   raf = 0;
   const p = plugin();
   if (!p) return;
-  const items = measure();
-  const key = JSON.stringify(items);
+  const m = measure();
+  const key = JSON.stringify(m);
   if (key !== last) {
     last = key;
-    void p.layout({ items }).catch(() => {});
+    void p.layout(m).catch(() => {});
   }
   if (bySlot.size) raf = requestAnimationFrame(frame);
 }
