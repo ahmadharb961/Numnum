@@ -206,8 +206,11 @@ final class ReelSlot: NSObject {
         view.playerLayer.videoGravity = .resizeAspectFill
         view.playerLayer.player = player
         observations.append(view.playerLayer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] layer, _ in
-            if layer.isReadyForDisplay { self?.frameShown = true }
-            self?.send()
+            guard layer.isReadyForDisplay else { return }
+            DispatchQueue.main.async {
+                self?.frameShown = true
+                self?.send()
+            }
         })
         observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in self?.send() })
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] _ in
@@ -224,13 +227,7 @@ final class ReelSlot: NSObject {
         item.preferredForwardBufferDuration = 6
         self.item = item
         observations.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
-            guard let self else { return }
-            if item.status == .failed { self.failed = item.error?.localizedDescription ?? "failed" }
-            if item.status == .readyToPlay, self.player.status == .readyToPlay, !self.wantsPlay, self.player.rate == 0 {
-                // Fill the first seconds now so the swipe to it starts at once.
-                self.player.preroll(atRate: 1) { _ in self.send() }
-            }
-            self.send()
+            DispatchQueue.main.async { self?.itemStatusChanged(item) }
         })
         observations.append(item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in self?.send() })
         observations.append(item.observe(\.presentationSize, options: [.new]) { [weak self] _, _ in self?.send() })
@@ -240,6 +237,16 @@ final class ReelSlot: NSObject {
             if self.wantsPlay { self.player.playImmediately(atRate: self.rate) }
         }
         player.replaceCurrentItem(with: item)
+    }
+
+    private func itemStatusChanged(_ item: AVPlayerItem) {
+        guard item === self.item else { return }
+        if item.status == .failed { failed = item.error?.localizedDescription ?? "failed" }
+        if item.status == .readyToPlay, player.status == .readyToPlay, !wantsPlay, player.rate == 0 {
+            // Fill the first seconds now so the swipe to it starts at once.
+            player.preroll(atRate: 1) { [weak self] _ in self?.send() }
+        }
+        send()
     }
 
     func play() {
@@ -269,6 +276,11 @@ final class ReelSlot: NSObject {
     }
 
     private func send() {
+        // Player observations can arrive on other threads; the state is only read and sent on main.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.send() }
+            return
+        }
         let t = player.currentTime().seconds
         let d = item?.duration.seconds ?? 0
         var buffered = 0.0
