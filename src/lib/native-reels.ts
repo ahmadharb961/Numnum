@@ -73,6 +73,7 @@ const byVideo = new WeakMap<HTMLVideoElement, Entry>();
 let seq = 0;
 let listening = false;
 
+const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 const fire = (v: HTMLVideoElement, type: string) => v.dispatchEvent(new Event(type));
 
 function onState(n: NativeState) {
@@ -92,7 +93,9 @@ function onState(n: NativeState) {
   if (n.t !== was.t) fire(v, "timeupdate");
   if (n.waiting && !was.waiting) fire(v, "waiting");
   if (n.playing && (!was.playing || (was.waiting && !n.waiting))) fire(v, "playing");
-  if (n.frame && !was.frame) showPicture(e);
+  // Android only draws into a picture that's on screen, so there the picture is shown as soon as the
+  // reel plays (waiting for its first frame would wait forever). iPhone reports the first frame.
+  if (n.frame || (n.playing && isAndroid())) showPicture(e);
 }
 
 /** The first native picture is up: hide the <video> (its poster) and let the page show through. */
@@ -143,6 +146,7 @@ function sendDiag(e: Entry) {
       `html=${layer(document.documentElement)}`,
       `body=${layer(document.body)}`,
       `at=${document.elementsFromPoint(x, y).slice(0, 12).map(layer).join(" | ")}`,
+      `broken=${[...document.images].filter((i) => i.complete && i.naturalWidth === 0 && i.currentSrc).slice(0, 6).map((i) => i.currentSrc.slice(0, 120)).join(" ")}`,
     ].join("\n");
     void fetch("/api/reel-timing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "native", diag: diag.slice(0, 1800) }), keepalive: true });
   } catch {}
