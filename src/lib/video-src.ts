@@ -59,6 +59,8 @@ export function markWentToBackground() {
 export function playsHlsNatively(v?: HTMLVideoElement): boolean {
   if (typeof document === "undefined") return false;
   if (!(v ?? document.createElement("video")).canPlayType("application/vnd.apple.mpegurl")) return false;
+  // The app's own video engine plays reels (native-reels.ts): no Safari player tricks.
+  if ((window as unknown as { Capacitor?: { Plugins?: { ReelPlayer?: unknown } } }).Capacitor?.Plugins?.ReelPlayer) return false;
   if (afterBackground()) return true;
   return !(IPHONE_HLSJS && typeof (window as Window & { ManagedMediaSource?: unknown }).ManagedMediaSource === "function");
 }

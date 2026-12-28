@@ -423,3 +423,9 @@ input[type="search"]::-webkit-search-decoration {
 .admin-light [class~="opacity-60"]:not(:disabled) {
   opacity: 0.8;
 }
+
+/* Reels played by the app's own video engine are drawn behind the page (native-reels.ts): the
+   page is see-through along the path from a playing reel's <video> up to <html>. */
+[data-nv] {
+  background: transparent !important;
+}

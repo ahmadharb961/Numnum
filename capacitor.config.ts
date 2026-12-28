@@ -12,7 +12,9 @@ const config: CapacitorConfig = {
     androidScheme: "https",
     errorPath: "index.html",
   },
-  appendUserAgent: "NumnumApp/1",
+  // The number is the app build generation: the site turns on what needs the newer build
+  // (2: Android microphone, numnum's own order ring, the native reel player) only where it's there.
+  appendUserAgent: "NumnumApp/2",
   backgroundColor: "#ff5412",
   android: { allowMixedContent: false },
   ios: { contentInset: "never", limitsNavigationsToAppBoundDomains: false },

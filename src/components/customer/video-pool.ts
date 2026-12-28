@@ -1,3 +1,4 @@
+import { isNativeVideo, nativeReels } from "@/lib/native-reels";
 import { playableSrc, playsHlsNatively, reportedDownlink } from "@/lib/video-src";
 
 // A few <video> elements reused by every reel. iOS Safari grants "may play with sound" per
@@ -62,7 +63,7 @@ export const sameVideo = (a: string, b: string) => a.replace(/[?&]clientBandwidt
  * shown again (Back, switching tab) adopts it, so it plays at once.
  */
 export function stashVideo(key: string | null | undefined) {
-  if (!pool || !key || !plainVideo(key)) return;
+  if (!pool || !key || !plainVideo(key) || nativeReels()) return;
   const want = new URL(playableSrc(key, reportedDownlink()), location.href).href;
   const i = pool.findIndex((v) => !!v.getAttribute("src") && sameVideo(v.src, want));
   if (i < 0) return;
@@ -80,7 +81,8 @@ export function stashVideo(key: string | null | undefined) {
  * and first segments are fetched into the HTTP cache, where hls.js finds them.
  */
 export function warmVideo(key: string | null | undefined) {
-  if (!key || warm.has(key) || typeof window === "undefined") return;
+  // The app's own video engine keeps its own next reels ready.
+  if (!key || warm.has(key) || typeof window === "undefined" || nativeReels()) return;
   if (!plainVideo(key)) return void prefetchHls(key);
   const v = create();
   v.muted = true;
@@ -159,7 +161,8 @@ let unlocked = false;
 function prime(v: HTMLVideoElement) {
   // Already playing (e.g. the reel on screen, set aside but staying): it's allowed already, and a
   // play-then-pause here would stop it.
-  if (!v.paused) return;
+  // Played by the app's own engine: sound needs no unlocking there.
+  if (!v.paused || isNativeVideo(v)) return;
   const wasMuted = v.muted;
   v.muted = false;
   const p = v.play();

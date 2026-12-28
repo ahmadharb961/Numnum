@@ -74,6 +74,13 @@ describe("messages", () => {
     expect(fcmMessage("tok", { ...msg, image: "http://insecure/x.jpg" }).message.notification).not.toHaveProperty("image");
   });
 
+  it("a new order rings with numnum's own sound (its own Android channel)", () => {
+    const n = fcmMessage("tok", { ...msg, ring: true }).message.android.notification;
+    expect(n.channel_id).toBe("orders_ring");
+    expect(n.sound).toBe("order");
+    expect(apnsPayload({ ...msg, ring: true }).aps.sound).toBe("order.caf");
+  });
+
   it("iPhone: alert with sound, grouped by tag, link at the top level", () => {
     expect(apnsPayload(msg)).toEqual({ aps: { alert: { title: msg.title, body: msg.body }, sound: "default", "thread-id": msg.tag }, url: msg.url });
   });

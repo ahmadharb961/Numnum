@@ -9,7 +9,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Restaurants choose reels and dish photos from their library.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Restaurants record sound with their reels.</string>
+	<string>numnum uses the microphone so you can order and search by voice, and so restaurants can record sound with their reels.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
     <key>CAPACITOR_DEBUG</key>

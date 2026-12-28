@@ -1,0 +1,294 @@
+// Reels played by the phone's own video engine (AVPlayer on iPhone, ExoPlayer on Android) instead of
+// the web page's <video>, inside the numnum app builds that include the "ReelPlayer" plugin.
+//
+// The native video is drawn BEHIND the (transparent) web page, exactly where the reel's <video>
+// element is: the page keeps its buttons, captions and gestures on top, and the feed code keeps
+// talking to a normal-looking <video> element. nativize() makes that element a stand-in: play(),
+// pause(), currentTime, muted, buffered… go to the native player, and the native player's state
+// comes back as the usual media events (playing, waiting, timeupdate…).
+//
+// Older app builds (without the plugin), browsers and Android/iPhone websites are unchanged.
+
+type Rect = { slot: string; x: number; y: number; w: number; h: number; visible: boolean };
+type NativeState = {
+  slot: string;
+  /** Seconds played, and the video's length (0 until known). */
+  t: number;
+  d: number;
+  playing: boolean;
+  waiting: boolean;
+  /** Seconds loaded from the start (the furthest point that's ready). */
+  buffered: number;
+  ready: boolean;
+  /** The first picture is on screen (the poster can go). */
+  frame: boolean;
+  /** Picture height (the quality playing: 720, 480…). */
+  h: number;
+  error?: string;
+};
+type Plugin = {
+  load(o: { slot: string; url: string; muted: boolean; loop: boolean; preload: boolean }): Promise<unknown>;
+  preload(o: { slot: string }): Promise<unknown>;
+  play(o: { slot: string }): Promise<unknown>;
+  pause(o: { slot: string }): Promise<unknown>;
+  seek(o: { slot: string; t: number }): Promise<unknown>;
+  setMuted(o: { slot: string; muted: boolean }): Promise<unknown>;
+  setRate(o: { slot: string; rate: number }): Promise<unknown>;
+  layout(o: { items: Rect[] }): Promise<unknown>;
+  unload(o: { slot: string }): Promise<unknown>;
+  addListener(event: "state", cb: (s: NativeState) => void): unknown;
+};
+
+const plugin = (): Plugin | null => {
+  if (typeof window === "undefined") return null;
+  const cap = (window as unknown as { Capacitor?: { Plugins?: { ReelPlayer?: Plugin } } }).Capacitor;
+  return cap?.Plugins?.ReelPlayer ?? null;
+};
+
+/** This app build plays reels with the phone's own video engine. */
+export const nativeReels = () => !!plugin();
+
+/** Which engine plays reels here (for the timing reports). */
+export const reelEngine = () => (nativeReels() ? "native" : null);
+
+// ── The stand-in <video> elements ───────────────────────────────────────────────────────────────
+
+type Entry = {
+  slot: string;
+  v: HTMLVideoElement;
+  s: NativeState;
+  paused: boolean;
+  muted: boolean;
+  rate: number;
+  shown: boolean;
+  /** The elements made see-through for this picture (to undo exactly those, even once moved). */
+  path: HTMLElement[];
+  loaded: boolean;
+  ended: boolean;
+};
+const bySlot = new Map<string, Entry>();
+const byVideo = new WeakMap<HTMLVideoElement, Entry>();
+let seq = 0;
+let listening = false;
+
+const fire = (v: HTMLVideoElement, type: string) => v.dispatchEvent(new Event(type));
+
+function onState(n: NativeState) {
+  const e = bySlot.get(n.slot);
+  if (!e) return;
+  const was = e.s;
+  e.s = n;
+  const v = e.v;
+  if (n.error && !was.error) return fire(v, "error");
+  if (n.d > 0 && !(was.d > 0)) fire(v, "loadedmetadata");
+  if (n.ready && !was.ready) {
+    fire(v, "loadeddata");
+    fire(v, "canplay");
+    fire(v, "canplaythrough");
+  }
+  if (n.buffered !== was.buffered) fire(v, "progress");
+  if (n.t !== was.t) fire(v, "timeupdate");
+  if (n.waiting && !was.waiting) fire(v, "waiting");
+  if (n.playing && (!was.playing || (was.waiting && !n.waiting))) fire(v, "playing");
+  if (n.frame && !was.frame) showPicture(e);
+}
+
+/** The first native picture is up: hide the <video> (its poster) and let the page show through. */
+function showPicture(e: Entry) {
+  if (e.shown) return;
+  e.shown = true;
+  e.v.style.opacity = "0";
+  e.path = [];
+  for (let el: HTMLElement | null = e.v.parentElement; el; el = el.parentElement) {
+    el.dataset.nv = String(Number(el.dataset.nv ?? 0) + 1);
+    e.path.push(el);
+  }
+  schedule();
+}
+
+function hidePicture(e: Entry) {
+  e.v.style.opacity = "";
+  if (!e.shown) return;
+  e.shown = false;
+  for (const el of e.path) {
+    const n = Number(el.dataset.nv ?? 0) - 1;
+    if (n > 0) el.dataset.nv = String(n);
+    else delete el.dataset.nv;
+  }
+  e.path = [];
+}
+
+const ranges = (end: number) => ({
+  length: end > 0 ? 1 : 0,
+  start: () => 0,
+  end: () => end,
+});
+
+/**
+ * Makes this <video> a stand-in for a native player playing `url`. Returns the undo function.
+ * `preload`: load the video now (the reel on screen and the next ones) or only when asked to play.
+ */
+export function nativize(v: HTMLVideoElement, url: string, preload: boolean): () => void {
+  const p = plugin();
+  if (!p) return () => {};
+  if (!listening) {
+    listening = true;
+    p.addListener("state", onState);
+  }
+  const slot = `r${++seq}`;
+  const e: Entry = {
+    slot,
+    v,
+    s: { slot, t: 0, d: 0, playing: false, waiting: false, buffered: 0, ready: false, frame: false, h: 0 },
+    paused: true,
+    muted: v.muted,
+    rate: 1,
+    shown: false,
+    path: [],
+    loaded: preload,
+    ended: false,
+  };
+  bySlot.set(slot, e);
+  byVideo.set(v, e);
+  const ensureLoaded = () => {
+    if (e.loaded) return;
+    e.loaded = true;
+    void p.preload({ slot }).catch(() => {});
+  };
+  const props: PropertyDescriptorMap = {
+    currentTime: {
+      configurable: true,
+      get: () => e.s.t,
+      set: (t: number) => {
+        e.s = { ...e.s, t };
+        void p.seek({ slot, t }).catch(() => {});
+      },
+    },
+    duration: { configurable: true, get: () => (e.s.d > 0 ? e.s.d : NaN) },
+    paused: { configurable: true, get: () => e.paused },
+    ended: { configurable: true, get: () => e.ended },
+    readyState: { configurable: true, get: () => (e.s.ready ? (e.s.buffered > e.s.t + 0.5 ? 4 : 3) : e.s.d > 0 ? 1 : 0) },
+    networkState: { configurable: true, get: () => (e.loaded ? 2 : 1) },
+    buffered: { configurable: true, get: () => ranges(e.s.buffered) },
+    seekable: { configurable: true, get: () => ranges(e.s.d) },
+    videoHeight: { configurable: true, get: () => e.s.h },
+    videoWidth: { configurable: true, get: () => (e.s.h ? Math.round((e.s.h * 9) / 16) : 0) },
+    error: { configurable: true, get: () => (e.s.error ? { code: 4, message: e.s.error } : null) },
+    currentSrc: { configurable: true, get: () => url },
+    muted: {
+      configurable: true,
+      get: () => e.muted,
+      set: (m: boolean) => {
+        if (e.muted === !!m) return;
+        e.muted = !!m;
+        void p.setMuted({ slot, muted: e.muted }).catch(() => {});
+        fire(v, "volumechange");
+      },
+    },
+    playbackRate: {
+      configurable: true,
+      get: () => e.rate,
+      set: (r: number) => {
+        e.rate = r;
+        void p.setRate({ slot, rate: r }).catch(() => {});
+        fire(v, "ratechange");
+      },
+    },
+    play: {
+      configurable: true,
+      value: () => {
+        ensureLoaded();
+        if (e.paused) {
+          e.paused = false;
+          fire(v, "play");
+        }
+        void p.play({ slot }).catch(() => {});
+        if (e.s.playing && !e.s.waiting) fire(v, "playing");
+        return Promise.resolve();
+      },
+    },
+    pause: {
+      configurable: true,
+      value: () => {
+        if (e.paused) return;
+        e.paused = true;
+        void p.pause({ slot }).catch(() => {});
+        fire(v, "pause");
+      },
+    },
+    load: { configurable: true, value: () => {} },
+  };
+  Object.defineProperties(v, props);
+  // The web <video> itself must not load anything: it only shows the poster until the first
+  // native picture.
+  v.removeAttribute("src");
+  void p.load({ slot, url, muted: e.muted, loop: v.loop, preload }).catch(() => {});
+  schedule();
+  return () => {
+    hidePicture(e);
+    for (const k of Object.keys(props)) delete (v as unknown as Record<string, unknown>)[k];
+    bySlot.delete(slot);
+    byVideo.delete(v);
+    void p.unload({ slot }).catch(() => {});
+    schedule();
+  };
+}
+
+/** The element is a stand-in for a native player (the web player must leave it alone). */
+export const isNativeVideo = (v: HTMLVideoElement) => byVideo.has(v);
+
+/** The reel was asked to load ahead (it's the next one now). */
+export function nativePreload(v: HTMLVideoElement) {
+  const e = byVideo.get(v);
+  if (!e || e.loaded) return;
+  e.loaded = true;
+  void plugin()?.preload({ slot: e.slot }).catch(() => {});
+}
+
+// ── Keeping each native picture exactly under its <video> ───────────────────────────────────────
+// Every animation frame while reels are on screen (swipes included), the <video> elements'
+// positions are measured and sent to the app when they changed, so the native pictures move with
+// the page.
+
+let raf = 0;
+let last = "";
+
+function measure(): Rect[] {
+  const vh = window.innerHeight;
+  const vw = window.innerWidth;
+  const hidden = document.visibilityState === "hidden";
+  return [...bySlot.values()].map((e) => {
+    // Moved to another place in the page (a reused element): make the new path see-through.
+    if (e.shown && e.v.parentElement !== e.path[0]) {
+      hidePicture(e);
+      showPicture(e);
+    }
+    const r = e.v.getBoundingClientRect();
+    const onScreen = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+    return {
+      slot: e.slot,
+      x: Math.round(r.left * 100) / 100,
+      y: Math.round(r.top * 100) / 100,
+      w: Math.round(r.width * 100) / 100,
+      h: Math.round(r.height * 100) / 100,
+      visible: !hidden && e.v.isConnected && e.shown && onScreen && e.v.offsetParent !== null,
+    };
+  });
+}
+
+function frame() {
+  raf = 0;
+  const p = plugin();
+  if (!p) return;
+  const items = measure();
+  const key = JSON.stringify(items);
+  if (key !== last) {
+    last = key;
+    void p.layout({ items }).catch(() => {});
+  }
+  if (bySlot.size) raf = requestAnimationFrame(frame);
+}
+
+function schedule() {
+  if (!raf && typeof window !== "undefined") raf = requestAnimationFrame(frame);
+}

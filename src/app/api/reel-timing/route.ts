@@ -17,6 +17,7 @@ const schema = z.object({
   quality: z.number().int().min(0).max(4320),
   others: z.number().int().min(0).max(50),
   nativeHls: z.boolean(),
+  engine: z.enum(["app", "web"]).optional(),
   conn: z.string().max(60).nullable(),
 });
 
