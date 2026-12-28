@@ -45,6 +45,9 @@ by any of this until 1.1 is released.
 ## Proposed, not yet in the build (owner to decide)
 - Links that open the app (Universal Links / App Links): needs the Play app-signing SHA-256 and Associated
   Domains on the Apple App ID. Adding it means one more build and retest.
+  Play app signing key (classical, in use) SHA-256:
+  E0:F9:36:15:39:77:60:F9:D9:74:96:F8:55:20:9A:87:69:82:D0:25:5D:20:CC:88:3E:FE:89:0F:25:C1:D6:78
+  Previous app signing key SHA-256: still needed (current installs use it).
 - The phone's own Share menu in the Android app (Capacitor Share plugin). One more build and retest.
 
 ## Testing checklist (on a real phone, before submitting)
