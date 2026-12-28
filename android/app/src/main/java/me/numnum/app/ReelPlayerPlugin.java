@@ -6,6 +6,7 @@ import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Choreographer;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
@@ -75,6 +76,26 @@ public class ReelPlayerPlugin extends Plugin {
         return cache;
     }
 
+    /**
+     * Every screen refresh, pictures on a moving page are moved on to where the page is now: the page
+     * sends each picture's place with the swipe speed (px per ms, measured at "at", Date.now() time),
+     * and its messages arrive a frame or two late. A picture never runs on more than 80 ms past a
+     * message, and stops at the page's last place.
+     */
+    private final Choreographer.FrameCallback follow = new Choreographer.FrameCallback() {
+        @Override
+        public void doFrame(long frameTimeNanos) {
+            if (container == null) return;
+            WebView webView = getBridge().getWebView();
+            float density = webView.getResources().getDisplayMetrics().density;
+            long now = System.currentTimeMillis();
+            for (Slot s : slots.values()) {
+                if (s.vy != 0 && s.view.getVisibility() == View.VISIBLE) s.view.setY(webView.getY() + s.placedY(now) * density);
+            }
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
+
     /** The layer the pictures live in: under the web view, in the same parent, so the page draws on top. */
     private void setUpContainer() {
         if (container != null) return;
@@ -87,6 +108,7 @@ public class ReelPlayerPlugin extends Plugin {
         // Black behind the reels, as on iPhone: while swiping, the pictures follow the page a frame or
         // two late, and the thin edge that shows must be black, not the app's orange window colour.
         container.setBackgroundColor(Color.BLACK);
+        Choreographer.getInstance().postFrameCallback(follow);
         parent.addView(container, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
@@ -216,7 +238,10 @@ public class ReelPlayerPlugin extends Plugin {
                     s.fit();
                 }
                 s.view.setX(webView.getX() + (float) item.optDouble("x", 0) * density);
-                s.view.setY(webView.getY() + (float) item.optDouble("y", 0) * density);
+                s.baseY = (float) item.optDouble("y", 0);
+                s.vy = (float) item.optDouble("vy", 0);
+                s.at = item.optLong("at", 0);
+                s.view.setY(webView.getY() + s.placedY(System.currentTimeMillis()) * density);
                 boolean visible = item.optBoolean("visible", false);
                 s.view.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
                 if (visible) s.lastUse = android.os.SystemClock.uptimeMillis();
@@ -257,6 +282,7 @@ public class ReelPlayerPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         onMain(() -> {
+            Choreographer.getInstance().removeFrameCallback(follow);
             for (Slot s : slots.values()) s.destroy();
             slots.clear();
         });
@@ -286,6 +312,17 @@ public class ReelPlayerPlugin extends Plugin {
         final TextureView view;
         boolean prepared = false;
         long lastUse = 0;
+        /** Where the page last put the picture (CSS px), its swipe speed (px per ms) and when. */
+        float baseY = 0;
+        float vy = 0;
+        long at = 0;
+
+        /** Where the picture is at "now" (ms, Date time): moved on by the swipe speed, at most 80 ms. */
+        float placedY(long now) {
+            if (vy == 0 || at == 0) return baseY;
+            long elapsed = Math.min(Math.max(now - at, 0), 80);
+            return baseY + vy * elapsed;
+        }
         boolean wantsPlay = false;
         boolean frameShown = false;
         String error = "";

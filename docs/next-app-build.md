@@ -23,6 +23,12 @@ installs keep working exactly as before.
    `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`). Links that open the app
    are forwarded to Capacitor from the scene delegate.
 
+## Swipe follow (build 1.1: iPhone build 7+, Android version code 8+)
+The page sends each reel picture's place with the swipe speed; the app moves the picture on every
+screen refresh (CADisplayLink / Choreographer) so it keeps up with the swipe instead of trailing a
+frame or two. Android also has black (not the orange window) behind the reels. Older 1.1 builds
+ignore the speed and still work.
+
 ## Status (28 Dec 2026)
 
 | Item | iPhone | Android |
