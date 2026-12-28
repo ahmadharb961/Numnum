@@ -313,14 +313,18 @@ function measure(): Rect[] {
       showPicture(e);
     }
     const r = e.v.getBoundingClientRect();
-    const onScreen = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+    // Android only draws into a picture that's on screen, and needs a frame or two to start drawing.
+    // So there every reel within a screen of the view is kept drawing, under its cover photo until its
+    // own picture is up: a swipe then never uncovers an empty spot.
+    const near = isAndroid() ? vh : 0;
+    const onScreen = r.width > 0 && r.height > 0 && r.bottom > -near && r.top < vh + near && r.right > 0 && r.left < vw;
     return {
       slot: e.slot,
       x: Math.round(r.left * 100) / 100,
       y: Math.round(r.top * 100) / 100,
       w: Math.round(r.width * 100) / 100,
       h: Math.round(r.height * 100) / 100,
-      visible: !hidden && e.v.isConnected && e.shown && onScreen && e.v.offsetParent !== null,
+      visible: !hidden && e.v.isConnected && (e.shown || isAndroid()) && onScreen && e.v.offsetParent !== null,
     };
   });
 }
