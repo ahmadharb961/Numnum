@@ -35,12 +35,16 @@ const returnSchema = z.object({
   reload: z.boolean().optional(),
 });
 
+// The app's native player: what's on screen where the reel picture should show (native-reels.ts).
+const nativeSchema = z.object({ kind: z.literal("native"), diag: z.string().max(1800) });
+
 /** How each reel played on a real phone (see reel-timing.ts). */
 export async function POST(req: Request) {
   try {
     await limit("reel-timing", 120, 60_000);
     const body = await readJson(req, 2_000);
-    const parsed = ["return", "stuck"].includes(String((body as { kind?: unknown })?.kind)) ? returnSchema.safeParse(body) : schema.safeParse(body);
+    const kind = String((body as { kind?: unknown })?.kind);
+    const parsed = kind === "native" ? nativeSchema.safeParse(body) : ["return", "stuck"].includes(kind) ? returnSchema.safeParse(body) : schema.safeParse(body);
     if (!parsed.success) return json({ ok: false }, 400);
     const ua = (req.headers.get("user-agent") ?? "").slice(0, 160);
     await prisma.analyticsEvent.create({ data: { type: "reel_timing", deviceKey: await deviceId(), data: { ...parsed.data, ua } } });
