@@ -27,6 +27,7 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private var container: UIView?
     private var slots: [String: ReelSlot] = [:]
+    private var displayLink: CADisplayLink?
 
     override public func load() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
@@ -50,6 +51,26 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         c.clipsToBounds = true
         webView.insertSubview(c, at: 0)
         container = c
+        // Every screen refresh, pictures on a moving page are moved on to where the page is now.
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        if #available(iOS 15.0, *) { link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120) }
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    /// The page sends each picture's place and the swipe speed (pixels per millisecond, measured at
+    /// "at", in Date.now() time). Its messages arrive a frame or two late, so the picture is put where
+    /// the page will be when this frame reaches the screen, and stops at the page's last place
+    /// (never runs on more than 80 ms past a message).
+    @objc private func tick(_ link: CADisplayLink) {
+        let lead = max(0, link.targetTimestamp - CACurrentMediaTime()) * 1000
+        let now = Date().timeIntervalSince1970 * 1000 + lead
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for slot in slots.values where slot.vy != 0 && !slot.view.isHidden {
+            slot.view.frame.origin.y = slot.placedY(now: now)
+        }
+        CATransaction.commit()
     }
 
     /// The page must be see-through for the pictures to show (only where the page itself is).
@@ -142,7 +163,10 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
             for item in items {
                 guard let id = item["slot"] as? String, let slot = self.slots[id] else { continue }
                 let n = { (k: String) -> CGFloat in CGFloat((item[k] as? NSNumber)?.doubleValue ?? 0) }
-                slot.view.frame = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h"))
+                slot.baseY = n("y")
+                slot.vy = n("vy")
+                slot.at = (item["at"] as? NSNumber)?.doubleValue ?? 0
+                slot.view.frame = CGRect(x: n("x"), y: slot.placedY(now: Date().timeIntervalSince1970 * 1000), width: n("w"), height: n("h"))
                 let visible = (item["visible"] as? Bool) ?? false
                 slot.view.isHidden = !visible
                 anyVisible = anyVisible || visible
@@ -161,6 +185,7 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     deinit {
+        displayLink?.invalidate()
         NotificationCenter.default.removeObserver(self)
         slots.values.forEach { $0.destroy() }
     }
@@ -189,6 +214,17 @@ final class ReelSlot: NSObject {
     private var lastSent: JSObject = [:]
     private var frameShown = false
     private var failed: String?
+    /// Where the page last put the picture, its swipe speed (px per ms) and when it was measured.
+    var baseY: CGFloat = 0
+    var vy: CGFloat = 0
+    var at: Double = 0
+
+    /// Where the picture is at "now" (ms, Date time): moved on by the swipe speed, at most 80 ms.
+    func placedY(now: Double) -> CGFloat {
+        guard vy != 0, at > 0 else { return baseY }
+        let elapsed = min(max(now - at, 0), 80)
+        return baseY + vy * CGFloat(elapsed)
+    }
 
     init(id: String, url: URL, muted: Bool, loop: Bool, report: @escaping (JSObject) -> Void) {
         self.id = id

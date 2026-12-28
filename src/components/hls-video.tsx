@@ -87,9 +87,48 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
     };
   }, [element]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Android phones start a reel's sound before its first picture is on screen. There the sound waits
+  // until the picture is up (requestVideoFrameCallback: the first frame reached the screen), as in
+  // TikTok and Instagram, so a reel never talks over its cover photo.
+  const wantMuted = useRef(!!rest.muted);
+  wantMuted.current = !!rest.muted;
+  const holdSound = useRef(false);
   useEffect(() => {
-    if (element) element.muted = !!rest.muted;
+    if (element) element.muted = !!rest.muted || holdSound.current;
   }, [element, rest.muted]);
+  useEffect(() => {
+    const v = element;
+    if (!v || !/Android/i.test(navigator.userAgent) || !("requestVideoFrameCallback" in v)) return;
+    let pictureUp = false;
+    let timer = 0;
+    const release = () => {
+      clearTimeout(timer);
+      if (!holdSound.current) return;
+      holdSound.current = false;
+      v.muted = wantMuted.current;
+    };
+    const onPlay = () => {
+      if (pictureUp || wantMuted.current || holdSound.current) return;
+      holdSound.current = true;
+      v.muted = true;
+      v.requestVideoFrameCallback(() => {
+        pictureUp = true;
+        release();
+      });
+      timer = window.setTimeout(release, 2000); // never keep a reel silent if a frame isn't reported
+    };
+    const onEmptied = () => {
+      pictureUp = false;
+      release();
+    };
+    v.addEventListener("play", onPlay);
+    v.addEventListener("emptied", onEmptied);
+    return () => {
+      v.removeEventListener("play", onPlay);
+      v.removeEventListener("emptied", onEmptied);
+      release();
+    };
+  }, [element]);
 
   useEffect(() => {
     if (element) element.preload = (preload ?? "metadata") as HTMLVideoElement["preload"];
