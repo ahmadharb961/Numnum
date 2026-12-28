@@ -9,13 +9,7 @@
 //
 // Older app builds (without the plugin), browsers and Android/iPhone websites are unchanged.
 
-/**
- * Where a picture goes, in CSS pixels. While the page moves (a swipe), vy is its speed in pixels per
- * millisecond and at the time it was measured (Date.now()): the app moves the picture on by itself
- * every screen refresh until the next update, so it keeps up with the swipe instead of arriving a
- * frame or two late. Builds before 1.1 (8) ignore both.
- */
-type Rect = { slot: string; x: number; y: number; w: number; h: number; visible: boolean; vy: number; at: number };
+type Rect = { slot: string; x: number; y: number; w: number; h: number; visible: boolean };
 type NativeState = {
   slot: string;
   /** Seconds played, and the video's length (0 until known). */
@@ -73,10 +67,6 @@ type Entry = {
   covers: HTMLElement[];
   loaded: boolean;
   ended: boolean;
-  /** The last measured top and when (rAF time), for the swipe speed. */
-  lastY: number | null;
-  lastT: number;
-  vy: number;
 };
 const bySlot = new Map<string, Entry>();
 const byVideo = new WeakMap<HTMLVideoElement, Entry>();
@@ -149,7 +139,7 @@ function sendDiag(e: Entry) {
       const tag = `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}.${String((el as HTMLElement).className || "").slice(0, 30)}`;
       return `${tag}[bg=${cs.backgroundColor};img=${cs.backgroundImage.slice(0, 20)};op=${cs.opacity};nv=${(el as HTMLElement).dataset?.nv ?? ""}]`;
     };
-    const item = measure(performance.now()).find((i) => i.slot === e.slot);
+    const item = measure().find((i) => i.slot === e.slot);
     const diag = [
       `item=${JSON.stringify(item)}`,
       `vw=${innerWidth}x${innerHeight} dpr=${devicePixelRatio}`,
@@ -206,9 +196,6 @@ export function nativize(v: HTMLVideoElement, url: string, preload: boolean): ()
     covers: [],
     loaded: preload,
     ended: false,
-    lastY: null,
-    lastT: 0,
-    vy: 0,
   };
   bySlot.set(slot, e);
   byVideo.set(v, e);
@@ -315,7 +302,7 @@ export function nativePreload(v: HTMLVideoElement) {
 let raf = 0;
 let last = "";
 
-function measure(now: number): Rect[] {
+function measure(): Rect[] {
   const vh = window.innerHeight;
   const vw = window.innerWidth;
   const hidden = document.visibilityState === "hidden";
@@ -326,13 +313,6 @@ function measure(now: number): Rect[] {
       showPicture(e);
     }
     const r = e.v.getBoundingClientRect();
-    // The swipe speed (smoothed over two frames; exactly 0 once the page stops).
-    if (e.lastY !== null && now > e.lastT) {
-      const dy = r.top - e.lastY;
-      e.vy = Math.abs(dy) < 0.05 ? 0 : 0.5 * e.vy + (0.5 * dy) / (now - e.lastT);
-    }
-    e.lastY = r.top;
-    e.lastT = now;
     // Android only draws into a picture that's on screen, and needs a frame or two to start drawing.
     // So there every reel within a screen of the view is kept drawing, under its cover photo until its
     // own picture is up: a swipe then never uncovers an empty spot.
@@ -345,18 +325,16 @@ function measure(now: number): Rect[] {
       w: Math.round(r.width * 100) / 100,
       h: Math.round(r.height * 100) / 100,
       visible: !hidden && e.v.isConnected && (e.shown || isAndroid()) && onScreen && e.v.offsetParent !== null,
-      vy: Math.round(e.vy * 10000) / 10000,
-      at: Date.now(),
     };
   });
 }
 
-function frame(now: number) {
+function frame() {
   raf = 0;
   const p = plugin();
   if (!p) return;
-  const items = measure(now);
-  const key = JSON.stringify(items.map((i) => [i.slot, i.x, i.y, i.w, i.h, i.visible, i.vy]));
+  const items = measure();
+  const key = JSON.stringify(items);
   if (key !== last) {
     last = key;
     void p.layout({ items }).catch(() => {});
