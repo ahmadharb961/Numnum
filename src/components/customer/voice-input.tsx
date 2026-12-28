@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Mic, X } from "lucide-react";
-import { isNativeApp } from "@/lib/push-client";
+import { appGeneration, isNativeApp } from "@/lib/push-client";
 import { useLocale, useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +52,8 @@ export async function postJson<T>(url: string, body: BodyInit, type: string): Pr
  */
 export function micBlockedInApp(): boolean {
   if (typeof navigator === "undefined" || !/NumnumApp\//.test(navigator.userAgent)) return false;
+  // App builds from generation 2 on have the microphone permission on Android too.
+  if (appGeneration() >= 2) return false;
   const cap = (window as unknown as { Capacitor?: { getPlatform(): string } }).Capacitor;
   return cap ? cap.getPlatform() === "android" : /Android/i.test(navigator.userAgent);
 }

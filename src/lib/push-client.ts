@@ -9,6 +9,9 @@ export const isAndroid = () => /Android/i.test(navigator.userAgent);
 export const isMobile = () => isIos() || isAndroid();
 /** Running inside the numnum store app (Capacitor adds "NumnumApp" to the user agent). */
 export const isNativeApp = () => typeof navigator !== "undefined" && /NumnumApp\//.test(navigator.userAgent);
+
+/** The app build generation from the user agent ("NumnumApp/2"); 0 outside the app. */
+export const appGeneration = () => (typeof navigator === "undefined" ? 0 : Number(/NumnumApp\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0));
 export const isInstalled = () => isNativeApp() || window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 // Browser (web) push; inside the store app, notifications go through the phone's native push instead.
 const supported = () => !isNativeApp() && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -104,6 +107,12 @@ export function setUpAppNotifications() {
   void Promise.resolve()
     .then(() => np.createChannel?.({ id: "orders", name: "Orders & updates", description: "New orders, order updates and news from numnum", importance: 5, sound: "default", vibration: true, visibility: 1, lights: true, lightColor: "#FF5412" }))
     .catch(() => {});
+  // App generation 2+ carries numnum's "ka-ching" (res/raw/order.wav): new orders ring with it.
+  // (A channel's sound is fixed when it's created, hence a separate channel.)
+  if (appGeneration() >= 2)
+    void Promise.resolve()
+      .then(() => np.createChannel?.({ id: "orders_ring", name: "New orders", description: "New orders for your restaurant, with numnum's ring", importance: 5, sound: "order", vibration: true, visibility: 1, lights: true, lightColor: "#FF5412" }))
+      .catch(() => {});
   listen(np, "pushNotificationActionPerformed", ({ notification }: { notification?: { data?: Record<string, unknown> } }) => {
     const url = typeof notification?.data?.url === "string" ? notification.data.url : "/";
     // Only our own pages (a path, or a full numnum.me address).

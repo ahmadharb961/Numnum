@@ -3,6 +3,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type Hls from "hls.js";
 import { onAppLeaveReturn } from "@/lib/app-return";
+import { nativePreload, nativeReels, nativize } from "@/lib/native-reels";
 import { playableSrc, playsHlsNatively, reportedDownlink } from "@/lib/video-src";
 import { claimEarlyVideo, isKept, sameVideo } from "@/components/customer/video-pool";
 
@@ -98,6 +99,8 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
     const v = video();
     if (!v) return;
     const isHls = /\.m3u8(\?|$)/.test(src);
+    // The app's own video engine (app builds with the ReelPlayer plugin): the <video> is a stand-in.
+    if (nativeReels()) return nativize(v, src, preload === "auto");
     if (!isHls || playsHlsNatively(v)) {
       // The page's early <video>, or one set aside / loaded in advance, may already hold this
       // video: don't restart it.
@@ -261,8 +264,11 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
 
   // the next reel starts buffering once it becomes the preload target
   useEffect(() => {
-    if (eager) hlsRef.current?.startLoad();
-  }, [eager]);
+    if (!eager) return;
+    hlsRef.current?.startLoad();
+    const v = video();
+    if (v) nativePreload(v);
+  }, [eager]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (element) return <div ref={hostRef} className="absolute inset-0" />;
   return <video ref={ownRef} preload={preload} {...rest} />;

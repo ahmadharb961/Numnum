@@ -350,6 +350,7 @@ export async function createOrder(raw: unknown, meta: { deviceKey: string | null
       body: `${c.name} · ${input.fulfillment === "DELIVERY" ? `${t("Delivery")}${distance != null ? ` (${formatKm(distance)})` : ""}` : t("Pickup")} · ${t("{n} items", { n: priced.lines.reduce((n, l) => n + l.quantity, 0) })}`,
       url: `/dashboard/orders?ref=${order.reference}`,
       tag: `order-${order.reference}`,
+      ring: true,
     }));
     void emailNewOrder(restaurant.id, order.reference, {
       customer: `${c.name} · ${formatPhone(e164)}`,

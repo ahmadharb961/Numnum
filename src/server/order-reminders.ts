@@ -31,6 +31,7 @@ export async function remindUnacceptedOrders(now = new Date()) {
       url: `/dashboard/orders?ref=${o.reference}`,
       // A new tag each time, so the phone alerts again instead of silently replacing the last one.
       tag: `order-${o.reference}-r${due}`,
+      ring: true,
     })).catch((e) => console.error("[orders] reminder", o.reference, e));
   }
   if (sent.size > 5000) sent.clear();

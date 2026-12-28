@@ -103,7 +103,7 @@ export function fcmMessage(token: string, msg: PushMessage) {
       token,
       notification: { title: msg.title, body: msg.body, ...(image ? { image } : {}) },
       data: { url: msg.url, ...(msg.tag ? { tag: msg.tag } : {}) },
-      android: { priority: "HIGH", ttl: `${msg.requireInteraction ? 24 * 3600 : 3600}s`, notification: { channel_id: "orders", sound: "default", ...(msg.tag ? { tag: msg.tag } : {}) } },
+      android: { priority: "HIGH", ttl: `${msg.requireInteraction ? 24 * 3600 : 3600}s`, notification: { channel_id: msg.ring ? "orders_ring" : "orders", sound: msg.ring ? "order" : "default", ...(msg.tag ? { tag: msg.tag } : {}) } },
     },
   };
 }
@@ -159,7 +159,8 @@ export function apnsToken(cfg: { key: string; keyId: string; teamId: string }, n
 }
 
 export function apnsPayload(msg: PushMessage) {
-  return { aps: { alert: { title: msg.title, body: msg.body }, sound: "default", ...(msg.tag ? { "thread-id": msg.tag } : {}) }, url: msg.url };
+  // order.caf is in the app from generation 2; older installs fall back to the default sound.
+  return { aps: { alert: { title: msg.title, body: msg.body }, sound: msg.ring ? "order.caf" : "default", ...(msg.tag ? { "thread-id": msg.tag } : {}) }, url: msg.url };
 }
 
 function session(host: string) {

@@ -40,6 +40,9 @@ export type PushMessage = {
   image?: string;
   /** Keep it on screen until the person taps or dismisses it. */
   requireInteraction?: boolean;
+  /** A new order for a restaurant: numnum's own "ka-ching" ring in the apps (app generation 2+;
+   *  older installs play the phone's default sound). */
+  ring?: boolean;
 };
 
 /** Sends to every device the given users turned notifications on for. Never throws. */

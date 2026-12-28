@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isNativeVideo } from "./native-reels";
 import { playsHlsNatively } from "./video-src";
 
 // Silent timing of the reel on screen, to see how reels really play on people's phones: how long
@@ -24,6 +25,8 @@ type Timing = {
   /** Other reels holding a video in the page at that moment (loading in the background). */
   others: number;
   nativeHls: boolean;
+  /** "app": the app's own video engine (AVPlayer / ExoPlayer), else the web page's player. */
+  engine: "app" | "web";
   conn: string | null;
 };
 
@@ -71,6 +74,7 @@ export function useReelTiming(active: boolean, v: HTMLVideoElement | null, reelI
       quality: 0,
       others: [...document.querySelectorAll("video")].filter((o) => o !== v && o.currentSrc).length,
       nativeHls: playsHlsNatively(v), // false: hls.js (Android, and iPhones on iOS 17.1+)
+      engine: isNativeVideo(v) ? "app" : "web",
       conn: connection(),
     };
     let last = v.currentTime;
