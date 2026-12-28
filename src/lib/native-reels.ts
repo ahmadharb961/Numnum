@@ -63,6 +63,8 @@ type Entry = {
   shown: boolean;
   /** The elements made see-through for this picture (to undo exactly those, even once moved). */
   path: HTMLElement[];
+  /** Pictures drawn under the <video> (the reel's cover photo) hidden while the native picture shows. */
+  covers: HTMLElement[];
   loaded: boolean;
   ended: boolean;
 };
@@ -98,6 +100,18 @@ function showPicture(e: Entry) {
   if (e.shown) return;
   e.shown = true;
   e.v.style.opacity = "0";
+  // The cover photo sits under the <video>; the native picture is under the whole page, so it goes.
+  // (It's beside the <video> or beside the wrapper the player puts it in: look a few levels up.)
+  e.covers = [];
+  let level: HTMLElement | null = e.v;
+  for (let depth = 0; level && depth < 3; depth++, level = level.parentElement) {
+    for (let el = level.previousElementSibling; el; el = el.previousElementSibling) {
+      if (el instanceof HTMLImageElement || el instanceof HTMLPictureElement) {
+        (el as HTMLElement).style.visibility = "hidden";
+        e.covers.push(el as HTMLElement);
+      }
+    }
+  }
   e.path = [];
   for (let el: HTMLElement | null = e.v.parentElement; el; el = el.parentElement) {
     el.dataset.nv = String(Number(el.dataset.nv ?? 0) + 1);
@@ -136,6 +150,8 @@ function sendDiag(e: Entry) {
 
 function hidePicture(e: Entry) {
   e.v.style.opacity = "";
+  for (const el of e.covers) el.style.visibility = "";
+  e.covers = [];
   if (!e.shown) return;
   e.shown = false;
   for (const el of e.path) {
@@ -173,6 +189,7 @@ export function nativize(v: HTMLVideoElement, url: string, preload: boolean): ()
     rate: 1,
     shown: false,
     path: [],
+    covers: [],
     loaded: preload,
     ended: false,
   };
