@@ -104,6 +104,34 @@ function showPicture(e: Entry) {
     e.path.push(el);
   }
   schedule();
+  if (!diagSent) {
+    diagSent = true;
+    setTimeout(() => sendDiag(e), 3000);
+  }
+}
+
+// One report per app start: what covers the spot where the native picture should show.
+let diagSent = false;
+function sendDiag(e: Entry) {
+  try {
+    const r = e.v.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const layer = (el: Element) => {
+      const cs = getComputedStyle(el);
+      const tag = `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}.${String((el as HTMLElement).className || "").slice(0, 30)}`;
+      return `${tag}[bg=${cs.backgroundColor};img=${cs.backgroundImage.slice(0, 20)};op=${cs.opacity};nv=${(el as HTMLElement).dataset?.nv ?? ""}]`;
+    };
+    const item = measure().find((i) => i.slot === e.slot);
+    const diag = [
+      `item=${JSON.stringify(item)}`,
+      `vw=${innerWidth}x${innerHeight} dpr=${devicePixelRatio}`,
+      `html=${layer(document.documentElement)}`,
+      `body=${layer(document.body)}`,
+      `at=${document.elementsFromPoint(x, y).slice(0, 12).map(layer).join(" | ")}`,
+    ].join("\n");
+    void fetch("/api/reel-timing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "native", diag: diag.slice(0, 1800) }), keepalive: true });
+  } catch {}
 }
 
 function hidePicture(e: Entry) {

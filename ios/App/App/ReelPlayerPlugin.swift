@@ -40,25 +40,40 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         slots.values.forEach { $0.resumeIfWanted() }
     }
 
-    /// The layer the pictures live in: inside the web view, below its content, so the page draws on top.
+    /// The layer the pictures live in: a sibling right behind the web view (the way camera and video
+    /// plugins do it), covering the same area, so the see-through page shows it. Re-checked on every
+    /// layout, because the web view only gets its parent once the screen is up.
     private func setUpContainer() {
-        guard container == nil, let webView = bridge?.webView else { return }
-        let c = UIView(frame: webView.bounds)
-        c.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        c.isUserInteractionEnabled = false
-        c.backgroundColor = .clear
-        c.clipsToBounds = true
-        webView.insertSubview(c, at: 0)
-        container = c
+        guard let webView = bridge?.webView else { return }
+        let c: UIView
+        if let existing = container {
+            c = existing
+        } else {
+            c = UIView(frame: webView.frame)
+            c.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            c.isUserInteractionEnabled = false
+            c.backgroundColor = .black
+            c.clipsToBounds = true
+            container = c
+        }
+        guard let parent = webView.superview else { return }
+        if c.superview !== parent {
+            c.removeFromSuperview()
+            parent.insertSubview(c, belowSubview: webView)
+        } else if let i = parent.subviews.firstIndex(of: c), let w = parent.subviews.firstIndex(of: webView), i > w {
+            parent.insertSubview(c, belowSubview: webView)
+        }
+        if c.frame != webView.frame { c.frame = webView.frame }
     }
 
     /// The page must be see-through for the pictures to show (only where the page itself is).
+    /// WebKit and Capacitor can set these back while the page loads, so they're applied each time.
     private func seeThrough() {
         guard let webView = bridge?.webView else { return }
         if webView.isOpaque { webView.isOpaque = false }
-        webView.backgroundColor = .clear
-        webView.scrollView.backgroundColor = .clear
-        if let c = container, webView.subviews.first !== c { webView.sendSubviewToBack(c) }
+        if webView.backgroundColor != .clear { webView.backgroundColor = .clear }
+        if webView.scrollView.backgroundColor != .clear { webView.scrollView.backgroundColor = .clear }
+        if #available(iOS 15.0, *), webView.underPageBackgroundColor != .clear { webView.underPageBackgroundColor = .clear }
     }
 
     private func slot(_ call: CAPPluginCall) -> ReelSlot? {
@@ -136,6 +151,7 @@ public class ReelPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func layout(_ call: CAPPluginCall) {
         let items = call.getArray("items", JSObject.self) ?? []
         DispatchQueue.main.async {
+            self.setUpContainer()
             var anyVisible = false
             CATransaction.begin()
             CATransaction.setDisableActions(true)
