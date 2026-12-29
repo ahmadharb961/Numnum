@@ -30,6 +30,13 @@ picture, text and buttons move together in the same frame. Android plays reels i
 in-page player always moves with the page; Android has no scroll view to put a picture in), which
 needs no Android build.
 
+## Shared links open the app (iPhone 1.1 (9)+, Android version code 9+)
+numnum.me links to reels, dishes, restaurants, creators, group orders and offers open in the app
+(iOS Associated Domains `applinks:numnum.me`; Android App Links intent filter with autoVerify).
+The site serves /.well-known/apple-app-site-association (team from APNS_TEAM_ID) and
+/.well-known/assetlinks.json (Play signing fingerprints). Apple: the App ID me.numnum.app needs the
+"Associated Domains" capability switched on (developer.apple.com → Identifiers).
+
 ## Status (28 Dec 2026)
 
 | Item | iPhone | Android |
