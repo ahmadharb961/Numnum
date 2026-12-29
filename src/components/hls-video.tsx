@@ -101,7 +101,11 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
   useEffect(() => {
     const v = element;
     // Not the iPhone app: its reels play in the phone's own player, which already starts them in step.
-    if (!v || !("requestVideoFrameCallback" in v) || (/NumnumApp\//.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent))) return;
+    // Only Android (phones and the app) and Chrome/Edge on computers. Never Safari (iPhone, iPad or
+    // Mac): Safari allows a reel's sound only when it's turned on right at the tap or swipe, so a
+    // sound turned on later stayed off for good (Dec 29: Classic Cheeseburger played silent).
+    const android = /Android/i.test(navigator.userAgent);
+    if (!v || !("requestVideoFrameCallback" in v) || !(android || chromiumComputer())) return;
     let pictureUp = false;
     let timer = 0;
     const release = () => {
@@ -113,7 +117,7 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
     // Computers: every time a reel starts, its sound waits for a new picture after the start (a reel
     // loaded ahead already shows a still first frame, and the sound used to run while that frame
     // stood still). Turning the sound on in the meantime waits too.
-    if (!/Android/i.test(navigator.userAgent)) {
+    if (!android) {
       // The element's own "muted" is what anyone asks for (the reel list, the sound button); the
       // sound actually plays only when that's off AND the picture is moving.
       const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "muted")!;
