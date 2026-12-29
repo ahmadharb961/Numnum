@@ -132,16 +132,56 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
         holdSound.current = false;
         apply();
       };
+      // Computers can run a reel's clock (and its sound) while the picture is still catching up after
+      // the start: the first frame stands still, then the picture jumps ahead. So the sound waits until
+      // the picture is really moving and in step with the clock (a frame shown after the first one,
+      // within 0.12 s of the playback time); at most 3 s, so a reel is never kept silent.
+      let run = 0;
+      let pausedAt = 0;
+      // Report each start from this computer (how long the picture stood still, and the state the
+      // reel was in when it started), so the cause of a freeze is measured on the real computer.
+      const report = (lag: string, info: string) => {
+        const w = window as unknown as { __nnLagReports?: number };
+        w.__nnLagReports = (w.__nnLagReports ?? 0) + 1;
+        if (w.__nnLagReports > 25) return;
+        const q = v.getVideoPlaybackQuality?.();
+        void fetch("/api/reel-timing", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "native", diag: `desktop start: picture moved after ${lag} | ${info} | dropped ${q?.droppedVideoFrames ?? "?"}/${q?.totalVideoFrames ?? "?"} | ${(v.currentSrc || "").slice(-34)} | ${navigator.userAgent.slice(0, 150)}` }),
+          keepalive: true,
+        }).catch(() => {});
+      };
       const onStart = () => {
         clearTimeout(timer);
         if (v.paused) return;
+        const id = ++run;
+        const t0 = performance.now();
+        let ahead = 0;
+        for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1) ahead = Math.max(ahead, v.buffered.end(i) - v.currentTime);
+        const info = `from t=${v.currentTime.toFixed(2)} ready=${v.readyState} buffered ${ahead.toFixed(1)}s idle ${pausedAt ? Math.round((t0 - pausedAt) / 1000) + "s" : "never paused"} ${document.visibilityState}`;
         holdSound.current = true;
         apply();
-        v.requestVideoFrameCallback(() => done());
-        timer = window.setTimeout(done, 3000); // never keep a reel silent if a frame isn't reported
+        let first = -1;
+        const check = (_now: number, m: { mediaTime: number }) => {
+          if (id !== run || !holdSound.current) return;
+          if (first < 0) first = m.mediaTime;
+          if (m.mediaTime > first && m.mediaTime >= v.currentTime - 0.12) {
+            report(`${Math.round(performance.now() - t0)}ms`, info);
+            done();
+            return;
+          }
+          v.requestVideoFrameCallback(check);
+        };
+        v.requestVideoFrameCallback(check);
+        timer = window.setTimeout(() => {
+          if (id === run && holdSound.current) report("over 3s", info);
+          done();
+        }, 3000); // never keep a reel silent longer than this
       };
       // Paused: the sound stays off (no picture moving); the next start waits for the picture again.
       const onPause = () => {
+        pausedAt = performance.now();
         clearTimeout(timer);
         holdSound.current = true;
         apply();
