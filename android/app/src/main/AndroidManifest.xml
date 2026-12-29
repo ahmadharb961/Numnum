@@ -18,6 +18,19 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Shared numnum.me links (reels, dishes, restaurants, creators, group orders, offers) open in the app -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="numnum.me" />
+                <data android:pathPrefix="/reel/" />
+                <data android:pathPrefix="/item/" />
+                <data android:pathPrefix="/r/" />
+                <data android:pathPrefix="/c/" />
+                <data android:pathPrefix="/g/" />
+                <data android:path="/offers" />
+            </intent-filter>
         </activity>
 
         <!-- Notifications: numnum's icon and orange, on the "Orders & updates" channel the app creates -->

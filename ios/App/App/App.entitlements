@@ -5,5 +5,10 @@
 	<!-- Push notifications (App Store / TestFlight builds use Apple's production service) -->
 	<key>aps-environment</key>
 	<string>production</string>
+	<!-- Shared numnum.me links (reels, dishes, restaurants…) open in the app -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:numnum.me</string>
+	</array>
 </dict>
 </plist>
