@@ -17,17 +17,27 @@ describe("new-order reminders", () => {
     pushes.length = 0;
   });
 
-  it("alerts once per minute while an order waits, never twice for the same minute", async () => {
+  it("rings every 6 seconds while an order waits, one notification replacing the last", async () => {
     const { remindUnacceptedOrders } = await import("@/server/order-reminders");
     const placed = new Date("2026-12-22T12:00:00Z");
     orders.push({ id: "o1", reference: "NN-1", restaurantId: "r1", createdAt: placed, totalCents: 1250, currency: "USD" });
     const at = (s: number) => new Date(placed.getTime() + s * 1000);
-    await remindUnacceptedOrders(at(62));
-    await remindUnacceptedOrders(at(92)); // same minute: nothing new
-    await remindUnacceptedOrders(at(122));
+    for (let s = 2; s <= 20; s += 2) await remindUnacceptedOrders(at(s));
     await new Promise((r) => setTimeout(r, 0));
-    expect(pushes.map((p) => p.tag)).toEqual(["order-NN-1-r1", "order-NN-1-r2"]);
+    expect(pushes.length).toBe(3); // at 6, 12 and 18 s
+    expect(new Set(pushes.map((p) => p.tag))).toEqual(new Set(["order-NN-1"]));
     expect(pushes[0].title).toContain("New order waiting · $12.50");
-    expect(pushes[1].body).toContain("2 min");
+    expect(pushes[0].body).toContain("1 min");
+  });
+
+  it("stops once the order is accepted", async () => {
+    const { remindUnacceptedOrders } = await import("@/server/order-reminders");
+    const placed = new Date("2026-12-22T13:00:00Z");
+    orders.push({ id: "o2", reference: "NN-2", restaurantId: "r1", createdAt: placed, totalCents: 500, currency: "USD" });
+    await remindUnacceptedOrders(new Date(placed.getTime() + 7000));
+    orders.length = 0; // accepted: no longer waiting
+    await remindUnacceptedOrders(new Date(placed.getTime() + 14000));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pushes.length).toBe(1);
   });
 });
