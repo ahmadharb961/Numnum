@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import type Hls from "hls.js";
 import { onAppLeaveReturn } from "@/lib/app-return";
 import { nativePreload, nativeReels, nativize } from "@/lib/native-reels";
-import { playableSrc, playsHlsNatively, reportedDownlink } from "@/lib/video-src";
+import { chromiumComputer, playableSrc, playsHlsNatively, reportedDownlink } from "@/lib/video-src";
 import { claimEarlyVideo, isKept, sameVideo } from "@/components/customer/video-pool";
 
 // Browsers that play reels through hls.js (Android/Chrome, and iPhones on iOS 17.1+): start
@@ -278,7 +278,9 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       }
       // iPhones' ManagedMediaSource needs AirPlay off on the element.
       v.disableRemotePlayback = true;
-      const iphone = v.canPlayType("application/vnd.apple.mpegurl") !== "";
+      const iphone = v.canPlayType("application/vnd.apple.mpegurl") !== "" && !chromiumComputer();
+      // A computer (not a phone or tablet, not the apps).
+      const computer = !iphone && chromiumComputer();
       // Reels waiting their turn fetch just their first seconds; the one on screen buffers further.
       const ahead = saveData || weakConnection() ? 6 : 12;
       const resume = resumeRef.current;
@@ -290,7 +292,7 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       hls.on(HlsLib.Events.ERROR, (_e, d) => {
         if (d.fatal) return void (!safari() && fatalRef.current?.());
         // iPhones: the line can't keep up with this quality (playback ran out): automatic from now on.
-        if (iphone && d.details === HlsLib.ErrorDetails.BUFFER_STALLED_ERROR && hls.loadLevel !== -1) hls.loadLevel = -1;
+        if ((iphone || computer) && d.details === HlsLib.ErrorDetails.BUFFER_STALLED_ERROR && hls.loadLevel !== -1) hls.loadLevel = -1;
       });
       // Learn the connection's speed from pieces that really came over the network (not the cache).
       hls.on(HlsLib.Events.FRAG_LOADED, (_e, d) => {
@@ -305,6 +307,19 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
         const conn = (navigator as Navigator & { connection?: { downlink?: number } }).connection;
         // "540p" is the shorter side: reels are portrait, so a 540p rendition is 540×960.
         const levels = d.levels.map((l, i) => ({ h: Math.min(l.width || l.height || 0, l.height || l.width || 0), i })).filter((l) => l.h);
+        // Computers: start at 720p and stay there for the whole reel, as the reels made at 720p first
+        // already do. Starting at 480p then switching up froze the picture on Windows (Chrome and Edge)
+        // for the whole first 2-second piece while the sound ran (Dec 29, measured on the owner's
+        // computer: 2.1 s on every such reel, 0.13 s on the 720p-first reel). It steps down only if
+        // the line really can't keep up (the stall rule above).
+        if (computer && !saveData) {
+          const top = levels.filter((l) => l.h <= 720).sort((a, b) => b.h - a.h)[0];
+          if (top) {
+            hls.startLevel = top.i;
+            hls.loadLevel = top.i;
+            return;
+          }
+        }
         // 3G-class connections start at the lightest rendition; quality rises from there.
         const cap = conn?.downlink != null && conn.downlink < 2 ? Math.min(...levels.map((l) => l.h)) : weakConnection() || saveData ? 360 : 540;
         // Speed already measured on earlier reels: start at the quality it carries (as hls.js would

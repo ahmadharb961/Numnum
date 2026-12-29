@@ -55,10 +55,25 @@ export function markWentToBackground() {
   } catch {}
 }
 
+/**
+ * Chrome or Edge on a computer. Since late 2026 they play HLS with their own player too, and say so,
+ * so numnum handed them reels as if they were Safari. Their player started each reel at the first
+ * listed quality (480p) and froze the picture for its whole first 2-second piece while switching
+ * up (Dec 29, Chrome 159 on Windows). They keep playing reels through numnum's player (hls.js).
+ * Phones, tablets and the apps are not affected by this.
+ */
+export const CHROMIUM_COMPUTER_RE = /Chrome\/|Chromium\/|Edg\//;
+export const NOT_COMPUTER_RE = /Android|Mobi|iPhone|iPad|CriOS|EdgiOS|FxiOS|SamsungBrowser|NumnumApp\//;
+export function chromiumComputer(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return CHROMIUM_COMPUTER_RE.test(navigator.userAgent) && !NOT_COMPUTER_RE.test(navigator.userAgent);
+}
+
 /** This browser plays HLS with its own player (Safari), not through hls.js. */
 export function playsHlsNatively(v?: HTMLVideoElement): boolean {
   if (typeof document === "undefined") return false;
   if (!(v ?? document.createElement("video")).canPlayType("application/vnd.apple.mpegurl")) return false;
+  if (chromiumComputer()) return false;
   // The app's own video engine plays reels (native-reels.ts): no Safari player tricks.
   if ((window as unknown as { Capacitor?: { Plugins?: { ReelPlayer?: unknown } } }).Capacitor?.Plugins?.ReelPlayer) return false;
   if (afterBackground()) return true;
