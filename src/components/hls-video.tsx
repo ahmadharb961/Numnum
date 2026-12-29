@@ -87,18 +87,21 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
     };
   }, [element]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Android phones start a reel's sound before its first picture is on screen. There the sound waits
+  // Browsers (Android phones, and desktop Chrome on some computers) can start a reel's sound before
+  // its first picture is on screen. So the sound waits
   // until the picture is up (requestVideoFrameCallback: the first frame reached the screen), as in
   // TikTok and Instagram, so a reel never talks over its cover photo.
   const wantMuted = useRef(!!rest.muted);
   wantMuted.current = !!rest.muted;
   const holdSound = useRef(false);
   useEffect(() => {
-    if (element) element.muted = !!rest.muted || holdSound.current;
+    // (Computers: the element's muted is what's wanted; the hold below is applied underneath it.)
+    if (element) element.muted = !!rest.muted || (holdSound.current && /Android/i.test(navigator.userAgent));
   }, [element, rest.muted]);
   useEffect(() => {
     const v = element;
-    if (!v || !/Android/i.test(navigator.userAgent) || !("requestVideoFrameCallback" in v)) return;
+    // Not the iPhone app: its reels play in the phone's own player, which already starts them in step.
+    if (!v || !("requestVideoFrameCallback" in v) || (/NumnumApp\//.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent))) return;
     let pictureUp = false;
     let timer = 0;
     const release = () => {
@@ -107,6 +110,55 @@ export const HlsVideo = forwardRef<HTMLVideoElement, Props>(function HlsVideo({ 
       holdSound.current = false;
       v.muted = wantMuted.current;
     };
+    // Computers: every time a reel starts, its sound waits for a new picture after the start (a reel
+    // loaded ahead already shows a still first frame, and the sound used to run while that frame
+    // stood still). Turning the sound on in the meantime waits too.
+    if (!/Android/i.test(navigator.userAgent)) {
+      // The element's own "muted" is what anyone asks for (the reel list, the sound button); the
+      // sound actually plays only when that's off AND the picture is moving.
+      const real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "muted")!;
+      let wanted = real.get!.call(v) as boolean;
+      const apply = () => real.set!.call(v, wanted || holdSound.current);
+      Object.defineProperty(v, "muted", {
+        configurable: true,
+        get: () => wanted,
+        set: (x: boolean) => {
+          wanted = !!x;
+          apply();
+        },
+      });
+      const done = () => {
+        clearTimeout(timer);
+        holdSound.current = false;
+        apply();
+      };
+      const onStart = () => {
+        clearTimeout(timer);
+        if (v.paused) return;
+        holdSound.current = true;
+        apply();
+        v.requestVideoFrameCallback(() => done());
+        timer = window.setTimeout(done, 3000); // never keep a reel silent if a frame isn't reported
+      };
+      // Paused: the sound stays off (no picture moving); the next start waits for the picture again.
+      const onPause = () => {
+        clearTimeout(timer);
+        holdSound.current = true;
+        apply();
+      };
+      v.addEventListener("play", onStart);
+      v.addEventListener("pause", onPause);
+      if (!v.paused) onStart(); // already started before this ran (the first reel autoplays)
+      return () => {
+        v.removeEventListener("play", onStart);
+        v.removeEventListener("pause", onPause);
+        clearTimeout(timer);
+        holdSound.current = false;
+        delete (v as unknown as Record<string, unknown>).muted;
+        real.set!.call(v, wanted);
+      };
+    }
+    // Android (as before): the sound waits for the first picture the first time a reel plays.
     const onPlay = () => {
       if (pictureUp || wantMuted.current || holdSound.current) return;
       holdSound.current = true;
