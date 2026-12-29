@@ -12,8 +12,8 @@ if (process.env.NODE_ENV === "production" && process.env.NN_KEEP_WARM !== "off")
   const tick = () => void warmFeed();
   setTimeout(tick, 5_000).unref?.();
   setInterval(tick, EVERY_MS).unref?.();
-  // New orders nobody has accepted: alert the restaurant's phones again, once a minute.
-  setInterval(() => void remindUnacceptedOrders().catch((e) => console.error("[orders] reminders", e)), 30_000).unref?.();
+  // New orders nobody has accepted: keep ringing the restaurant's phones every few seconds.
+  setInterval(() => void remindUnacceptedOrders().catch((e) => console.error("[orders] reminders", e)), 2_000).unref?.();
 }
 
 // New reels: copy Cloudflare Stream's qualities to R2 (automatic quality from v.oviff.com), every 3 minutes.
