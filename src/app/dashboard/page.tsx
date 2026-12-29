@@ -40,15 +40,6 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           {r.verificationStatus === "APPROVED" && <Badge tone="blue">{t("Verified")}</Badge>}
         </span>
       }
-      actions={
-        <div className="flex rounded-xl bg-black/5 p-1 text-xs font-semibold">
-          {[7, 30, 90].map((d) => (
-            <Link key={d} href={d === 30 ? "/dashboard" : `/dashboard?days=${d}`} scroll={false} className={`rounded-lg px-3 py-1.5 ${d === days ? "bg-white shadow-sm" : "text-ink-muted"}`}>
-              {t("{n} days", { n: d })}
-            </Link>
-          ))}
-        </div>
-      }
     >
       {sp.welcome && <Alert tone="green" className="mb-5">{t("Welcome to numnum! Follow the steps below to start receiving orders.")}</Alert>}
       {nextStep && (
