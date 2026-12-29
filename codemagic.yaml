@@ -13,7 +13,7 @@ workflows:
         # Named exactly (Team settings → Code signing identities): the App Store profile made after
         # "Associated Domains" (links that open the app) was switched on for me.numnum.app.
         provisioning_profiles:
-          - numnum_links_profile
+          - numnum_app_store_2
         certificates:
           - numnum_distribution
       vars:
