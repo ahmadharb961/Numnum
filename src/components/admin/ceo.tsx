@@ -27,18 +27,18 @@ function useGo() {
   };
 }
 
-export function DayPicker({ day, today }: { day: string; today: string }) {
+export function DayPicker({ day, today, className }: { day: string; today: string; className?: string }) {
   const go = useGo();
   const t = useT();
   return (
-    <label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--c-line)] bg-[var(--c-soft)] px-3 text-sm text-[var(--c-text2)]">
+    <label className={`flex h-10 items-center gap-2 rounded-xl border border-[var(--c-line)] bg-[var(--c-soft)] px-3 text-sm text-[var(--c-text2)] ${className ?? ""}`}>
       <span className="text-[var(--c-muted)]">{t("Day")}</span>
       <input
         type="date"
         value={day}
         max={today}
         onChange={(e) => e.target.value && go({ day: e.target.value === today ? null : e.target.value })}
-        className="bg-transparent font-semibold text-[var(--c-text)] outline-none"
+        className="min-w-0 flex-1 bg-transparent font-semibold text-[var(--c-text)] outline-none"
         data-testid="ceo-day"
       />
     </label>

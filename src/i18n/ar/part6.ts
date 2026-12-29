@@ -914,6 +914,7 @@ export const AR6: Record<string, string> = {
   "Customers love you": "الزبائن يحبونك",
   "Dishes ordered together appear here after a few orders.": "تظهر الأطباق التي تُطلب معاً هنا بعد بعض الطلبات.",
   "Download orders (spreadsheet)": "تنزيل الطلبات (جدول)",
+  Download: "تنزيل",
   "Earned from your last 7 days and reviews": "من آخر 7 أيام ومن التقييمات",
   "Every order accepted in under 3 minutes this week": "كل الطلبات قُبلت خلال أقل من 3 دقائق هذا الأسبوع",
   "Fast responder": "سريع الرد",

@@ -123,14 +123,25 @@ export async function RestoOverviewBody({ t, locale, rid, slug, cur, range, day,
 
   return (
     <div className="ceo" data-testid="resto-overview">
-      <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
-        {manager && (
-          <a href={`/api/dashboard/export?days=${range}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--c-line)] bg-[var(--c-soft)] px-3 text-sm font-semibold" data-testid="resto-export">
-            <Download className="h-4 w-4" />
-            {t("Download orders (spreadsheet)")}
-          </a>
-        )}
-        <DayPicker day={day ?? o.today} today={o.today} />
+      {/* One toolbar: the period on the start side; the day and the download on the end side.
+          Phones: the period across the top, the day and the download side by side under it. */}
+      <div className="mb-3 flex flex-col gap-2 rounded-2xl border border-[var(--c-line)] bg-[var(--c-card)] p-2 sm:flex-row sm:items-center sm:justify-between" data-testid="resto-toolbar">
+        <div className="grid grid-cols-3 rounded-xl bg-[var(--c-soft)] p-1 text-sm font-semibold sm:inline-grid">
+          {[7, 30, 90].map((d) => (
+            <Link key={d} href={d === 30 ? "/dashboard" : `/dashboard?days=${d}`} scroll={false} className={cn("rounded-lg px-4 py-1.5 text-center", d === range ? "bg-[var(--c-card)] text-[var(--c-text)] shadow-sm" : "text-[var(--c-muted)]")} aria-current={d === range ? "true" : undefined} data-testid={`resto-range-${d}`}>
+              {t("{n} days", { n: d })}
+            </Link>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <DayPicker day={day ?? o.today} today={o.today} className="min-w-0 flex-1 sm:flex-none" />
+          {manager && (
+            <a href={`/api/dashboard/export?days=${range}`} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-[var(--c-line)] bg-[var(--c-soft)] px-3 text-sm font-semibold text-[var(--c-text)]" title={t("Download orders (spreadsheet)")} aria-label={t("Download orders (spreadsheet)")} data-testid="resto-export">
+              <Download className="h-4 w-4" />
+              <span>{t("Download")}</span>
+            </a>
+          )}
+        </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MoneyTile t={t} label={t("Today")} m={o.todayM} cur={cur} cmp={o.yesterdayM} cmpLabel={t("vs yesterday")} hero testid="resto-today" />
