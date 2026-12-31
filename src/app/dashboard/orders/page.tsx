@@ -7,26 +7,39 @@ import { DashPage } from "@/components/dashboard/page";
 import { OrdersTable } from "@/components/dashboard/orders-table";
 import { cn } from "@/lib/utils";
 import { getT } from "@/i18n/server";
+import { endOfBeirutDay } from "@/lib/preorder";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
   return { title: t("Orders") };
 }
 
-const TABS = {
+const IN_PROGRESS = ["ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "READY_FOR_PICKUP"] as const;
+// Accepted pre-orders for a later day wait in "Upcoming"; on their day they join "In progress".
+const later = (): Prisma.OrderWhereInput => ({ scheduledFor: { gte: endOfBeirutDay() } });
+// Built per request: "later" depends on today's date.
+const tabs = () => ({
   new: { label: "New", where: { status: "PLACED" } },
-  active: { label: "In progress", where: { status: { in: ["ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "READY_FOR_PICKUP"] } } },
+  active: { label: "In progress", where: { status: { in: [...IN_PROGRESS] }, NOT: later() } },
+  upcoming: { label: "Upcoming pre-orders", where: { status: { in: [...IN_PROGRESS] }, ...later() } },
   done: { label: "Completed", where: { status: "COMPLETED" } },
   closed: { label: "Rejected / canceled", where: { status: { in: ["REJECTED", "CANCELED", "FAILED"] } } },
   all: { label: "All", where: {} },
-} satisfies Record<string, { label: string; where: Prisma.OrderWhereInput }>;
+}) as Record<"new" | "active" | "upcoming" | "done" | "closed" | "all", { label: string; where: Prisma.OrderWhereInput }>;
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ tab?: string; ref?: string; page?: string }> }) {
   const t = await getT();
   const ctx = await requireRestaurant("STAFF");
   const sp = await searchParams;
-  const counts = await prisma.order.groupBy({ by: ["status"], where: { restaurantId: ctx.restaurant.id }, _count: true });
-  const countFor = (k: keyof typeof TABS) => {
+  const TABS = tabs();
+  const [counts, upcoming] = await Promise.all([
+    prisma.order.groupBy({ by: ["status"], where: { restaurantId: ctx.restaurant.id }, _count: true }),
+    prisma.order.count({ where: { restaurantId: ctx.restaurant.id, ...TABS.upcoming.where } }),
+  ]);
+  const inProgress = counts.filter((c) => (IN_PROGRESS as readonly string[]).includes(c.status)).reduce((s, c) => s + c._count, 0);
+  const countFor = (k: keyof typeof TABS): number => {
+    if (k === "upcoming") return upcoming;
+    if (k === "active") return inProgress - upcoming;
     const st = (TABS[k].where as { status?: { in?: string[] } | string }).status;
     if (!st) return counts.reduce((s, c) => s + c._count, 0);
     const list = typeof st === "string" ? [st] : st.in ?? [];
@@ -37,7 +50,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const page = Math.max(1, Number(sp.page) || 1);
   const where: Prisma.OrderWhereInput = { restaurantId: ctx.restaurant.id, ...TABS[tab].where, ...(sp.ref ? { reference: { contains: sp.ref.trim().toUpperCase() } } : {}) };
   const [orders, total] = await Promise.all([
-    prisma.order.findMany({ where, orderBy: { createdAt: tab === "new" || tab === "active" ? "asc" : "desc" }, skip: (page - 1) * 30, take: 30, include: { items: { include: { customizations: true } }, commission: { select: { commissionCents: true, status: true, rateBps: true } } } }),
+    prisma.order.findMany({ where, orderBy: tab === "upcoming" ? { scheduledFor: "asc" } : { createdAt: tab === "new" || tab === "active" ? "asc" : "desc" }, skip: (page - 1) * 30, take: 30, include: { items: { include: { customizations: true } }, commission: { select: { commissionCents: true, status: true, rateBps: true } } } }),
     prisma.order.count({ where }),
   ]);
 
@@ -47,7 +60,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <input name="ref" defaultValue={sp.ref} className="input h-10 max-w-xs font-mono uppercase placeholder:font-sans placeholder:normal-case" placeholder={t("Find by reference")} />
       </form>
       <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
-        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((k) => (
+        {(Object.keys(TABS) as (keyof typeof TABS)[]).filter((k) => k !== "upcoming" || upcoming > 0 || tab === "upcoming").map((k) => (
           <Link key={k} href={`/dashboard/orders?tab=${k}`} className={cn("chip h-9 text-xs", tab === k && "chip-active", k === "new" && countFor("new") > 0 && tab !== k && "border-brand-500 text-brand-600")}>
             {t(TABS[k].label)} <span className="opacity-60">{countFor(k)}</span>
           </Link>
@@ -76,6 +89,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           totalCents: o.totalCents,
           changeForCents: o.changeForCents,
           estimatedMinutes: o.estimatedMinutes,
+          scheduledFor: o.scheduledFor?.toISOString() ?? null,
           acceptedAt: o.acceptedAt?.toISOString() ?? null,
           reason: o.rejectionReason ?? o.failureReason ?? o.cancelReason,
           canceledBy: o.canceledBy,

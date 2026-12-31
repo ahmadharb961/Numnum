@@ -2,6 +2,9 @@ import "server-only";
 import { prisma } from "./db";
 import { pushToRestaurantStaff } from "./push";
 import { formatMoney } from "@/lib/money";
+import { TIMEZONE } from "@/lib/hours";
+import { beirutDay, slotLabel } from "@/lib/preorder";
+import { notifyRestaurant } from "./notifications";
 
 /**
  * A new order nobody has accepted keeps ringing the restaurant's phones, like a phone call, until
@@ -39,4 +42,38 @@ export async function remindUnacceptedOrders(now = new Date()) {
   }
   // Accepted, rejected or too old: forget it.
   for (const id of lastRing.keys()) if (!still.has(id)) lastRing.delete(id);
+}
+
+/**
+ * Accepted pre-orders: on the delivery day (from 08:00 Beirut, or 3 hours before the slot if it's
+ * earlier than that) the restaurant gets one reminder to start preparing. Never throws.
+ */
+export async function remindPreordersToday(now = new Date()) {
+  const due = await prisma.order.findMany({
+    where: { status: { in: ["ACCEPTED", "PREPARING"] }, scheduledFor: { gt: now, lte: new Date(now.getTime() + 24 * 3600_000) }, preorderRemindedAt: null },
+    select: { id: true, reference: true, restaurantId: true, scheduledFor: true },
+    take: 200,
+  });
+  const today = beirutDay(now);
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: TIMEZONE, hour: "2-digit", hourCycle: "h23" }).format(now));
+  for (const o of due) {
+    const at = o.scheduledFor!;
+    const soon = at.getTime() - now.getTime() <= 3 * 3600_000;
+    if (!soon && !(beirutDay(at) === today && hour >= 8)) continue;
+    const claimed = await prisma.order.updateMany({ where: { id: o.id, preorderRemindedAt: null }, data: { preorderRemindedAt: now } });
+    if (!claimed.count) continue;
+    const when = slotLabel(at);
+    await notifyRestaurant(o.restaurantId, {
+      type: "PREORDER_TODAY",
+      title: { k: "Pre-order {ref} is due today", v: { ref: o.reference } },
+      body: { k: "Deliver it {when}.", v: { when } },
+      link: `/dashboard/orders?ref=${o.reference}`,
+    }).catch((e) => console.error("[orders] pre-order reminder", o.reference, e));
+    void pushToRestaurantStaff(o.restaurantId, (tr) => ({
+      title: `📅 ${tr("Pre-order {ref} is due today", { ref: o.reference })}`,
+      body: tr("Deliver it {when}.", { when }),
+      url: `/dashboard/orders?ref=${o.reference}`,
+      tag: `preorder-${o.reference}`,
+    })).catch(() => {});
+  }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { noticeText } from "@/lib/preorder";
 import { useActionState } from "react";
 import Link from "@/components/link";
 import { saveItemAction } from "@/actions/menu";
@@ -9,9 +10,9 @@ import { Alert, Field } from "@/components/ui/misc";
 import { minorDigits } from "@/lib/money";
 import { useT } from "@/i18n/client";
 
-type Item = { id: string; name: string; sku: string; description: string | null; ingredients: string | null; allergens: string | null; dietaryLabels: string[]; priceCents: number; menuCategoryId: string | null; foodCategoryId: string | null; prepTimeMinutes: number | null; available: boolean; groupIds: string[] } | null;
+type Item = { id: string; name: string; sku: string; description: string | null; ingredients: string | null; allergens: string | null; dietaryLabels: string[]; priceCents: number; menuCategoryId: string | null; foodCategoryId: string | null; prepTimeMinutes: number | null; available: boolean; preorderOnly?: boolean; groupIds: string[] } | null;
 
-export function ItemForm({ item, currency, categories, foodCategories, groups, created }: { item: Item; currency: string; categories: { id: string; name: string }[]; foodCategories: { id: string; name: string }[]; groups: { id: string; name: string; type: string; optionCount: number }[]; created?: boolean }) {
+export function ItemForm({ item, currency, categories, foodCategories, groups, created, preorderNoticeHours }: { item: Item; currency: string; categories: { id: string; name: string }[]; foodCategories: { id: string; name: string }[]; groups: { id: string; name: string; type: string; optionCount: number }[]; created?: boolean; preorderNoticeHours?: number | null }) {
   const t = useT();
   const [state, action, pending] = useActionState<FormState, FormData>(saveItemAction, undefined);
   const fe = state?.fieldErrors ?? {};
@@ -35,6 +36,27 @@ export function ItemForm({ item, currency, categories, foodCategories, groups, c
         <Field label="Preparation time (minutes, optional)" htmlFor="prep">
           <input id="prep" name="prepTimeMinutes" className="input" inputMode="numeric" defaultValue={item?.prepTimeMinutes ?? ""} />
         </Field>
+        {preorderNoticeHours ? (
+          <fieldset className="sm:col-span-2" data-testid="dish-order-kind">
+            <legend className="label">{t("How customers order it")}</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="flex items-start gap-3 rounded-xl border border-black/10 bg-white p-3 text-sm">
+                <input type="radio" name="orderKind" value="NOW" defaultChecked={!item?.preorderOnly} className="mt-0.5 h-5 w-5 accent-brand-500" />
+                <span>
+                  <span className="block font-bold">{t("Order now")}</span>
+                  <span className="text-ink-muted">{t("Delivered today, as soon as it's ready")}</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-3 rounded-xl border border-black/10 bg-white p-3 text-sm">
+                <input type="radio" name="orderKind" value="PREORDER" defaultChecked={!!item?.preorderOnly} className="mt-0.5 h-5 w-5 accent-brand-500" />
+                <span>
+                  <span className="block font-bold">{t("Pre-order only")}</span>
+                  <span className="text-ink-muted">{(() => { const n = noticeText(preorderNoticeHours); return t("Customers order it {time} ahead and pick the delivery time", { time: t(n.k, n.v) }); })()}</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        ) : null}
         <Field label="Menu category" htmlFor="cat">
           <select id="cat" name="menuCategoryId" className="input" defaultValue={item?.menuCategoryId ?? ""}>
             <option value="">{t("— None —")}</option>

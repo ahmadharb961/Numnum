@@ -235,6 +235,9 @@ model Restaurant {
   goalKind            String?
   goalTarget          Int?
   avgPrepMinutes      Int                @default(30)
+  /// Pre-orders: dishes marked "pre-order only" are ordered for a later time, with this much notice.
+  preorderEnabled     Boolean            @default(false)
+  preorderNoticeHours Int                @default(24)
   restrictReels       Boolean            @default(false)
   restrictPromotion   Boolean            @default(false)
   ratingAvg           Float              @default(0)
@@ -417,6 +420,8 @@ model MenuItem {
   available       Boolean       @default(true)
   archived        Boolean       @default(false)
   prepTimeMinutes Int?
+  /// Ordered ahead only (when the restaurant takes pre-orders): delivered at a time the customer picks.
+  preorderOnly    Boolean       @default(false)
   sortOrder       Int           @default(0)
   ratingAvg       Float         @default(0)
   ratingCount     Int           @default(0)
@@ -794,6 +799,10 @@ model Order {
   restaurantName         String
   restaurantPhone        String?
   estimatedMinutes       Int?
+  /// A pre-order: the start of the 1-hour delivery or pickup slot the customer picked (null: as soon as possible).
+  scheduledFor           DateTime?
+  /// When the restaurant was reminded on the day of a pre-order.
+  preorderRemindedAt     DateTime?
   distanceKm             Float?
   reviewedAt             DateTime?
   reviewDismissedAt      DateTime?
@@ -826,6 +835,7 @@ model Order {
   commission             CommissionEvent?
 
   @@index([restaurantId, status, createdAt])
+  @@index([restaurantId, scheduledFor])
   @@index([userId, createdAt])
   @@index([deviceKey])
   @@index([customerPhone])

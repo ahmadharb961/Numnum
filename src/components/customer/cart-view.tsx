@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Spinner } from "@/components/ui/misc";
 import { track } from "./track";
 import { preloadCheckout } from "./checkout-data";
+import { PreorderTag } from "./preorder-tag";
 import { useEffect } from "react";
 import { useT } from "@/i18n/client";
 import { GroupPanel, StartGroupButton } from "./group-panel";
@@ -92,6 +93,7 @@ export function CartView({ voice = null }: { voice?: { transcribe: boolean } | n
                     </Link>
                     <span className="tabular shrink-0 font-bold">{formatMoney(lineTotal(l), cart.currency)}</span>
                   </div>
+                  {l.preorderHours ? <div className="mt-1"><PreorderTag hours={l.preorderHours} /></div> : null}
                   {l.summary.length > 0 && <p className="mt-0.5 text-xs text-ink-muted">{l.summary.join(" · ")}</p>}
                   {l.note && <p className="mt-0.5 text-xs italic text-ink-muted">“{l.note}”</p>}
                   <div className="mt-2 flex items-center justify-between">

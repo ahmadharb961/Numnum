@@ -40,7 +40,7 @@ export type VoiceRestaurant = {
   /** Per place key: delivery fee and estimated minutes, or null when it doesn't deliver there. */
   delivery: Record<string, { feeCents: number; minutes: number; km: number } | null>;
   /** `ref` is the dish's short id ("d12") in the shared menu, so the reply can put it in the cart. */
-  dishes: { ref: string; name: string; priceCents: number; dietary: string[]; rating: number; reviews: number; about: string | null; ingredients: string | null; allergens: string | null; groups: CustomizationGroupDef[]; videos?: string | null }[];
+  dishes: { ref: string; name: string; priceCents: number; dietary: string[]; rating: number; reviews: number; about: string | null; ingredients: string | null; allergens: string | null; groups: CustomizationGroupDef[]; videos?: string | null; preorderHours?: number | null }[];
 };
 
 /** Who is asking and what is already in their cart (for "remove the fries", "Maya, …"). */
@@ -98,6 +98,7 @@ export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace
         d.ingredients && `ingredients: ${d.ingredients}`,
         d.allergens && `allergens: ${d.allergens}`,
         d.videos && `videos: ${d.videos}`,
+        d.preorderHours && `PRE-ORDER ONLY: needs ${d.preorderHours}h notice, delivered at a time the customer picks at checkout`,
       ].filter(Boolean);
       const opts = d.groups.filter((g) => g.type !== "TEXT").map((g) => `${g.name}: ${g.options.filter((o) => o.available).map((o) => (o.priceDeltaCents ? `${o.name} +${fmt(o.priceDeltaCents, r.currency)}` : o.name)).join("/")}`);
       return `- ${d.name} ${fmt(d.priceCents, r.currency)}${d.reviews ? ` ${d.rating.toFixed(1)}★(${d.reviews})` : ""}${extra.length || opts.length ? ` (${[...extra, ...(opts.length ? [`options: ${opts.join("; ")}`] : [])].join("; ")})` : ""}`;
@@ -139,6 +140,7 @@ Judgement examples:
 - "Dinner for two": 2 mains (or one large dish clearly for sharing plus a starter), the dessert if asked, and drinks if the budget allows.
 - Delivery first: unless they ask for pickup, choose a restaurant that delivers to them. Only if none fits, choose pickup and say so in unmet.
 - A group with a vegetarian: choose a restaurant with a vegetarian MAIN dish (falafel, a veggie pizza, halloumi…) when one reaches them; onion rings or fries are not a vegetarian's meal.
+- Pre-order dishes (marked PRE-ORDER ONLY) can't come today or soon: never offer them to someone who wants food now, quickly or tonight unless the notice allows it. Offer them when the customer orders ahead ("for tomorrow", "for Friday", a party or a gathering), and say they'll pick the delivery time at checkout. A cart with one is delivered entirely at that time.
 - "Like last time but cheaper": the restaurant of their last order, similar dishes for a lower total (a smaller size, the cheaper similar dish, fewer extras); say roughly how much they save.
 - "Find an order where a deal saves me money": ORDER from the restaurant whose deal applies without spending more than they planned, and say the saving.
 - "Not heavy" / "light": grilled dishes, salads, soups, wraps, manakish with vegetables, but still enough to be a meal if they're hungry.

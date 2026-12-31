@@ -1,5 +1,6 @@
 "use client";
 
+import { PreorderTag } from "./preorder-tag";
 import { useMemo, useRef, useState } from "react";
 import { ReportButton } from "./report-button";
 import Link from "@/components/link";
@@ -78,6 +79,7 @@ export function ItemDetail({ item, reelId, onAdded, compact, navOffset }: { item
         summary,
         note: note.trim() || null,
         reelId: reelId ?? null,
+        preorderHours: item.preorderHours ?? null,
         restaurant: { id: item.restaurant.id, name: item.restaurant.name, slug: item.restaurant.slug, currency: item.currency },
       },
       { replace },
@@ -148,7 +150,8 @@ export function ItemDetail({ item, reelId, onAdded, compact, navOffset }: { item
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <RatingPill avg={item.ratingAvg} count={item.ratingCount} />
-          {item.prepTimeMinutes ? (
+          {item.preorderHours ? <PreorderTag hours={item.preorderHours} /> : null}
+          {item.prepTimeMinutes && !item.preorderHours ? (
             <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
               <Clock className="h-3.5 w-3.5" /> ~{t("{n} min", { n: item.prepTimeMinutes })}
             </span>
@@ -286,7 +289,7 @@ export function ItemDetail({ item, reelId, onAdded, compact, navOffset }: { item
               </button>
             </div>
             <Button size="lg" className="flex-1" onClick={() => doAdd(false)} aria-disabled={!v.ok}>
-              <span>{t("Add to cart")}</span>
+              <span>{item.preorderHours ? t("Pre-order") : t("Add to cart")}</span>
               <span className="tabular opacity-90">· {formatMoney(dealTotal ?? total, item.currency)}</span>
               {dealTotal != null && <s className="tabular text-sm opacity-70">{formatMoney(total, item.currency)}</s>}
             </Button>

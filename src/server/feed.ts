@@ -1,4 +1,5 @@
 import "server-only";
+import { preorderHours } from "@/lib/preorder";
 import { reelBackupUrl, reelVideoUrl } from "@/lib/reel-video";
 import { liveDeals } from "./deals";
 import { dealForDish, dealPrice, type ShownDeal } from "@/lib/deals";
@@ -24,8 +25,8 @@ export const reelCardSelect = {
   featured: true,
   publishedAt: true,
   restaurantId: true,
-  restaurant: { select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, ratingAvg: true, ratingCount: true, avgPrepMinutes: true, verificationStatus: true, area: true, city: true, orderingEnabled: true, status: true, latitude: true, longitude: true, deliveryZones: true, deliveryEnabled: true } },
-  menuItem: { select: { id: true, name: true, description: true, priceCents: true, currency: true, ratingAvg: true, ratingCount: true, available: true, archived: true, foodCategoryId: true } },
+  restaurant: { select: { id: true, slug: true, displayName: true, logoUrl: true, coverUrl: true, cuisine: true, ratingAvg: true, ratingCount: true, avgPrepMinutes: true, verificationStatus: true, area: true, city: true, orderingEnabled: true, status: true, latitude: true, longitude: true, deliveryZones: true, deliveryEnabled: true, preorderEnabled: true, preorderNoticeHours: true } },
+  menuItem: { select: { id: true, name: true, description: true, priceCents: true, currency: true, ratingAvg: true, ratingCount: true, available: true, archived: true, foodCategoryId: true, preorderOnly: true } },
   paidPartnership: true,
   creator: { select: { id: true, handle: true, displayName: true, avatarUrl: true, verification: true } },
 } satisfies Prisma.ReelSelect;
@@ -343,6 +344,8 @@ export function toPublicReel(r: ReelCard, location?: LatLng | null) {
       ratingAvg: r.menuItem.ratingAvg,
       ratingCount: r.menuItem.ratingCount,
       available: r.menuItem.available,
+      /** Ordered ahead: the notice in hours ("Pre-order · Ready in 24h"), or null for an order-now dish. */
+      preorderHours: preorderHours(r.menuItem, r.restaurant),
     },
     /** The restaurant's deal shown on this reel, and the dish's price after it (see attachDeals). */
     deal: null as ShownDeal | null,

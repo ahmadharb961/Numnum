@@ -62,6 +62,7 @@ export default async function EditItemPage({ params, searchParams }: { params: P
           created={(await searchParams).created === "1"}
           item={{ ...item, groupIds: item.customizations.map((c) => c.groupId) }}
           currency={r.currency}
+          preorderNoticeHours={r.preorderEnabled ? r.preorderNoticeHours : null}
           categories={categories}
           foodCategories={foodCategories}
           groups={groups.map((g) => ({ id: g.id, name: g.name, type: g.type, optionCount: g._count.options }))}

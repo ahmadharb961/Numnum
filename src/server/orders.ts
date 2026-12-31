@@ -16,6 +16,7 @@ import { validateSelections, unitPrice, type CustomizationGroupDef } from "@/lib
 import { formatPhone, normalizeMobile } from "@/lib/phone";
 import { formatMoney, parseAmount, toUsdCents } from "@/lib/money";
 import { isOpenAt, type OpeningHours } from "@/lib/hours";
+import { isBookableSlot, slotLabel } from "@/lib/preorder";
 import { STATUS_META, type OrderStatusKey } from "@/lib/order-status";
 import { formatKm, isValidLatLng, quoteDelivery } from "@/lib/geo";
 import { pushToRestaurantStaff, pushToUsers } from "./push";
@@ -48,6 +49,8 @@ export const orderInputSchema = z.object({
     .min(1)
     .max(MAX_LINES),
   changeFor: z.string().trim().max(20).optional().nullable(),
+  /** A pre-order: the start of the delivery slot the customer picked (ISO). */
+  scheduledFor: z.string().max(40).optional().nullable(),
   customer: z.object({
     name: z.string().trim().min(2, "Enter your full name").max(80),
     phone: z.string().trim().min(6, "Enter your mobile number").max(30),
@@ -144,7 +147,9 @@ export async function priceCart(restaurantId: string, items: OrderInput["items"]
     });
   });
   const subtotalCents = lines.reduce((s, l) => s + l.lineTotalCents, 0);
-  return { lines, subtotalCents, fieldErrors, currency: menuItems[0]?.currency ?? "USD" };
+  // Dishes in the cart that are ordered ahead (they count only while the restaurant takes pre-orders).
+  const preorderItemIds = lines.filter((l) => byId.get(l.menuItemId)?.preorderOnly).map((l) => l.menuItemId);
+  return { lines, subtotalCents, fieldErrors, currency: menuItems[0]?.currency ?? "USD", preorderItemIds };
 }
 
 export type CreatedOrder = { reference: string; trackingToken: string; totalCents: number; currency: string; duplicate: boolean };
@@ -195,7 +200,16 @@ export async function createOrder(raw: unknown, meta: { deviceKey: string | null
 
   if (!restaurant || restaurant.status !== "ACTIVE") throw new OrderError("This restaurant is not accepting orders right now");
   if (!restaurant.orderingEnabled || !restaurant.agreementAcceptedAt) throw new OrderError("This restaurant isn't taking online orders right now");
-  if (isOpenAt(restaurant.openingHours as OpeningHours) === false) throw new OrderError(`${restaurant.displayName} is closed right now`);
+  // A cart with a pre-order dish is one pre-order: everything comes in the slot the customer picked.
+  const preorder = restaurant.preorderEnabled && priced.preorderItemIds.length > 0;
+  let scheduledFor: Date | null = null;
+  if (preorder) {
+    const at = input.scheduledFor ? new Date(input.scheduledFor) : null;
+    if (!at || !isBookableSlot(at, restaurant.openingHours as OpeningHours, restaurant.preorderNoticeHours)) {
+      throw new OrderError("Pick a delivery time for your pre-order", { scheduledFor: "Pick a time" }, { _: { k: "Pick a delivery time for your pre-order.", v: {} } });
+    }
+    scheduledFor = at;
+  } else if (isOpenAt(restaurant.openingHours as OpeningHours) === false) throw new OrderError(`${restaurant.displayName} is closed right now`);
   if (input.fulfillment === "DELIVERY" && !restaurant.deliveryEnabled) throw new OrderError("Delivery is not available from this restaurant", { fulfillment: "Delivery not available" });
   if (input.fulfillment === "PICKUP" && !restaurant.pickupEnabled) throw new OrderError("Pickup is not available from this restaurant", { fulfillment: "Pickup not available" });
 
@@ -301,6 +315,7 @@ export async function createOrder(raw: unknown, meta: { deviceKey: string | null
           restaurantName: restaurant.displayName,
           restaurantPhone: restaurant.phone,
           distanceKm: distance,
+          scheduledFor,
           deviceKey: meta.deviceKey,
           ipHash: meta.ipHash,
           suspicious,
@@ -332,7 +347,9 @@ export async function createOrder(raw: unknown, meta: { deviceKey: string | null
     const after = await Promise.allSettled([
       notifyRestaurant(restaurant.id, {
         type: "NEW_ORDER",
-        title: { k: "New order {ref} · {total}", v: { ref: reference, total: formatMoney(totalCents, currency) } },
+        title: scheduledFor
+          ? { k: "New pre-order {ref} for {when} · {total}", v: { ref: reference, when: slotLabel(scheduledFor), total: formatMoney(totalCents, currency) } }
+          : { k: "New order {ref} · {total}", v: { ref: reference, total: formatMoney(totalCents, currency) } },
         body: { k: input.fulfillment === "DELIVERY" ? "{name} · Delivery · cash on delivery" : "{name} · Pickup · cash on delivery", v: { name: c.name } },
         link: `/dashboard/orders?ref=${reference}`,
       }),
@@ -346,8 +363,8 @@ export async function createOrder(raw: unknown, meta: { deviceKey: string | null
     if (reelIds.length) void celebrateFirstCreatorOrders(reelIds);
     // Phone notification to every staff device (never blocks the order).
     void pushToRestaurantStaff(restaurant.id, (t) => ({
-      title: `🔔 ${t("New order · {total}", { total: formatMoney(totalCents, currency) })}`,
-      body: `${c.name} · ${input.fulfillment === "DELIVERY" ? `${t("Delivery")}${distance != null ? ` (${formatKm(distance)})` : ""}` : t("Pickup")} · ${t("{n} items", { n: priced.lines.reduce((n, l) => n + l.quantity, 0) })}`,
+      title: `🔔 ${scheduledFor ? t("New pre-order · {total}", { total: formatMoney(totalCents, currency) }) : t("New order · {total}", { total: formatMoney(totalCents, currency) })}`,
+      body: `${scheduledFor ? `${t("For {when}", { when: slotLabel(scheduledFor) })} · ` : ""}${c.name} · ${input.fulfillment === "DELIVERY" ? `${t("Delivery")}${distance != null ? ` (${formatKm(distance)})` : ""}` : t("Pickup")} · ${t("{n} items", { n: priced.lines.reduce((n, l) => n + l.quantity, 0) })}`,
       url: `/dashboard/orders?ref=${order.reference}`,
       tag: `order-${order.reference}`,
       ring: true,
@@ -358,7 +375,7 @@ export async function createOrder(raw: unknown, meta: { deviceKey: string | null
       lines: priced.lines.map((l) => `${l.quantity}× ${l.name}${l.chosen.length ? ` (${l.chosen.map((x) => x.optionName).join(", ")})` : ""}${l.specialInstructions ? ` — ${l.specialInstructions}` : ""}  ${formatMoney(l.lineTotalCents, currency)}`),
       total: formatMoney(totalCents, currency),
       deal: deal.discountCents || deal.deliveryFeeWaivedCents ? { summary: dealSummary, off: formatMoney(deal.discountCents + deal.deliveryFeeWaivedCents, currency) } : null,
-      notes: c.notes || null,
+      notes: [scheduledFor ? `PRE-ORDER for ${slotLabel(scheduledFor)}` : null, c.notes || null].filter(Boolean).join(" · ") || null,
     });
     return { reference: order.reference, trackingToken: order.trackingToken, totalCents: order.totalCents, currency: order.currency, duplicate: false };
   } catch (e) {
@@ -458,6 +475,12 @@ export async function restaurantOrderAction(restaurantId: string, userId: string
     let extra: Text | undefined;
     switch (action) {
       case "ACCEPT": {
+        // A pre-order is confirmed for the slot the customer picked: no minutes estimate.
+        if (order.scheduledFor) {
+          data.acceptedAt = now;
+          extra = { k: order.fulfillment === "DELIVERY" ? "Your pre-order is confirmed for {when}." : "Your pre-order will be ready {when}.", v: { when: slotLabel(order.scheduledFor) } };
+          break;
+        }
         const eta = Math.round(opts.etaMinutes ?? order.restaurant.avgPrepMinutes);
         if (!Number.isFinite(eta) || eta < 5 || eta > 240) throw new OrderError("Choose a time between 5 and 240 minutes");
         data.acceptedAt = now;
@@ -571,7 +594,11 @@ export async function customerCancelOrder(reference: string, viewer: OrderViewer
 export async function autoCompleteStaleOrders(settingsIn?: Settings, now = new Date()) {
   const settings = settingsIn ?? (await getSettings());
   const cutoff = new Date(now.getTime() - settings.autoCompleteHours * 3600_000);
-  const stale = await prisma.order.findMany({ where: { status: { in: ["ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "READY_FOR_PICKUP"] }, acceptedAt: { lt: cutoff } }, select: { id: true } });
+  // A pre-order counts from its delivery slot, not from when it was accepted days before.
+  const stale = await prisma.order.findMany({
+    where: { status: { in: ["ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "READY_FOR_PICKUP"] }, acceptedAt: { lt: cutoff }, OR: [{ scheduledFor: null }, { scheduledFor: { lt: cutoff } }] },
+    select: { id: true },
+  });
   for (const { id } of stale) {
     await prisma.$transaction(async (tx) => {
       const o = await tx.order.update({ where: { id }, data: { status: "COMPLETED", completedAt: now, autoCompleted: true } });

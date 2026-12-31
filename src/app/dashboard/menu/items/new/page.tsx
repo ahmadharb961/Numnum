@@ -22,7 +22,7 @@ export default async function NewItemPage() {
   return (
     <DashPage title={t("New menu item")}>
       <Section title={t("Details")}>
-        <ItemForm item={null} currency={r.currency} categories={categories} foodCategories={foodCategories} groups={groups.map((g) => ({ id: g.id, name: g.name, type: g.type, optionCount: g._count.options }))} />
+        <ItemForm item={null} preorderNoticeHours={r.preorderEnabled ? r.preorderNoticeHours : null} currency={r.currency} categories={categories} foodCategories={foodCategories} groups={groups.map((g) => ({ id: g.id, name: g.name, type: g.type, optionCount: g._count.options }))} />
       </Section>
     </DashPage>
   );
