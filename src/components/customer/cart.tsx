@@ -16,6 +16,8 @@ export type CartLine = {
   summary: string[];
   note: string | null;
   reelId: string | null;
+  /** Ordered ahead (notice in hours): the order becomes a pre-order. Saved for the cart's tag; the server decides. */
+  preorderHours?: number | null;
 };
 
 export type Cart = {

@@ -1,4 +1,5 @@
 import "server-only";
+import { preorderHours } from "@/lib/preorder";
 import { liveDeals } from "./deals";
 import { dealForDish, percentForDish } from "@/lib/deals";
 import { placeLabel } from "@/lib/utils";
@@ -12,7 +13,7 @@ export async function getPublicItem(id: string) {
     prisma.menuItem.findFirst({
       where: { id, ...LIVE_DISH, restaurant: { status: "ACTIVE" } },
       include: {
-        restaurant: { select: { id: true, slug: true, displayName: true, logoUrl: true, currency: true, verificationStatus: true, orderingEnabled: true, area: true, city: true } },
+        restaurant: { select: { id: true, slug: true, displayName: true, logoUrl: true, currency: true, verificationStatus: true, orderingEnabled: true, area: true, city: true, preorderEnabled: true, preorderNoticeHours: true } },
         images: { orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }], include: { asset: { select: { url: true, thumbUrl: true, width: true, height: true } } } },
         customizations: { orderBy: { sortOrder: "asc" }, include: { group: { include: { options: { orderBy: { sortOrder: "asc" } } } } } },
         reels: { where: { visibility: "PUBLISHED", status: "READY" }, select: { id: true, posterUrl: true, viewCount: true }, take: 6, orderBy: { publishedAt: "desc" } },
@@ -44,6 +45,8 @@ export async function getPublicItem(id: string) {
     priceCents: item.priceCents,
     currency: item.currency,
     available: item.available,
+    /** Ordered ahead: notice in hours, or null (an order-now dish). */
+    preorderHours: preorderHours(item, item.restaurant),
     ratingAvg: item.ratingAvg,
     ratingCount: item.ratingCount,
     category: item.menuCategory?.name ?? null,

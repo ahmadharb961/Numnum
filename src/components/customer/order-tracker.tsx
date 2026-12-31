@@ -4,7 +4,7 @@ import { showDealSummary } from "@/lib/deals";
 import { useEffect, useState } from "react";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
-import { Banknote, CheckCircle2, ChefHat, Circle, Clock, Phone, RotateCcw, Star, XCircle, Bike, ShoppingBag, PartyPopper } from "lucide-react";
+import { Banknote, CalendarClock, CheckCircle2, ChefHat, Circle, Clock, Phone, RotateCcw, Star, XCircle, Bike, ShoppingBag, PartyPopper } from "lucide-react";
 import { formatMoney } from "@/lib/money";
 import { formatPhone } from "@/lib/phone";
 import { isActive, STATUS_META, type OrderStatusKey } from "@/lib/order-status";
@@ -19,6 +19,7 @@ import { PageHeader } from "./page-header";
 import { useCart } from "./cart";
 import { api } from "./track";
 import { useLocale, useT } from "@/i18n/client";
+import { slotLabel } from "@/lib/preorder";
 
 type Order = {
   reference: string;
@@ -33,6 +34,8 @@ type Order = {
   canceledAt: string | null;
   failedAt: string | null;
   estimatedMinutes: number | null;
+  /** A pre-order: start of its delivery slot (ISO). */
+  scheduledFor?: string | null;
   rejectionReason: string | null;
   failureReason: string | null;
   verdict: { allowed: boolean; given: string | null };
@@ -137,17 +140,26 @@ export function OrderTracker({ order: o, token, placed, loggedIn }: { order: Ord
         {loggedIn && active && <NotifyPrompt compact />}
         {placed && active && <InstallSheet reference={o.reference} />}
 
+        {o.scheduledFor && !bad && (
+          <div className="flex items-center gap-3 rounded-2xl bg-amber-50 p-4 text-amber-950" data-testid="tracker-preorder">
+            <CalendarClock className="h-6 w-6 shrink-0" />
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wide">{t("Pre-order")} · {delivery ? t("Delivery") : t("Pickup")}</div>
+              <div className="text-lg font-extrabold">{slotLabel(o.scheduledFor, lang)}</div>
+            </div>
+          </div>
+        )}
         <div className="card p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <Badge tone={STATUS_META[o.status].tone}>{STATUS_META[o.status].label}</Badge>
               <h2 data-testid="order-status" className="mt-2 text-xl font-extrabold leading-tight">{o.status === "COMPLETED" ? (delivery ? t("Enjoy your meal!") : t("Picked up — enjoy!")) : t(STATUS_META[o.status].customer)}</h2>
-              {eta && active && o.status !== "PLACED" && (
+              {eta && !o.scheduledFor && active && o.status !== "PLACED" && (
                 <p className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
                   <Clock className="h-4 w-4" /> {delivery ? t("Arriving around") : t("Ready around")} {eta}
                 </p>
               )}
-              {o.status === "PLACED" && <p className="mt-1 text-sm text-ink-muted">{t("Usually within a few minutes.")}</p>}
+              {o.status === "PLACED" && <p className="mt-1 text-sm text-ink-muted">{o.scheduledFor ? t("The restaurant will confirm your pre-order soon. You can cancel until they accept it.") : t("Usually within a few minutes.")}</p>}
             </div>
             {active && <span className="relative mt-1 flex h-3 w-3"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-75" /><span className="relative inline-flex h-3 w-3 rounded-full bg-brand-500" /></span>}
           </div>

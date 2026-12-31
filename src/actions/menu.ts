@@ -70,6 +70,8 @@ export async function saveItemAction(_: FormState, form: FormData): Promise<Form
     foodCategoryId: d.foodCategoryId || null,
     prepTimeMinutes: prep && Number.isInteger(prep) && prep > 0 && prep < 600 ? prep : null,
     available: form.get("available") === "on",
+    // "Order now" or "Pre-order only" (asked only while the restaurant takes pre-orders).
+    ...(form.get("orderKind") ? { preorderOnly: form.get("orderKind") === "PREORDER" } : {}),
   };
   const item = await prisma.$transaction(async (tx) => {
     const saved = id

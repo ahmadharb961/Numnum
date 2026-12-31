@@ -1,5 +1,6 @@
 "use client";
 
+import { NOTICE_HOURS, noticeText } from "@/lib/preorder";
 import { useActionState, useRef, useState, useTransition } from "react";
 import { ImagePlus, Plus, Trash2 } from "lucide-react";
 import { saveHoursAction, saveOrderingAction, saveProfileAction, saveSetupInfoAction } from "@/actions/restaurant";
@@ -186,13 +187,14 @@ export function SetupInfoForm({ r, next }: { r: { logoUrl: string; coverUrl: str
 
 type ZoneRow = { maxKm: string; fee: string };
 
-export function OrderingForm({ r, currencies, agreementAccepted, next, submitLabel }: { next?: string; submitLabel?: string; r: { avgPrepMinutes: string; deliveryEnabled: boolean; pickupEnabled: boolean; minOrder: string; currency: string; orderingEnabled: boolean; latitude: number | null; longitude: number | null; zones: ZoneRow[] }; currencies: string[]; agreementAccepted: boolean }) {
+export function OrderingForm({ r, currencies, agreementAccepted, next, submitLabel }: { next?: string; submitLabel?: string; r: { avgPrepMinutes: string; deliveryEnabled: boolean; pickupEnabled: boolean; minOrder: string; currency: string; orderingEnabled: boolean; latitude: number | null; longitude: number | null; zones: ZoneRow[]; preorder?: { enabled: boolean; noticeHours: number } }; currencies: string[]; agreementAccepted: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState<FormState, FormData>(saveOrderingAction, undefined);
   const fe = state?.fieldErrors ?? {};
   const [pin, setPin] = useState<Pin | null>(r.latitude != null && r.longitude != null ? { lat: r.latitude, lng: r.longitude } : null);
   const [zones, setZones] = useState<ZoneRow[]>(r.zones.length ? r.zones : [{ maxKm: "3", fee: "1.5" }, { maxKm: "6", fee: "2.5" }]);
   const [delivery, setDelivery] = useState(r.deliveryEnabled);
+  const [preorders, setPreorders] = useState(r.preorder?.enabled ?? false);
   const radius = Math.max(0, ...zones.map((z) => Number(z.maxKm) || 0));
   const innerRings = zones.map((z) => Number(z.maxKm) || 0).filter((km) => km > 0 && km < radius);
   // Typed values apply on blur/Enter, so typing "15" doesn't briefly apply "1" and drop inner zones.
@@ -215,6 +217,31 @@ export function OrderingForm({ r, currencies, agreementAccepted, next, submitLab
         <input type="checkbox" name="orderingEnabled" defaultChecked={r.orderingEnabled} disabled={!agreementAccepted} className="h-5 w-5 accent-brand-500" />
         {t("Accepting orders (turn off to pause ordering, e.g. when you're too busy)")}
       </label>
+      {r.preorder && (
+        <div className="space-y-3 rounded-xl bg-cream p-3" data-testid="preorder-settings">
+          <input type="hidden" name="preorderSection" value="1" />
+          <label className="flex items-center gap-3 text-sm font-semibold">
+            <input type="checkbox" name="preorderEnabled" checked={preorders} onChange={(e) => setPreorders(e.target.checked)} className="h-5 w-5 accent-brand-500" />
+            {t("Take pre-orders")}
+          </label>
+          <p className="text-xs text-ink-muted">{t("Mark dishes as \"Pre-order\" in Menu items. Customers order them ahead and pick a delivery time. Your other dishes stay \"Order now\".")}</p>
+          {preorders && (
+            <Field label="Notice you need for pre-orders" error={fe.preorderNoticeHours} hint="Customers can pick a time from this far ahead, up to a week, within your opening hours">
+              <select name="preorderNoticeHours" className="input" defaultValue={String(r.preorder.noticeHours)}>
+                {NOTICE_HOURS.map((h) => {
+                  const n = noticeText(h);
+                  return (
+                    <option key={h} value={h}>
+                      {t(n.k, n.v)}
+                    </option>
+                  );
+                })}
+              </select>
+            </Field>
+          )}
+          {!preorders && r.preorder.enabled === false ? null : !preorders && <p className="text-xs font-semibold text-amber-800">{t("While pre-orders are off, dishes marked Pre-order are ordered like any other dish.")}</p>}
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Average preparation time (minutes)" error={fe.avgPrepMinutes} hint="Suggested when you accept an order">
           <input name="avgPrepMinutes" type="number" min={5} max={180} className="input" defaultValue={r.avgPrepMinutes} required />

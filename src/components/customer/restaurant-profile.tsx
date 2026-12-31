@@ -1,5 +1,6 @@
 "use client";
 
+import { PreorderTag } from "./preorder-tag";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Grid3x3, Heart, Info, PlayCircle, Plus, Star, UtensilsCrossed, Check, UserPlus } from "lucide-react";
 import { formatMoney } from "@/lib/money";
@@ -13,7 +14,7 @@ import { ItemSheet, prefetchItem } from "./item-sheet";
 import { useT } from "@/i18n/client";
 import { useLoginGate } from "./login-gate";
 
-type Item = { id: string; name: string; description: string | null; priceCents: number; currency: string; ratingAvg: number; ratingCount: number; available: boolean; dietaryLabels: string[]; image: { url: string; thumbUrl: string | null } | null; dealPercent?: number | null };
+type Item = { id: string; name: string; description: string | null; priceCents: number; currency: string; ratingAvg: number; ratingCount: number; available: boolean; dietaryLabels: string[]; preorderHours?: number | null; image: { url: string; thumbUrl: string | null } | null; dealPercent?: number | null };
 type Section = { id: string; name: string; items: Item[] };
 type Reel = { id: string; posterUrl: string | null; viewCount: number; menuItem: { name: string } };
 
@@ -161,6 +162,7 @@ export function ProfileTabs({ slug, sections, reels, orderingEnabled, about, rev
                             </>
                           ) : null}
                           {i.ratingCount > 0 && <RatingPill avg={i.ratingAvg} count={i.ratingCount} />}
+                          {i.preorderHours ? <PreorderTag hours={i.preorderHours} /> : null}
                         </div>
                       </button>
                       {i.available && orderingEnabled && (

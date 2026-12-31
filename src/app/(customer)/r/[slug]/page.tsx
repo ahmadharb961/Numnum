@@ -4,7 +4,7 @@ import { restaurantBlockFor } from "@/server/blocks";
 import { notFound } from "next/navigation";
 import Link from "@/components/link";
 import { BackButton } from "@/components/back-button";
-import { BadgeCheck, BadgePercent, Bike, Clapperboard, Clock, ConciergeBell, Globe, MapPin, Phone, PlayCircle, Share2, ShoppingBag, Star, Users } from "lucide-react";
+import { BadgeCheck, BadgePercent, Bike, CalendarClock, Clapperboard, Clock, ConciergeBell, Globe, MapPin, Phone, PlayCircle, Share2, ShoppingBag, Star, Users } from "lucide-react";
 import { getPublicRestaurant } from "@/server/restaurant-public";
 import { ownerKey } from "@/server/engagement";
 import { prisma } from "@/server/db";
@@ -357,6 +357,11 @@ export default async function RestaurantPage({ params }: { params: Promise<{ slu
           </div>
         )}
         {!r.orderingEnabled && <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">{t("Not taking online orders right now")}</p>}
+        {r.orderingEnabled && sections.some((s) => s.items.some((i) => i.preorderHours)) && (
+          <p className="mt-3 flex items-center gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900" data-testid="takes-preorders">
+            <CalendarClock className="h-4 w-4 shrink-0" /> {t("Also takes pre-orders: dishes marked Pre-order are delivered at a time you pick.")}
+          </p>
+        )}
 
       </div>
 

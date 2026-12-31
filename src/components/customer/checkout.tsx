@@ -5,7 +5,7 @@ import { finishGroupAfterOrder } from "./group-panel";
 import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { loadCheckoutInfo } from "./checkout-data";
-import { BadgePercent, Banknote, Bike, Check, Clock, Loader2, MapPin, Plus, ShoppingBag, AlertTriangle } from "lucide-react";
+import { BadgePercent, Banknote, Bike, CalendarClock, Check, Clock, Loader2, MapPin, Plus, ShoppingBag, AlertTriangle } from "lucide-react";
 import { MapPicker, type Pin } from "@/components/map-picker";
 import { distanceKm, formatKm, type DeliveryZone } from "@/lib/geo";
 import { writeLocation } from "./location-picker";
@@ -19,6 +19,8 @@ import { PageHeader } from "./page-header";
 import { api, track } from "./track";
 import { VOICE_CHECKOUT_KEY, type VoiceCheckout } from "./ai-order";
 import { useLocale, useT } from "@/i18n/client";
+import { beirutDay, noticeText, slotLabel } from "@/lib/preorder";
+import { TIMEZONE } from "@/lib/hours";
 
 type Info = {
   id: string;
@@ -36,6 +38,8 @@ type Info = {
   openNow: boolean | null;
   avgPrepMinutes: number;
   address: string | null;
+  /** The restaurant takes pre-orders: its pre-order dishes, notice and bookable slot starts (ISO). */
+  preorder: { noticeHours: number; itemIds: string[]; slots: string[] } | null;
 };
 
 type Quote = { subtotalCents: number; discountCents: number; deliveryFeeWaivedCents: number; dealLabel: string | null; deliveryFeeCents: number | null; distanceKm: number | null; deliveryError: string | null; totalCents: number | null; currency: string; errors: Record<string, string>; lines: { lineTotalCents: number }[] };
@@ -83,6 +87,8 @@ export function Checkout() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [placing, setPlacing] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
+  const [slot, setSlot] = useState<string | null>(null);
+  const [slotDay, setSlotDay] = useState<string | null>(null);
 
   // Prefill name, phone and saved addresses from the account.
   useEffect(() => {
@@ -208,6 +214,7 @@ export function Checkout() {
         fulfillment: method,
         items,
         changeFor: changeFor.trim() || null,
+        scheduledFor: isPreorder ? slot : null,
         customer: {
           name: d.name.trim(),
           phone: d.phone,
@@ -238,6 +245,21 @@ export function Checkout() {
     }
   }
 
+  // A pre-order dish in the cart makes the whole order a pre-order, delivered in the slot the customer picks.
+  const preorderNames = info?.preorder ? cart.lines.filter((l) => info.preorder!.itemIds.includes(l.menuItemId)).map((l) => l.name) : [];
+  const isPreorder = preorderNames.length > 0;
+  const slotDays = isPreorder ? Array.from(new Set(info!.preorder!.slots.map((x) => beirutDay(x)))) : [];
+  const shownDay = slotDay && slotDays.includes(slotDay) ? slotDay : slotDays[0] ?? null;
+  const dayName = (day: string) => {
+    const today = beirutDay(new Date());
+    const tomorrow = beirutDay(new Date(Date.now() + 86_400_000));
+    if (day === today) return t("Today");
+    if (day === tomorrow) return t("Tomorrow");
+    return new Intl.DateTimeFormat(locale === "ar" ? "ar-LB-u-nu-latn" : "en-GB", { timeZone: TIMEZONE, weekday: "short", day: "numeric", month: "short" }).format(new Date(`${day}T12:00:00Z`));
+  };
+  const hourOf = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+  const notice = info?.preorder ? noticeText(info.preorder.noticeHours) : null;
+
   const subtotal = quote?.subtotalCents ?? localSubtotal;
   const fee = method === "DELIVERY" ? (quote ? quote.deliveryFeeCents : estimate(point)?.feeCents ?? null) : 0;
   const discount = quote?.discountCents ?? 0;
@@ -263,7 +285,7 @@ export function Checkout() {
 
         {infoError && <Alert tone="red">{infoError}</Alert>}
         {info && !info.orderingEnabled && <Alert tone="amber">{info.displayName} isn&apos;t taking online orders right now.</Alert>}
-        {info && info.orderingEnabled && info.openNow === false && (
+        {info && info.orderingEnabled && info.openNow === false && !isPreorder && (
           <Alert tone="amber" className="mb-4">
             <Clock className="me-1 inline h-4 w-4" /> {info.displayName} is closed right now. You can place your order when it opens.
           </Alert>
@@ -283,12 +305,48 @@ export function Checkout() {
                 onClick={() => setMethod("DELIVERY")}
                 icon={<Bike className="h-6 w-6" />}
                 title={t("Delivery")}
-                body={t("Up to {km} · fee from {fee}", { km: formatKm(info.zones.at(-1)?.maxKm ?? 0, locale), fee: info.zones[0]?.feeCents ? formatMoney(info.zones[0].feeCents, currency) : t("free") }) + " · " + t("about {n} min", { n: info.avgPrepMinutes + 15 })}
+                body={t("Up to {km} · fee from {fee}", { km: formatKm(info.zones.at(-1)?.maxKm ?? 0, locale), fee: info.zones[0]?.feeCents ? formatMoney(info.zones[0].feeCents, currency) : t("free") }) + (isPreorder ? "" : " · " + t("about {n} min", { n: info.avgPrepMinutes + 15 }))}
               />
             )}
-            {info.pickupEnabled && <MethodCard active={method === "PICKUP"} onClick={() => setMethod("PICKUP")} icon={<ShoppingBag className="h-6 w-6" />} title={t("Pickup")} body={t("Ready in about {n} min", { n: info.avgPrepMinutes }) + (info.address ? ` · ${info.address}` : "")} />}
+            {info.pickupEnabled && <MethodCard active={method === "PICKUP"} onClick={() => setMethod("PICKUP")} icon={<ShoppingBag className="h-6 w-6" />} title={t("Pickup")} body={(isPreorder ? t("At the time you pick") : t("Ready in about {n} min", { n: info.avgPrepMinutes })) + (info.address ? ` · ${info.address}` : "")} />}
             {!info.deliveryEnabled && !info.pickupEnabled && <Alert tone="amber">{t("This restaurant hasn't set up delivery or pickup yet.")}</Alert>}
-            <Button size="lg" block disabled={!method || info.openNow === false} onClick={() => setStep(1)} className="mt-4">
+            {isPreorder && (
+              <div className="space-y-3 pt-2" data-testid="preorder-when">
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
+                  <div className="flex items-center gap-2 font-extrabold">
+                    <CalendarClock className="h-5 w-5 shrink-0" /> {t("This is a pre-order")}
+                  </div>
+                  <p className="mt-1">
+                    {t("{dishes} needs {notice} notice, so your whole order is delivered at the time you pick below.", { dishes: preorderNames.join(", "), notice: notice ? t(notice.k, notice.v) : "" })}
+                  </p>
+                </div>
+                <h2 className="text-lg font-extrabold">{method === "PICKUP" ? t("When will you pick it up?") : t("When should we deliver it?")}</h2>
+                {slotDays.length ? (
+                  <>
+                    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label={t("Day")}>
+                      {slotDays.map((day) => (
+                        <button key={day} type="button" role="tab" aria-selected={shownDay === day} onClick={() => setSlotDay(day)} className={cn("chip h-10 shrink-0 px-4 text-sm", shownDay === day && "chip-active")}>
+                          {dayName(day)}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={t("Time")}>
+                      {info.preorder!.slots
+                        .filter((x) => beirutDay(x) === shownDay)
+                        .map((x) => (
+                          <button key={x} type="button" role="radio" aria-checked={slot === x} onClick={() => setSlot(x)} className={cn("tabular h-11 rounded-xl border-2 bg-white text-sm font-bold", slot === x ? "border-brand-500 text-brand-600" : "border-transparent")}>
+                            {hourOf(x)}
+                          </button>
+                        ))}
+                    </div>
+                    {slot && <p className="text-sm font-semibold text-emerald-700">✓ {slotLabel(slot, locale)}</p>}
+                  </>
+                ) : (
+                  <Alert tone="amber">{t("{name} has no pre-order times free this week.", { name: info.displayName })}</Alert>
+                )}
+              </div>
+            )}
+            <Button size="lg" block disabled={!method || (isPreorder ? !slot : info.openNow === false)} onClick={() => setStep(1)} className="mt-4">
               {t("Continue")}
             </Button>
           </div>
@@ -411,6 +469,15 @@ export function Checkout() {
                 </div>
                 <span className="rounded-full bg-black/5 px-2.5 py-1 text-xs font-bold">{method === "DELIVERY" ? t("Delivery") : t("Pickup")}</span>
               </div>
+              {isPreorder && slot && (
+                <div className="mt-3 flex items-center gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" data-testid="preorder-review">
+                  <CalendarClock className="h-5 w-5 shrink-0" />
+                  <span>
+                    <span className="block text-xs font-bold uppercase tracking-wide">{t("Pre-order")} · {method === "PICKUP" ? t("Pickup") : t("Delivery")}</span>
+                    <span className="text-base font-extrabold">{slotLabel(slot, locale)}</span>
+                  </span>
+                </div>
+              )}
               <div className="mt-3 divide-y divide-black/5">
                 {cart.lines.map((l, i) => (
                   <div key={l.key} className="py-2.5 text-sm">

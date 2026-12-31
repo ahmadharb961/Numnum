@@ -1,4 +1,5 @@
 import "server-only";
+import { preorderHours } from "@/lib/preorder";
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "./db";
 import { LIVE_DISH } from "./dish-visibility";
@@ -113,7 +114,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   const [all, orders] = await Promise.all([
     prisma.restaurant.findMany({
       where: { status: "ACTIVE", agreementAcceptedAt: { not: null }, ...(blockedIds.length ? { id: { notIn: blockedIds } } : {}) },
-      select: { id: true, displayName: true, description: true, cuisine: true, area: true, address: true, phone: true, slug: true, currency: true, openingHours: true, orderingEnabled: true, ratingAvg: true, ratingCount: true, avgPrepMinutes: true, pickupEnabled: true, deliveryEnabled: true, minOrderCents: true, latitude: true, longitude: true, deliveryZones: true },
+      select: { id: true, displayName: true, description: true, cuisine: true, area: true, address: true, phone: true, slug: true, currency: true, openingHours: true, orderingEnabled: true, ratingAvg: true, ratingCount: true, avgPrepMinutes: true, pickupEnabled: true, deliveryEnabled: true, minOrderCents: true, latitude: true, longitude: true, deliveryZones: true, preorderEnabled: true, preorderNoticeHours: true },
       orderBy: { displayName: "asc" },
       take: 5000,
     }),
@@ -200,7 +201,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   const [dishes, deals, reels] = await Promise.all([
     prisma.menuItem.findMany({
       where: { id: { in: dishIds } },
-      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, customizations: { orderBy: { sortOrder: "asc" }, select: { group: { select: { id: true, name: true, type: true, required: true, minSelect: true, maxSelect: true, options: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, priceDeltaCents: true, available: true } } } } } } },
+      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, preorderOnly: true, customizations: { orderBy: { sortOrder: "asc" }, select: { group: { select: { id: true, name: true, type: true, required: true, minSelect: true, maxSelect: true, options: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, priceDeltaCents: true, available: true } } } } } } },
     }),
     liveDeals(chosenIds, { cached: true }),
     prisma.reel.findMany({ where: { ...publicReelWhere, menuItemId: { in: dishIds } }, orderBy: { publishedAt: "desc" }, take: 500, select: { menuItemId: true, publishedAt: true, caption: true, creator: { select: { displayName: true } } } }),
@@ -256,6 +257,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
         ingredients: d.ingredients ? d.ingredients.slice(0, 160) : null,
         allergens: d.allergens ? d.allergens.slice(0, 100) : null,
         videos: videoText(reels.filter((v) => v.menuItemId === d.id)),
+        preorderHours: preorderHours(d, r),
       })),
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });

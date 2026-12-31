@@ -3,13 +3,14 @@
 import { showDealSummary } from "@/lib/deals";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Banknote, Bike, CalendarDays, Check, ChevronDown, Clock, MapPin, Phone, ShoppingBag, StickyNote, UserRound, X } from "lucide-react";
+import { ArrowRight, Banknote, Bike, CalendarClock, CalendarDays, Check, ChevronDown, Clock, MapPin, Phone, ShoppingBag, StickyNote, UserRound, X } from "lucide-react";
 import { WhatsAppIcon } from "@/components/brand-icons";
 import { driverWhatsAppUrl } from "@/lib/driver-message";
 import { orderAction } from "@/actions/orders";
 import { formatMoney, formatRate } from "@/lib/money";
 import { formatPhone } from "@/lib/phone";
 import { IN_PROGRESS_STATUSES, STATUS_META, isActive, type OrderStatusKey } from "@/lib/order-status";
+import { slotLabel } from "@/lib/preorder";
 import { cn, formatDateTime } from "@/lib/utils";
 import { useNow } from "@/lib/use-now";
 import { Badge, EmptyState } from "@/components/ui/misc";
@@ -39,6 +40,8 @@ type Order = {
   totalCents: number;
   changeForCents: number | null;
   estimatedMinutes: number | null;
+  /** A pre-order: start of the delivery slot (ISO). */
+  scheduledFor?: string | null;
   acceptedAt: string | null;
   reason: string | null;
   canceledBy: string | null;
@@ -118,7 +121,16 @@ export function OrdersTable({ orders, defaultEta, restaurantName }: { orders: Or
                     <CalendarDays className="h-4 w-4" /> {minutesAgo(o.createdAt, now, t, lang)}
                   </span>
                 </div>
-                {due && IN_PROGRESS.includes(o.status) && (
+                {o.scheduledFor && (
+                  <div className="flex items-center gap-2 rounded-xl bg-amber-100 px-3 py-2 text-amber-950" data-testid="order-preorder">
+                    <CalendarClock className="h-5 w-5 shrink-0" />
+                    <span>
+                      <span className="block text-[11px] font-extrabold uppercase tracking-wide">{t("Pre-order")} · {delivery ? t("Deliver") : t("Pickup")}</span>
+                      <span className="text-base font-extrabold">{slotLabel(o.scheduledFor, lang)}</span>
+                    </span>
+                  </div>
+                )}
+                {due && !o.scheduledFor && IN_PROGRESS.includes(o.status) && (
                   <div className="inline-flex items-center gap-1.5 text-sm font-bold">
                     <Clock className="h-4 w-4" /> {t("Due {time}", { time: due.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" }) })}
                   </div>
@@ -137,6 +149,10 @@ export function OrdersTable({ orders, defaultEta, restaurantName }: { orders: Or
             {o.status === "PLACED" && (
               // New order: the decision comes first, with big green/red buttons.
               <div className="border-t border-black/10 bg-white p-4">
+                {o.scheduledFor ? (
+                  <p className="mb-3 text-sm font-semibold text-ink-soft">{t("Accept only if you can have it ready for this time. The customer can't cancel after you accept.")}</p>
+                ) : (
+                <>
                 <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-muted">
                   <Clock className="h-3.5 w-3.5" /> {delivery ? t("Delivery time") : t("Ready in")}
                 </div>
@@ -154,6 +170,8 @@ export function OrdersTable({ orders, defaultEta, restaurantName }: { orders: Or
                       </button>
                     ))}
                 </div>
+                </>
+                )}
                 <div className="grid grid-cols-3 gap-2.5">
                   <button
                     type="button"
@@ -169,10 +187,10 @@ export function OrdersTable({ orders, defaultEta, restaurantName }: { orders: Or
                   <button
                     type="button"
                     disabled={pending}
-                    onClick={() => act(o.id, "ACCEPT", { etaMinutes: etaFor[o.id] ?? defaultEta })}
+                    onClick={() => act(o.id, "ACCEPT", o.scheduledFor ? {} : { etaMinutes: etaFor[o.id] ?? defaultEta })}
                     className="col-span-2 flex h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-lg font-extrabold text-white shadow-lg shadow-emerald-600/30 transition active:scale-[0.97] disabled:opacity-60"
                   >
-                    <Check className="h-6 w-6" strokeWidth={3} /> {t("Accept · {n} min", { n: etaFor[o.id] ?? defaultEta })}
+                    <Check className="h-6 w-6" strokeWidth={3} /> {o.scheduledFor ? t("Accept pre-order") : t("Accept · {n} min", { n: etaFor[o.id] ?? defaultEta })}
                   </button>
                 </div>
               </div>

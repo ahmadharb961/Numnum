@@ -54,6 +54,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         canceledAt: o.canceledAt?.toISOString() ?? null,
         failedAt: o.failedAt?.toISOString() ?? null,
         estimatedMinutes: o.estimatedMinutes,
+        scheduledFor: o.scheduledFor?.toISOString() ?? null,
         rejectionReason: o.rejectionReason,
         failureReason: o.failureReason,
         verdict: { allowed: verdictAllowed(o, user?.id), given: o.customerVerdict },

@@ -1,5 +1,6 @@
 "use client";
 
+import { noticeText } from "@/lib/preorder";
 import { onAppLeaveReturn } from "@/lib/app-return";
 import { notePlayError, noteReturn, noteStarted, recentReturn, reelStuck, reportReels } from "@/lib/reel-health";
 import { useAdHold } from "@/lib/ad-hold";
@@ -1293,9 +1294,19 @@ const ReelSlide = memo(function ReelSlide({
         )}
         {(reel.caption || reel.item.description) && <ReelCaption text={(reel.caption || reel.item.description)!} />}
         {reel.restaurant.orderingEnabled && reel.item.available ? (
-          <button onClick={onOpen} className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 text-base font-bold shadow-lg shadow-brand-500/40 active:scale-[0.98]">
-            {t("Order")} · {formatMoney(reel.dealPriceCents ?? reel.item.priceCents, reel.item.currency)}
-          </button>
+          reel.item.preorderHours ? (
+            // A dish ordered ahead: says so on the button, with how much notice it needs.
+            <button onClick={onOpen} className="mt-3 flex h-12 w-full flex-col items-center justify-center rounded-2xl bg-brand-500 leading-tight shadow-lg shadow-brand-500/40 active:scale-[0.98]" data-testid="reel-preorder">
+              <span className="text-base font-bold">
+                {t("Pre-order")} · {formatMoney(reel.dealPriceCents ?? reel.item.priceCents, reel.item.currency)}
+              </span>
+              <span className="text-[11px] font-semibold opacity-90">{(() => { const n = noticeText(reel.item.preorderHours); return t("Ready in {time}", { time: t(n.k, n.v) }); })()}</span>
+            </button>
+          ) : (
+            <button onClick={onOpen} className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 text-base font-bold shadow-lg shadow-brand-500/40 active:scale-[0.98]">
+              {t("Order")} · {formatMoney(reel.dealPriceCents ?? reel.item.priceCents, reel.item.currency)}
+            </button>
+          )
         ) : (
           <button onClick={onOpen} className="mt-3 flex h-12 w-full items-center justify-center rounded-2xl bg-white/15 text-sm font-bold backdrop-blur">
             {!reel.restaurant.orderingEnabled ? `${t("Closed now")} · ${t("View dish")}` : reel.item.available ? t("View dish") : t("Currently unavailable")}

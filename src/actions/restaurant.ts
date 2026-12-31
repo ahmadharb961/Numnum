@@ -1,5 +1,6 @@
 "use server";
 
+import { clampNotice } from "@/lib/preorder";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -167,6 +168,10 @@ export async function saveOrderingAction(_: FormState, form: FormData): Promise<
       avgPrepMinutes: prep,
       currency,
       orderingEnabled: r.agreementAcceptedAt ? form.get("orderingEnabled") === "on" : false,
+      // Pre-orders (only from Settings, which shows them).
+      ...(form.get("preorderSection")
+        ? { preorderEnabled: form.get("preorderEnabled") === "on", ...(form.get("preorderNoticeHours") ? { preorderNoticeHours: clampNotice(form.get("preorderNoticeHours")) } : {}) }
+        : {}),
     },
   });
   revalidatePath("/dashboard", "layout");
