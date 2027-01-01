@@ -14,7 +14,7 @@ import { ItemSheet, prefetchItem } from "./item-sheet";
 import { useT } from "@/i18n/client";
 import { useLoginGate } from "./login-gate";
 
-type Item = { id: string; name: string; description: string | null; priceCents: number; currency: string; ratingAvg: number; ratingCount: number; available: boolean; dietaryLabels: string[]; preorderHours?: number | null; image: { url: string; thumbUrl: string | null } | null; dealPercent?: number | null };
+type Item = { id: string; name: string; description: string | null; priceCents: number; currency: string; ratingAvg: number; ratingCount: number; available: boolean; dietaryLabels: string[]; preorderHours?: number | null; image: { url: string; thumbUrl: string | null } | null; dealPercent?: number | null ; perKg?: boolean };
 type Section = { id: string; name: string; items: Item[] };
 type Reel = { id: string; posterUrl: string | null; viewCount: number; menuItem: { name: string } };
 
@@ -154,7 +154,10 @@ export function ProfileTabs({ slug, sections, reels, orderingEnabled, about, rev
                         <div className="line-clamp-1 text-[15px] font-bold">{i.name}</div>
                         {i.description && <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-muted">{i.description}</p>}
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="tabular text-[15px] font-extrabold">{formatMoney(afterPercent(i.priceCents, i.dealPercent), i.currency)}</span>
+                          <span className="tabular text-[15px] font-extrabold">
+                            {formatMoney(afterPercent(i.priceCents, i.dealPercent), i.currency)}
+                            {i.perKg && <span className="text-xs font-bold text-ink-muted"> / {t("kg")}</span>}
+                          </span>
                           {i.dealPercent ? (
                             <>
                               <s className="tabular text-xs text-ink-muted">{formatMoney(i.priceCents, i.currency)}</s>

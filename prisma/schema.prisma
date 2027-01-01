@@ -422,6 +422,9 @@ model MenuItem {
   prepTimeMinutes Int?
   /// Ordered ahead only (when the restaurant takes pre-orders): delivered at a time the customer picks.
   preorderOnly    Boolean       @default(false)
+  /// Sold by weight: priceCents is the price per kg, and the customer picks one of these weights (grams).
+  soldByWeight    Boolean       @default(false)
+  weightGrams     Int[]         @default([])
   sortOrder       Int           @default(0)
   ratingAvg       Float         @default(0)
   ratingCount     Int           @default(0)

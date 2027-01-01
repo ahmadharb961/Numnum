@@ -1,22 +1,27 @@
 "use client";
 
 import { noticeText } from "@/lib/preorder";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { DEFAULT_WEIGHTS, WEIGHT_CHOICES, weightLabel, weightPrice } from "@/lib/weight";
 import Link from "@/components/link";
 import { saveItemAction } from "@/actions/menu";
 import type { FormState } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Alert, Field } from "@/components/ui/misc";
-import { minorDigits } from "@/lib/money";
+import { formatMoney, minorDigits, parseAmount } from "@/lib/money";
 import { useT } from "@/i18n/client";
 
-type Item = { id: string; name: string; sku: string; description: string | null; ingredients: string | null; allergens: string | null; dietaryLabels: string[]; priceCents: number; menuCategoryId: string | null; foodCategoryId: string | null; prepTimeMinutes: number | null; available: boolean; preorderOnly?: boolean; groupIds: string[] } | null;
+type Item = { id: string; name: string; sku: string; description: string | null; ingredients: string | null; allergens: string | null; dietaryLabels: string[]; priceCents: number; menuCategoryId: string | null; foodCategoryId: string | null; prepTimeMinutes: number | null; available: boolean; preorderOnly?: boolean; soldByWeight?: boolean; weightGrams?: number[]; groupIds: string[] } | null;
 
 export function ItemForm({ item, currency, categories, foodCategories, groups, created, preorderNoticeHours }: { item: Item; currency: string; categories: { id: string; name: string }[]; foodCategories: { id: string; name: string }[]; groups: { id: string; name: string; type: string; optionCount: number }[]; created?: boolean; preorderNoticeHours?: number | null }) {
   const t = useT();
   const [state, action, pending] = useActionState<FormState, FormData>(saveItemAction, undefined);
   const fe = state?.fieldErrors ?? {};
-  const price = item ? (item.priceCents / 10 ** minorDigits(currency)).toFixed(minorDigits(currency)) : "";
+  const [price, setPrice] = useState(item ? (item.priceCents / 10 ** minorDigits(currency)).toFixed(minorDigits(currency)) : "");
+  const [byWeight, setByWeight] = useState(!!item?.soldByWeight);
+  const [weights, setWeights] = useState<number[]>(item?.weightGrams?.length ? item.weightGrams : DEFAULT_WEIGHTS);
+  const perKg = parseAmount(price, currency);
+  const units = { kg: t("kg"), g: t("g") };
   return (
     <form action={action} className="space-y-4">
       {created && <Alert tone="green">{t("Item created. Add photos below.")}</Alert>}
@@ -30,12 +35,48 @@ export function ItemForm({ item, currency, categories, foodCategories, groups, c
         <Field label="SKU" error={fe.sku} hint="Stable code used for CSV updates and photo matching (e.g. BRG001)" htmlFor="sku">
           <input id="sku" name="sku" className="input font-mono" defaultValue={item?.sku} required />
         </Field>
-        <Field label={t("Price ({currency})", { currency })} error={fe.price} htmlFor="price">
-          <input id="price" name="price" className="input" inputMode="decimal" defaultValue={price} required />
+        <Field label={byWeight ? t("Price per kg ({currency})", { currency }) : t("Price ({currency})", { currency })} error={fe.price} htmlFor="price">
+          <input id="price" name="price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required />
         </Field>
         <Field label="Preparation time (minutes, optional)" htmlFor="prep">
           <input id="prep" name="prepTimeMinutes" className="input" inputMode="numeric" defaultValue={item?.prepTimeMinutes ?? ""} />
         </Field>
+        <fieldset className="rounded-2xl border border-black/10 p-4 sm:col-span-2" data-testid="dish-sold-by-weight">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" name="soldByWeight" checked={byWeight} onChange={(e) => setByWeight(e.target.checked)} className="mt-0.5 h-5 w-5 accent-brand-500" />
+            <span className="text-sm">
+              <span className="block font-bold">{t("Sold by weight")}</span>
+              <span className="text-ink-muted">{t("For dishes sold by the kilo, like knefeh, sweets, nuts, meat or mezze trays. You set the price per kg and the customer picks the weight.")}</span>
+              <span className="mt-1.5 block rounded-lg bg-amber-50 px-2.5 py-1.5 text-amber-900" data-testid="weight-example">
+                <b>{t("Example:")}</b> {t("Knefeh at $20 per kg. Customers choose ½ kg ($10), 1 kg ($20) or 2 kg ($40), and the price is calculated for them.")}
+              </span>
+            </span>
+          </label>
+          {byWeight && (
+            <div className="mt-4 space-y-3">
+              <div>
+                <p className="mb-2 text-sm font-semibold">{t("Weights customers can pick")}</p>
+                <div className="flex flex-wrap gap-2">
+                  {WEIGHT_CHOICES.map((g) => {
+                    const on = weights.includes(g);
+                    return (
+                      <label key={g} className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold ${on ? "border-brand-500 bg-brand-50 text-brand-700" : "border-black/15"}`}>
+                        <input type="checkbox" name="weightGrams" value={g} checked={on} onChange={() => setWeights((w) => (on ? w.filter((x) => x !== g) : [...w, g].sort((a, b) => a - b)))} className="sr-only" />
+                        {weightLabel(g, units)}
+                      </label>
+                    );
+                  })}
+                </div>
+                {fe.weightGrams && <p className="mt-1 text-xs font-medium text-red-600">{t(fe.weightGrams)}</p>}
+              </div>
+              {perKg && perKg > 0 && weights.length ? (
+                <div className="rounded-xl bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900" data-testid="weight-preview">
+                  <b>{t("Customers will see:")}</b> {weights.map((g) => `${weightLabel(g, units)} ${formatMoney(weightPrice(perKg, g), currency)}`).join(" · ")}
+                </div>
+              ) : null}
+            </div>
+          )}
+        </fieldset>
         {preorderNoticeHours ? (
           <fieldset className="sm:col-span-2" data-testid="dish-order-kind">
             <legend className="label">{t("How customers order it")}</legend>

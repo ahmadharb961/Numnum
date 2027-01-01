@@ -1276,11 +1276,11 @@ const ReelSlide = memo(function ReelSlide({
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
             {reel.dealPriceCents != null ? (
               <>
-                <span className="tabular text-lg font-extrabold text-brand-300 text-shadow">{formatMoney(reel.dealPriceCents, reel.item.currency)}</span>
+                <span className="tabular text-lg font-extrabold text-brand-300 text-shadow">{formatMoney(reel.dealPriceCents, reel.item.currency)}{reel.item.perKg && <span className="text-sm"> / {t("kg")}</span>}</span>
                 <s className="tabular text-sm font-semibold text-white/60">{formatMoney(reel.item.priceCents, reel.item.currency)}</s>
               </>
             ) : (
-              <span className="tabular text-lg font-extrabold text-brand-300 text-shadow">{formatMoney(reel.item.priceCents, reel.item.currency)}</span>
+              <span className="tabular text-lg font-extrabold text-brand-300 text-shadow">{formatMoney(reel.item.priceCents, reel.item.currency)}{reel.item.perKg && <span className="text-sm"> / {t("kg")}</span>}</span>
             )}
             <RatingPill avg={reel.item.ratingAvg} count={reel.item.ratingCount} dark />
           </div>
@@ -1299,12 +1299,14 @@ const ReelSlide = memo(function ReelSlide({
             <button onClick={onOpen} className="mt-3 flex h-12 w-full flex-col items-center justify-center rounded-2xl bg-brand-500 leading-tight shadow-lg shadow-brand-500/40 active:scale-[0.98]" data-testid="reel-preorder">
               <span className="text-base font-bold">
                 {t("Pre-order")} · {formatMoney(reel.dealPriceCents ?? reel.item.priceCents, reel.item.currency)}
+                {reel.item.perKg && ` / ${t("kg")}`}
               </span>
               <span className="text-[11px] font-semibold opacity-90">{(() => { const n = noticeText(reel.item.preorderHours); return t("Ready in {time}", { time: t(n.k, n.v) }); })()}</span>
             </button>
           ) : (
             <button onClick={onOpen} className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 text-base font-bold shadow-lg shadow-brand-500/40 active:scale-[0.98]">
               {t("Order")} · {formatMoney(reel.dealPriceCents ?? reel.item.priceCents, reel.item.currency)}
+              {reel.item.perKg && ` / ${t("kg")}`}
             </button>
           )
         ) : (

@@ -25,7 +25,7 @@ export const getPublicRestaurant = cache(async function getPublicRestaurant(key:
       where: { restaurant: where, ...LIVE_DISH },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: {
-        id: true, name: true, description: true, priceCents: true, currency: true, ratingAvg: true, ratingCount: true, available: true, menuCategoryId: true, dietaryLabels: true, preorderOnly: true,
+        id: true, name: true, description: true, priceCents: true, currency: true, ratingAvg: true, ratingCount: true, available: true, menuCategoryId: true, dietaryLabels: true, preorderOnly: true, soldByWeight: true, weightGrams: true,
         images: { orderBy: [{ isMain: "desc" }, { sortOrder: "asc" }], take: 1, select: { asset: { select: { url: true, thumbUrl: true } } } },
       },
     }),
@@ -54,7 +54,7 @@ export const getPublicRestaurant = cache(async function getPublicRestaurant(key:
     { id: "other", name: "More", items: items.filter((i) => !i.menuCategoryId || !r.menuCategories.some((c) => c.id === i.menuCategoryId)) },
   ]
     .filter((s) => s.items.length)
-    .map((s) => ({ ...s, items: s.items.map(({ images, preorderOnly, ...i }) => ({ ...i, image: images[0]?.asset ?? null, dealPercent: percentForDish(deals, i.id), preorderHours: preorderHours({ preorderOnly }, r) })) }));
+    .map((s) => ({ ...s, items: s.items.map(({ images, preorderOnly, soldByWeight, weightGrams, ...i }) => ({ ...i, image: images[0]?.asset ?? null, dealPercent: percentForDish(deals, i.id), preorderHours: preorderHours({ preorderOnly }, r), perKg: soldByWeight && weightGrams.length > 0 })) }));
   const itemName = (id: string | null) => (id ? items.find((i) => i.id === id)?.name ?? null : null);
 
   return { restaurant: r, sections, deals: deals.map((d) => ({ ...dealText(d, r.currency, itemName(d.menuItemId)), endsAt: d.endsAt ? new Date(d.endsAt).toISOString() : null })), reels, reviews: reviews.map((x) => ({ ...x, userName: x.user.name.split(" ")[0] })), subRatings: sub._avg };

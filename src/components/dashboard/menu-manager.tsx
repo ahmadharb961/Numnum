@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Badge } from "@/components/ui/misc";
 import { useT } from "@/i18n/client";
 
-type Item = { id: string; sku: string; name: string; priceCents: number; currency: string; available: boolean; menuCategoryId: string | null; ratingAvg: number; ratingCount: number; preorderOnly?: boolean; image: string | null; _count: { images: number; reels: number; customizations: number } };
+type Item = { id: string; sku: string; name: string; priceCents: number; currency: string; available: boolean; menuCategoryId: string | null; ratingAvg: number; ratingCount: number; preorderOnly?: boolean; soldByWeight?: boolean; image: string | null; _count: { images: number; reels: number; customizations: number } };
 type Cat = { id: string; name: string; count: number };
 
 export function MenuManager({ items, categories, manager, showArchived }: { items: Item[]; categories: Cat[]; manager: boolean; showArchived: boolean }) {
@@ -137,6 +137,7 @@ export function MenuManager({ items, categories, manager, showArchived }: { item
                   {i._count.customizations > 0 && <span>{t("{n} options", { n: i._count.customizations })}</span>}
                   {i._count.images === 0 && <Badge tone="amber">{t("Draft: add a photo")}</Badge>}
                   {i.preorderOnly && <Badge tone="amber">{t("Pre-order")}</Badge>}
+                  {i.soldByWeight && <Badge tone="gray">{t("Per kg")}</Badge>}
                 </div>
               </div>
               {showArchived ? (

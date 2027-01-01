@@ -1,5 +1,6 @@
 import "server-only";
 import { preorderHours } from "@/lib/preorder";
+import { basePrice, weightGroup } from "@/lib/weight";
 import { liveDeals } from "./deals";
 import { dealForDish, percentForDish } from "@/lib/deals";
 import { placeLabel } from "@/lib/utils";
@@ -43,6 +44,10 @@ export async function getPublicItem(id: string) {
     dietaryLabels: item.dietaryLabels,
     prepTimeMinutes: item.prepTimeMinutes,
     priceCents: item.priceCents,
+    /** Sold by weight: priceCents is per kg and the "Weight" choice (first group) carries the price. */
+    soldByWeight: !!weightGroup(item),
+    /** The dish's price before choices (0 when sold by weight). */
+    baseCents: basePrice(item),
     currency: item.currency,
     available: item.available,
     /** Ordered ahead: notice in hours, or null (an order-now dish). */
@@ -62,7 +67,7 @@ export async function getPublicItem(id: string) {
       location: placeLabel(item.restaurant.area, item.restaurant.city),
     },
     images: item.images.map((i) => ({ url: i.asset.url, thumbUrl: i.asset.thumbUrl, width: i.asset.width, height: i.asset.height })),
-    groups: item.customizations.map((c) => ({
+    groups: [...(weightGroup(item) ? [weightGroup(item)!] : []), ...item.customizations.map((c) => ({
       id: c.group.id,
       name: c.group.name,
       type: c.group.type,
@@ -70,7 +75,7 @@ export async function getPublicItem(id: string) {
       minSelect: c.group.minSelect,
       maxSelect: c.group.maxSelect,
       options: c.group.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available, isDefault: o.isDefault })),
-    })),
+    }))],
     reels: item.reels,
     reviews: reviews.map((r) => ({ ...r, userName: r.user.name.split(" ")[0], createdAt: r.createdAt.toISOString() })),
     distribution: [5, 4, 3, 2, 1].map((s) => ({ stars: s, count: dist.find((d) => d.rating === s)?._count ?? 0 })),

@@ -1,4 +1,5 @@
 "use server";
+import { cleanWeights } from "@/lib/weight";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -57,6 +58,10 @@ export async function saveItemAction(_: FormState, form: FormData): Promise<Form
   const groupIds = form.getAll("groupIds").map(String);
   const validGroups = await prisma.customizationGroup.findMany({ where: { id: { in: groupIds }, restaurantId: r.id }, select: { id: true } });
 
+  // Sold by weight: the price is per kg and the customer picks one of the chosen weights.
+  const soldByWeight = form.get("soldByWeight") === "on";
+  const weightGrams = cleanWeights(form.getAll("weightGrams"));
+  if (soldByWeight && !weightGrams.length) return { fieldErrors: { weightGrams: "Pick at least one weight" } };
   const data = {
     name: d.name,
     sku: d.sku,
@@ -71,6 +76,8 @@ export async function saveItemAction(_: FormState, form: FormData): Promise<Form
     prepTimeMinutes: prep && Number.isInteger(prep) && prep > 0 && prep < 600 ? prep : null,
     available: form.get("available") === "on",
     // "Order now" or "Pre-order only" (asked only while the restaurant takes pre-orders).
+    soldByWeight,
+    weightGrams: soldByWeight ? weightGrams : [],
     ...(form.get("orderKind") ? { preorderOnly: form.get("orderKind") === "PREORDER" } : {}),
   };
   const item = await prisma.$transaction(async (tx) => {
