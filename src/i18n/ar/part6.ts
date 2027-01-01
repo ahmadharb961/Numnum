@@ -1008,4 +1008,17 @@ export const AR6: Record<string, string> = {
   "For {when}": "لـ {when}",
   "Pre-order {ref} is due today": "الطلب المسبق {ref} موعده اليوم",
   "Deliver it {when}.": "سلّمه {when}.",
+  // Sold by weight
+  "kg": "كغ",
+  "g": "غ",
+  "Weight": "الوزن",
+  "Per kg": "بالكيلو",
+  "Sold by weight": "يُباع بالوزن",
+  "Price per kg ({currency})": "السعر للكيلو ({currency})",
+  "For dishes sold by the kilo, like knefeh, sweets, nuts, meat or mezze trays. You set the price per kg and the customer picks the weight.": "للأطباق التي تُباع بالكيلو، مثل الكنافة والحلويات والمكسرات واللحوم وصواني المازة. تحدد السعر للكيلو والزبون يختار الوزن.",
+  "Weights customers can pick": "الأوزان التي يمكن للزبون اختيارها",
+  "Pick at least one weight": "اختر وزناً واحداً على الأقل",
+  "Customers will see:": "سيرى الزبائن:",
+  "Example:": "مثال:",
+  "Knefeh at $20 per kg. Customers choose ½ kg ($10), 1 kg ($20) or 2 kg ($40), and the price is calculated for them.": "كنافة بسعر 20$ للكيلو. يختار الزبون ½ كغ (10$) أو 1 كغ (20$) أو 2 كغ (40$)، ويُحسب السعر تلقائياً.",
 };

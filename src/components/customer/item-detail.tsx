@@ -1,6 +1,7 @@
 "use client";
 
 import { PreorderTag } from "./preorder-tag";
+import { WEIGHT_GROUP_ID, weightLabel } from "@/lib/weight";
 import { useMemo, useRef, useState } from "react";
 import { ReportButton } from "./report-button";
 import Link from "@/components/link";
@@ -43,7 +44,7 @@ export function ItemDetail({ item, reelId, onAdded, compact, navOffset }: { item
   const showImage = (i: number) => galleryRef.current?.scrollTo({ left: i * galleryRef.current.clientWidth, behavior: "smooth" });
 
   const v = useMemo(() => validateSelections(item.groups, selections), [item.groups, selections]);
-  const unit = unitPrice(item.priceCents, v.unitOptionsCents);
+  const unit = unitPrice(item.baseCents, v.unitOptionsCents);
   const total = unit * qty;
   // A % deal lowers the shown price exactly as checkout will; other deals show as a badge.
   const dealTotal = item.dealPercent ? afterPercent(total, item.dealPercent) : null;
@@ -66,13 +67,13 @@ export function ItemDetail({ item, reelId, onAdded, compact, navOffset }: { item
       document.getElementById(`grp-${firstErr}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    const summary = v.chosen.map((c) => (c.optionId ? `${c.optionName}${c.priceDeltaCents ? ` (${c.priceDeltaCents > 0 ? "+" : "-"}${formatMoney(Math.abs(c.priceDeltaCents), item.currency)})` : ""}` : `${c.groupName}: ${c.optionName}`));
+    const summary = v.chosen.map((c) => (c.groupId === WEIGHT_GROUP_ID ? c.optionName : c.optionId ? `${c.optionName}${c.priceDeltaCents ? ` (${c.priceDeltaCents > 0 ? "+" : "-"}${formatMoney(Math.abs(c.priceDeltaCents), item.currency)})` : ""}` : `${c.groupName}: ${c.optionName}`));
     const res = cart.add(
       {
         menuItemId: item.id,
         name: item.name,
         imageUrl: item.images[0]?.thumbUrl ?? item.images[0]?.url ?? null,
-        unitBaseCents: item.priceCents,
+        unitBaseCents: item.baseCents,
         unitOptionsCents: v.unitOptionsCents,
         quantity: qty,
         selections,
@@ -135,7 +136,10 @@ export function ItemDetail({ item, reelId, onAdded, compact, navOffset }: { item
         <div className="mt-1 flex items-start justify-between gap-3">
           <h2 className="text-2xl font-extrabold leading-tight tracking-tight">{item.name}</h2>
           <div className="shrink-0 pt-0.5 text-end">
-            <div className="tabular text-xl font-extrabold text-brand-600">{formatMoney(afterPercent(item.priceCents, item.dealPercent), item.currency)}</div>
+            <div className="tabular text-xl font-extrabold text-brand-600">
+              {formatMoney(afterPercent(item.priceCents, item.dealPercent), item.currency)}
+              {item.soldByWeight && <span className="text-sm font-bold text-ink-muted"> / {t("kg")}</span>}
+            </div>
             {item.dealPercent ? <s className="tabular text-sm font-semibold text-ink-muted">{formatMoney(item.priceCents, item.currency)}</s> : null}
           </div>
         </div>
@@ -220,7 +224,7 @@ export function ItemDetail({ item, reelId, onAdded, compact, navOffset }: { item
               <div key={g.id} id={`grp-${g.id}`} className={cn("rounded-2xl transition", err && "ring-2 ring-red-500/60 ring-offset-4")}>
                 <div className="mb-2 flex items-center justify-between">
                   <div>
-                    <h3 className="font-bold">{g.name}</h3>
+                    <h3 className="font-bold">{g.id === WEIGHT_GROUP_ID ? t("Weight") : g.name}</h3>
                     <p className="text-xs text-ink-muted">{g.type === "SINGLE" ? t("Choose 1") : min > 0 ? (max > min ? t("Choose {min}–{max}", { min, max }) : t("Choose {n}", { n: min })) : t("Choose up to {n}", { n: max })}</p>
                   </div>
                   <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", min > 0 ? (v.errors[g.id] ? "bg-brand-500 text-white" : "bg-emerald-50 text-emerald-700") : "bg-black/5 text-ink-muted")}>
@@ -237,10 +241,13 @@ export function ItemDetail({ item, reelId, onAdded, compact, navOffset }: { item
                           {checked && <Check className="h-4 w-4 stroke-[3]" />}
                         </span>
                         <span className="flex-1 text-[15px] font-medium">
-                          {o.name}
+                          {g.id === WEIGHT_GROUP_ID ? weightLabel(Number(o.id), { kg: t("kg"), g: t("g") }) : o.name}
                           {!o.available && <span className="ms-2 text-xs text-ink-muted">{t("Unavailable")}</span>}
                         </span>
-                        {o.priceDeltaCents !== 0 && (
+                        {g.id === WEIGHT_GROUP_ID ? (
+                          // A weight shows its own price, not "+$6".
+                          <span className="tabular text-sm font-bold">{formatMoney(o.priceDeltaCents, item.currency)}</span>
+                        ) : o.priceDeltaCents !== 0 && (
                           <span className="tabular text-sm font-semibold text-ink-soft">
                             {o.priceDeltaCents > 0 ? "+" : "-"}
                             {formatMoney(Math.abs(o.priceDeltaCents), item.currency)}

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
+import { Prisma } from "@prisma/client";
 import { autoCompleteStaleOrders, createOrder, customerCancelOrder, restaurantOrderAction } from "@/server/orders";
 import { remindPreordersToday } from "@/server/order-reminders";
 import { clampNotice, endOfBeirutDay, isBookableSlot, noticeText, preorderHours, preorderSlots, slotLabel } from "@/lib/preorder";
@@ -100,6 +101,8 @@ describe("placing a pre-order", () => {
 
   it("without a pre-order dish (or with pre-orders off) the time is ignored and it's a normal order", async () => {
     const f = await setup(false);
+    // A normal order needs the restaurant open now: no hours set means always open (the test can run at any time of day).
+    await prisma.restaurant.update({ where: { id: f.restaurant.id }, data: { openingHours: Prisma.DbNull } });
     const o = await createOrder({ ...orderPayload(f, key("d")), scheduledFor: firstSlot().toISOString() }, meta());
     expect((await prisma.order.findUniqueOrThrow({ where: { reference: o.reference } })).scheduledFor).toBeNull();
   });

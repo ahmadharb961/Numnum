@@ -1,5 +1,8 @@
 import "server-only";
 import { preorderHours } from "@/lib/preorder";
+import { basePrice, weightGroup } from "@/lib/weight";
+
+const withWeight = (d: Parameters<typeof weightGroup>[0]) => { const w = weightGroup(d); return w ? [w] : []; };
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "./db";
 import { LIVE_DISH } from "./dish-visibility";
@@ -201,7 +204,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
   const [dishes, deals, reels] = await Promise.all([
     prisma.menuItem.findMany({
       where: { id: { in: dishIds } },
-      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, preorderOnly: true, customizations: { orderBy: { sortOrder: "asc" }, select: { group: { select: { id: true, name: true, type: true, required: true, minSelect: true, maxSelect: true, options: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, priceDeltaCents: true, available: true } } } } } } },
+      select: { id: true, restaurantId: true, name: true, description: true, ingredients: true, allergens: true, priceCents: true, dietaryLabels: true, ratingAvg: true, ratingCount: true, preorderOnly: true, soldByWeight: true, weightGrams: true, customizations: { orderBy: { sortOrder: "asc" }, select: { group: { select: { id: true, name: true, type: true, required: true, minSelect: true, maxSelect: true, options: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, priceDeltaCents: true, available: true } } } } } } },
     }),
     liveDeals(chosenIds, { cached: true }),
     prisma.reel.findMany({ where: { ...publicReelWhere, menuItemId: { in: dishIds } }, orderBy: { publishedAt: "desc" }, take: 500, select: { menuItemId: true, publishedAt: true, caption: true, creator: { select: { displayName: true } } } }),
@@ -214,9 +217,10 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     id: d.id,
     name: d.name,
     description: d.description,
-    priceCents: d.priceCents,
+    // Sold by weight: the required "Weight" choice carries the price.
+    priceCents: basePrice(d),
     dietary: d.dietaryLabels,
-    groups: d.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options })),
+    groups: [...withWeight(d), ...d.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options }))],
   }));
   const ref = new Map(dishes.map((d, i) => [d.id, `d${i + 1}`]));
   const menuById = new Map(menu.map((m) => [m.id, m]));
@@ -258,6 +262,7 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
         allergens: d.allergens ? d.allergens.slice(0, 100) : null,
         videos: videoText(reels.filter((v) => v.menuItemId === d.id)),
         preorderHours: preorderHours(d, r),
+        perKg: d.soldByWeight && d.weightGrams.length > 0,
       })),
   }));
   const nowText = now.toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Beirut" });
@@ -323,10 +328,10 @@ export async function voiceOrder(text: string, blockedIds: string[] = [], gps: {
     id: m.id,
     name: m.name,
     description: m.description,
-    priceCents: m.priceCents,
+    priceCents: basePrice(m),
     dietary: m.dietaryLabels,
     section: m.menuCategory?.name ?? null,
-    groups: m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) })),
+    groups: [...withWeight(m), ...m.customizations.map(({ group: g }) => ({ id: g.id, name: g.name, type: g.type, required: g.required, minSelect: g.minSelect, maxSelect: g.maxSelect, options: g.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })) }))],
   }));
   const plan = typeof pick.plan === "string" && pick.plan.trim() ? pick.plan.trim().slice(0, 500) : null;
   const linesPrompt = orderLinesPrompt(r.displayName, fullMenu, r.currency, orderLines, cart?.restaurantId === r.id ? cartText(cart, r.currency) : null, plan);

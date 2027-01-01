@@ -22,7 +22,7 @@ export default async function MenuPage({ searchParams }: { searchParams: Promise
   const showArchived = (await searchParams).archived === "1";
   const [categories, items] = await Promise.all([
     prisma.menuCategory.findMany({ where: { restaurantId: r.id }, orderBy: { sortOrder: "asc" }, include: { _count: { select: { items: { where: { archived: false } } } } } }),
-    prisma.menuItem.findMany({ where: { restaurantId: r.id, archived: showArchived }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, sku: true, name: true, priceCents: true, currency: true, available: true, menuCategoryId: true, ratingAvg: true, ratingCount: true, preorderOnly: true, _count: { select: { images: true, reels: true, customizations: true } } } }),
+    prisma.menuItem.findMany({ where: { restaurantId: r.id, archived: showArchived }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, sku: true, name: true, priceCents: true, currency: true, available: true, menuCategoryId: true, ratingAvg: true, ratingCount: true, preorderOnly: true, soldByWeight: true, _count: { select: { images: true, reels: true, customizations: true } } } }),
   ]);
   const images = await getMainImages(items.map((i) => i.id));
   const drafts = items.filter((i) => i._count.images === 0).length;

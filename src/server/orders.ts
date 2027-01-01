@@ -17,6 +17,7 @@ import { formatPhone, normalizeMobile } from "@/lib/phone";
 import { formatMoney, parseAmount, toUsdCents } from "@/lib/money";
 import { isOpenAt, type OpeningHours } from "@/lib/hours";
 import { isBookableSlot, slotLabel } from "@/lib/preorder";
+import { basePrice, weightGroup } from "@/lib/weight";
 import { STATUS_META, type OrderStatusKey } from "@/lib/order-status";
 import { formatKm, isValidLatLng, quoteDelivery } from "@/lib/geo";
 import { pushToRestaurantStaff, pushToUsers } from "./push";
@@ -118,7 +119,9 @@ export async function priceCart(restaurantId: string, items: OrderInput["items"]
       fieldErrors[`items.${idx}`] = `${m.name} is currently unavailable`;
       return;
     }
-    const groups: CustomizationGroupDef[] = m.customizations.map((c) => ({
+    // Sold by weight: the "Weight" choice (required) carries the price; the dish itself costs 0 on top.
+    const weight = weightGroup(m);
+    const groups: CustomizationGroupDef[] = [...(weight ? [weight] : []), ...m.customizations.map((c) => ({
       id: c.group.id,
       name: c.group.name,
       type: c.group.type,
@@ -126,19 +129,20 @@ export async function priceCart(restaurantId: string, items: OrderInput["items"]
       minSelect: c.group.minSelect,
       maxSelect: c.group.maxSelect,
       options: c.group.options.map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, available: o.available })),
-    }));
+    }))];
     const v = validateSelections(groups, it.selections);
     if (!v.ok) {
       fieldErrors[`items.${idx}`] = `${m.name}: ${Object.values(v.errors)[0]}`;
       return;
     }
-    const unitTotal = unitPrice(m.priceCents, v.unitOptionsCents);
+    const base = basePrice(m);
+    const unitTotal = unitPrice(base, v.unitOptionsCents);
     lines.push({
       menuItemId: m.id,
       sku: m.sku,
       name: m.name,
       quantity: it.quantity,
-      unitBaseCents: m.priceCents,
+      unitBaseCents: base,
       unitOptionsCents: v.unitOptionsCents,
       unitTotalCents: unitTotal,
       lineTotalCents: unitTotal * it.quantity,

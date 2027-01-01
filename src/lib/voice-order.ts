@@ -40,7 +40,7 @@ export type VoiceRestaurant = {
   /** Per place key: delivery fee and estimated minutes, or null when it doesn't deliver there. */
   delivery: Record<string, { feeCents: number; minutes: number; km: number } | null>;
   /** `ref` is the dish's short id ("d12") in the shared menu, so the reply can put it in the cart. */
-  dishes: { ref: string; name: string; priceCents: number; dietary: string[]; rating: number; reviews: number; about: string | null; ingredients: string | null; allergens: string | null; groups: CustomizationGroupDef[]; videos?: string | null; preorderHours?: number | null }[];
+  dishes: { ref: string; name: string; priceCents: number; dietary: string[]; rating: number; reviews: number; about: string | null; ingredients: string | null; allergens: string | null; groups: CustomizationGroupDef[]; videos?: string | null; preorderHours?: number | null; perKg?: boolean }[];
 };
 
 /** Who is asking and what is already in their cart (for "remove the fries", "Maya, …"). */
@@ -98,6 +98,7 @@ export function pickRestaurantPrompt(list: VoiceRestaurant[], places: VoicePlace
         d.ingredients && `ingredients: ${d.ingredients}`,
         d.allergens && `allergens: ${d.allergens}`,
         d.videos && `videos: ${d.videos}`,
+        d.perKg && `SOLD BY WEIGHT: the price is per kg; put the weight they ask for in "Weight" (e.g. "nos kilo" / "half kilo" = ½ kg, "kilo" = 1 kg)`,
         d.preorderHours && `PRE-ORDER ONLY: needs ${d.preorderHours}h notice, delivered at a time the customer picks at checkout`,
       ].filter(Boolean);
       const opts = d.groups.filter((g) => g.type !== "TEXT").map((g) => `${g.name}: ${g.options.filter((o) => o.available).map((o) => (o.priceDeltaCents ? `${o.name} +${fmt(o.priceDeltaCents, r.currency)}` : o.name)).join("/")}`);
